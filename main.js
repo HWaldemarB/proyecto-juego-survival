@@ -53,7 +53,7 @@ import {
   gatherFromTile,
   removeItem,
   sellResourcesToNpc,
-  withdrawAllFromDepot
+  withdrawAllFromDepot,
   ensureInventorySlots,
   getRecipeCategory
 } from './inventory.js';

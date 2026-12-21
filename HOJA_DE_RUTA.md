@@ -1,0 +1,93 @@
+# Hoja de Ruta — Atlas Mundial RPG
+
+Documento vivo de organización. Actualizado al estado real del código (**v0.54+**, diciembre 2026).
+
+**Totem jugable:** `atlas_completo.html`
+
+**Fuente modular:** `index.html` + `css/styles.css` + módulos JavaScript en la raíz (`main.js` como entrada)
+**Flujo:** cambios en módulos → sincronizar al totem para probar.
+
+---
+
+## 1. Estado actual (qué ya anda)
+
+### Mundo y exploración
+- Atlas procedural + sector local estilo Tibia
+- Relieve / acantilados, pasos de montaña, canteras, bocaminas, minas de altura
+- Equipo de escalada, balsa, abrigo contra frío
+- Rutas marítimas reales (Capitán Mareo), barco anclado, caravanas
+- Clima, ciclo día/noche, zoom de sector más legible (default ~1.55)
+
+### Pueblos, facciones y economía
+- Puerto Alba, Senda Silvana / Lórien, Forja Alta, Krag-Mor
+- NPCs comerciales, banco, templo, reputación y diplomacia
+- Recursos regionales (hierro, especias, perlas) y circuito de crafteo ampliado
+- Misiones (campaña + contratos), jefe Grommash
+
+### Combate y magia (reciente)
+- Target soft (~3.5 casillas), autoataque, toggle **🔗 Seguir**
+- Movimiento manual (joystick/WASD) cancela autoataque (no te arrastra al huir)
+- Vara (druida) / Báculo (mago): ataque básico **siempre a distancia** (2✨)
+- **Chispa Arcana** es hechizo real (no toggle de modo)
+- Skills de arma = habilidades aprendidas con el arma equipada
+- Barras de vida/maná con números; regeneración de maná + algunos consumibles
+
+### Calidad de vida
+- Recolección en tile actual + adyacentes
+- HUD radial, barra de hechizos, guardado localStorage
+
+---
+
+## 2. Bugs / detalles conocidos
+
+| Prioridad | Ítem | Notas |
+|---|---|---|
+| Hecho | Casa/Herrería de Garen sin puerta | Grid de Puerto Alba: pared sur del armory sin `D` → corregido |
+| Baja | Hablar con NPCs “a través de la pared” | El radio de interacción no exige línea de entrada; aceptable por ahora |
+| Hecho | README alineado con v0.54+ | Describe las dos versiones y la estructura modular del repositorio |
+| Baja | `FREE_EXPLORATION_MODE = true` | Energía real opcional; definir cuándo es default |
+
+---
+
+## 3. Próximas prioridades (orden sugerido)
+
+### A — Pulido de pueblos y usabilidad (rápido, alto impacto)
+1. ~~Revisar puertas Puerto Alba~~ — Garen corregido; resto OK. Otras ciudades con puertas en edificios principales.
+2. ~~Feedback de combate más claro~~ — destello al golpear/recibir daño + números más legibles (2026-12-20).
+3. ~~Sangre y cadáveres temporales~~ — charco al golpear + cuerpo al matar (~4s / ~18s). Color por especie (orco más oscuro, serpiente verdosa; slimes verdes cuando existan). Cadáver del jugador al morir: pendiente (el respawn cambia de sector).
+4. ~~Actualizar `README.md` al estado real~~ — alineado con v0.54+ (2026-12-21).
+5. Más adelante: mejorar “carpitas”/puestos del crecimiento urbano (aspecto más de pueblo).
+
+### B — Combate / magia (seguir afinando sin inflar contenido)
+1. ~~Estancia de combate~~ — Ofensivo / Medio / Defensivo (botón junto al radial). Afecta daño y defensa; con escudo el defensivo rinde más (2026-12-20).
+2. Balance de costos de maná del básico vs hechizos.
+3. Más claridad en tooltips de arma (“ataque básico: Proyectil Arcano 2✨”).
+
+### C — Progresión y oficios (cuando quieras más “juego largo”)
+1. Separar oficios de recolección (tala / minería / pesca) — ver `docs/NOTAS_DISENO_PENDIENTES.md`.
+2. Puesto de pesca en el muelle (Tomás / Casa del Pescador).
+3. Textil / sastrería más adelante (algodón, lino).
+
+### D — Contenido e historia (más adelante)
+1. Capítulos 5+ de campaña, nuevos jefes de región.
+2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
+3. Micro-mazmorras más jugables dentro de minas/bocaminas.
+
+---
+
+## 4. Qué NO es prioridad ahora
+- Reescribir el motor modular vs monolito (el dual-workflow alcanza).
+- Copiar UI de Tibia al pie de la letra (mantener estilo propio).
+- Añadir muchos hechizos nuevos sin necesidad (el set actual alcanza para mago/druida básico).
+
+---
+
+## 5. Idea de sesión siguiente
+Elegir **una** de estas y cerrarla completa (módulos + totem):
+
+1. **Pulido Puerto Alba** — puertas, entradas, que se sienta bien caminar el pueblo.
+2. **Feedback de combate** — legibilidad en pelea (números, mensajes, target).
+3. **Estancia de escudo** — ofensivo / medio / defensivo.
+4. **Oficios** — separar tala / minería / pesca (más largo).
+
+Cuando vuelvas, decime cuál preferís y arrancamos por ahí.

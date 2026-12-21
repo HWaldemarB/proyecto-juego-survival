@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Atlas Mundial RPG v0.54 — Interfaz Limpia y Barras de Skill</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+
+
+    <div class="viewport" id="viewport">
+      <canvas id="mapCanvas"></canvas>
+      <div id="toast" class="toast"></div>
+
+      <div class="hud-top-left">
+        <div class="pill-row">
+          <div class="vitals-pill" id="vitalsPill">
+            <div class="mini-bar-wrap" title="Vida">
+              <span>❤️</span>
+              <div class="mini-bar-stack">
+                <div class="mini-bar"><div id="miniHpFill" style="width:100%;background:#ef4444;"></div></div>
+                <span class="mini-bar-num" id="miniHpText">100/100</span>
+              </div>
+            </div>
+            <div class="mini-bar-wrap" title="Maná">
+              <span>✨</span>
+              <div class="mini-bar-stack">
+                <div class="mini-bar"><div id="miniManaFill" style="width:100%;background:#38bdf8;"></div></div>
+                <span class="mini-bar-num" id="miniManaText">50/50</span>
+              </div>
+            </div>
+          </div>
+          <div class="lod-badge" id="lodBadge">
+            <span class="lod-dot" id="lodDot"></span>
+            <span id="lodLabel">Nivel 2 · 4.5x</span>
+          </div>
+          <div class="clock-pill">
+            <button id="btnPlayTime" class="clock-btn playing" title="Pausar/Reanudar">⏸</button>
+            <input id="timeSlider" class="time-slider" type="range" min="0" max="1439" value="840" />
+            <span id="clockUtc">D1 · ☀️ 10:49</span>
+          </div>
+        </div>
+        <div id="targetPill" class="target-pill hidden">
+          <span id="targetText">🎯 Objetivo</span>
+          <button id="btnClearTarget" class="target-close" title="Soltar objetivo">✕</button>
+        </div>
+        <div id="measureBanner" class="measure-banner">
+          <span id="measureText">Toca origen...</span>
+          <button id="btnClearMeasure" class="btn" style="padding:2px 6px;min-height:22px;font-size:10px;">✕</button>
+        </div>
+        <div class="quick-bar" id="quickBar">
+          <button class="chip" data-lat="0" data-lon="0" data-zoom="1">🌍 Planeta</button>
+          <button class="chip" data-lat="-35.8" data-lon="-55.2" data-zoom="6.5">🏖️ Estuario</button>
+          <button class="chip" data-lat="-33.5" data-lon="-58.5" data-zoom="6.5">🌿 Pantanos</button>
+          <button class="chip" data-lat="-36" data-lon="-62" data-zoom="5.5">🌾 Pampa</button>
+          <button class="chip" data-lat="-32" data-lon="-70" data-zoom="7">⛰️ Cordillera</button>
+          <button class="chip" data-lat="24" data-lon="54" data-zoom="6.5">🏜️ Qadim</button>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="floating-top-actions">
+          <button id="btnLook" class="btn hidden" title="Examinar tile o fauna">👁️ Look</button>
+          <button id="btnMeasure" class="btn" title="Medir distancia">📏</button>
+          <button id="btnBookmarks" class="btn btn-icon" title="Regiones">🧭</button>
+          <button id="btnInfo" class="btn btn-icon" title="Ayuda y Guardado">ℹ️</button>
+        </div>
+        <div class="minimap-box" id="minimapBox">
+          <canvas id="minimapCanvas"></canvas>
+        </div>
+        <div class="right-menu-stack" id="rightMenuStack">
+          <button class="btn" id="tabChar" data-drawer="drawerChar">🧍 Personaje</button>
+          <button class="btn" id="tabBag" data-drawer="drawerBag">🎒 Mochila</button>
+          <button class="btn" id="tabQuestsRight" data-drawer="drawerQuests">📖 Misiones</button>
+          <button class="btn" id="tabInfoRight" data-drawer="drawerInfo">📍 Info</button>
+          <button class="btn" id="tabLog" data-drawer="drawerLog">📜 Log</button>
+        </div>
+      </div>
+
+      <div class="bottom-shell">
+        <div class="drawer-panel" id="drawerInfo">
+          <div class="card-header">
+            <span class="card-title" id="inspRegion">Inspector Geográfico</span>
+            <span class="coord-mono" id="inspCoords">35.80° S, 55.20° O</span>
+          </div>
+          <div class="inspector-grid">
+            <div class="stat-item"><label>Bioma</label><span id="inspBiome">—</span></div>
+            <div class="stat-item"><label>Elevación</label><span id="inspElev">—</span></div>
+            <div class="stat-item"><label>Sector</label><span id="inspSector">—</span></div>
+            <div class="stat-item"><label>Clima / Viento</label><span id="inspClimate">—</span></div>
+            <div class="stat-item"><label>Zona / Pasos</label><span id="inspZoneSteps">—</span></div>
+          </div>
+          <div class="scale-bar-wrap">
+            <div class="scale-line" id="scaleLine" style="width: 70px;"></div>
+            <span class="scale-text" id="scaleText">~1.000 km</span>
+          </div>
+        </div>
+
+        <div class="drawer-panel" id="drawerLayers">
+          <div class="card-header">
+            <span class="card-title">Capas del Atlas</span>
+          </div>
+          <div class="layer-modes">
+            <button class="layer-btn active" data-mode="biome">Biomas</button>
+            <button class="layer-btn" data-mode="climate">Clima</button>
+            <button class="layer-btn" data-mode="elev">Relieve</button>
+          </div>
+          <div class="toggle-row">
+            <label class="toggle-label"><input type="checkbox" id="chkGrid" checked /> Grilla</label>
+            <label class="toggle-label"><input type="checkbox" id="chkRivers" checked /> Ríos</label>
+            <label class="toggle-label"><input type="checkbox" id="chkMarkers" checked /> Regiones</label>
+            <label class="toggle-label"><input type="checkbox" id="chkDayNight" checked /> Día/Noche</label>
+            <label class="toggle-label"><input type="checkbox" id="chkWeather" checked /> Clima</label>
+            <label class="toggle-label"><input type="checkbox" id="chkWind" checked /> Viento</label>
+            <label class="toggle-label"><input type="checkbox" id="chkFauna" checked /> Fauna</label>
+            <label class="toggle-label"><input type="checkbox" id="chkFactions" checked /> Facciones</label>
+            <label class="toggle-label"><input type="checkbox" id="chkRealStamina" /> ⚡ Energía realista</label>
+          </div>
+        </div>
+
+        <div class="drawer-panel" id="drawerFactions">
+          <div class="card-header">
+            <span class="card-title" id="factionsTitle">Facciones (Día 1)</span>
+            <div style="display:flex;gap:5px;">
+              <button id="btnSeedSettlement" class="btn" style="padding:2px 8px;min-height:24px;">⛺ Sembrar</button>
+              <button id="btnStepFactions" class="btn btn-primary" style="padding:2px 8px;min-height:24px;">⏩ +30 días</button>
+            </div>
+          </div>
+          <div class="faction-summary" id="factionSummary"></div>
+          <div class="diplomacy-panel" id="diplomacyPanel"></div>
+          <div class="settlement-list" id="settlementList"></div>
+        </div>
+
+        <div class="drawer-panel" id="drawerQuests">
+          <div class="card-header">
+            <span class="card-title" id="questsTitle">📖 Misiones e Historia</span>
+          </div>
+          <div id="questsBody" class="quests-body"></div>
+        </div>
+
+        <div class="drawer-panel" id="drawerChar">
+          <div class="card-header">
+            <span class="card-title" id="charLevelTitle">Explorador Nv.1 · XP 0/50</span>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <button id="btnCampfire" class="btn" style="padding:2px 7px;min-height:24px;" title="Encender fogata (2🌿 o 1🪵)">🔥 Fogata</button>
+              <button id="btnRest" class="btn" style="padding:2px 7px;min-height:24px;">🏕️ Descansar</button>
+            </div>
+          </div>
+          <div class="paperdoll-wrap">
+            <div class="paperdoll-col">
+              <div id="slotWeaponHost"></div>
+              <div id="slotShieldHost"></div>
+              <div id="slotToolHost"></div>
+            </div>
+            <div class="paperdoll-silhouette" title="Explorador">
+              <svg viewBox="0 0 64 88" width="58" height="80" aria-hidden="true">
+                <circle cx="32" cy="14" r="9" fill="#334155" stroke="#64748b" stroke-width="2"/>
+                <path d="M18 28 C18 23, 46 23, 46 28 L49 52 L42 52 L40 36 L40 58 L24 58 L24 36 L22 52 L15 52 Z" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+                <rect x="24" y="58" width="7" height="22" rx="3" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>
+                <rect x="33" y="58" width="7" height="22" rx="3" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>
+              </svg>
+              <div id="equipText" class="equip-line" style="text-align:center;margin-top:2px;">⚔️ 5 · 🛡️ 0</div>
+            </div>
+            <div class="paperdoll-col">
+              <div id="slotHeadHost"></div>
+              <div id="slotArmorHost"></div>
+              <div id="slotLegsHost"></div>
+              <div id="slotBootsHost"></div>
+            </div>
+          </div>
+          <div class="equip-slots hidden" id="equipSlots"></div>
+          <div class="stat-row-mini"><span>Vida (HP)</span><span id="hpText">100/100</span></div>
+          <div class="stamina-bar-bg"><div class="hp-bar-fill" id="hpFill" style="width:100%;"></div></div>
+          <div class="stat-row-mini"><span>Maná</span><span id="manaText">50/50</span></div>
+          <div class="stamina-bar-bg"><div class="mana-bar-fill" id="manaFill" style="width:100%;"></div></div>
+          <div class="stat-row-mini"><span>Experiencia (XP)</span><span id="xpText">0/50</span></div>
+          <div class="stamina-bar-bg"><div class="xp-bar-fill" id="xpFill" style="width:0%;"></div></div>
+          <div class="stat-row-mini" style="margin-top:4px;"><span>Saciedad (🍖)</span><span id="hungerText">100/100</span></div>
+          <div class="stamina-bar-bg"><div class="stamina-bar-fill" id="hungerFill" style="width:100%;background:#f59e0b;"></div></div>
+          <div class="stat-row-mini" style="margin-top:4px;"><span>Energía</span><span id="staminaText">Libre (∞)</span></div>
+          <div class="stamina-bar-bg"><div class="stamina-bar-fill" id="staminaFill" style="width:100%;background:#38bdf8;"></div></div>
+          <div class="equip-line" style="margin-top:8px;font-weight:700;color:#cbd5e1;">Skills y Oficios</div>
+          <div id="skillsBox" class="skills-box"></div>
+          <div id="tradesBox" class="skills-box" style="grid-template-columns: repeat(4, 1fr);margin-top:4px;"></div>
+          <div id="spellsBox" class="spells-box"></div>
+        </div>
+
+        <div class="drawer-panel" id="drawerBag">
+          <div class="card-header">
+            <span class="card-title">🎒 Mochila y Crafteo</span>
+            <span id="goldText" class="gold-pill">💰 25 oro</span>
+          </div>
+          <div class="subtab-bar" id="bagSubtabs">
+            <button class="subtab-btn active" data-subtab="subBagGrid">🎒 Mochila</button>
+            <button class="subtab-btn" data-subtab="subBagCraft">🔨 Crafteo</button>
+          </div>
+          <div class="subtab-pane active" id="subBagGrid">
+            <div class="equip-line">Tocá un ítem para usarlo, equiparlo o ver su detalle.</div>
+            <div id="invGrid" class="inv-grid-classic"></div>
+          </div>
+          <div class="subtab-pane" id="subBagCraft">
+            <div class="craft-cat-bar" id="craftCatBar">
+              <button class="craft-cat-btn active" data-craft-cat="all">Todas</button>
+              <button class="craft-cat-btn" data-craft-cat="equipment">⚔️ Equipo</button>
+              <button class="craft-cat-btn" data-craft-cat="tools">🪓 Herram.</button>
+              <button class="craft-cat-btn" data-craft-cat="alchemy">🧪 Alquimia</button>
+              <button class="craft-cat-btn" data-craft-cat="cooking">🍖 Cocina</button>
+            </div>
+            <div id="craftList" class="craft-list"></div>
+          </div>
+        </div>
+
+        <div class="drawer-panel" id="drawerLog">
+          <div class="card-header">
+            <span class="card-title">Registro de Eventos (Look)</span>
+          </div>
+          <div class="log-list" id="logBox"></div>
+        </div>
+
+        <div class="log-ticker" id="logTicker" title="Tocá para ver historial">
+          <span>📜</span><span id="logTickerText">Listo para explorar...</span>
+        </div>
+
+        <div class="bottom-bar-row">
+          <div class="joystick-float" id="dpadCard">
+            <div class="joystick-base" id="joystickBase">
+              <span class="joystick-tick n">▲</span>
+              <span class="joystick-tick s">▼</span>
+              <span class="joystick-tick w">◀</span>
+              <span class="joystick-tick e">▶</span>
+              <div class="joystick-knob" id="joystickKnob"></div>
+            </div>
+          </div>
+
+          <div class="bottom-right-stack">
+            <div class="radial-wheel" id="radialWheel">
+              <button id="actionFab" class="radial-sat sat-hand hidden" title="Recolectar o Hablar (E)">✋</button>
+              <button id="hbFood" class="radial-sat sat-food" title="Comida rápida (mantener para elegir)">
+                <span id="hbFoodIcon">🍖</span><span class="sat-badge" id="hbFoodCount">0</span>
+              </button>
+              <button id="hbPotion" class="radial-sat sat-potion" title="Poción rápida (mantener para elegir)">
+                <span id="hbPotionIcon">🧪</span><span class="sat-badge" id="hbPotionCount">0</span>
+              </button>
+              <button id="hbCampfire" class="radial-sat sat-rune" title="Fogata / Utilidad (mantener para elegir)">
+                <span id="hbCampfireIcon">🔥</span><span class="sat-badge hidden" id="hbCampfireCount">0</span>
+              </button>
+              <button id="attackFab" class="action-fab attack-fab radial-center hidden" title="Atacar enemigo cercano (F)">⚔️</button>
+              <button id="btnChase" class="radial-sat sat-chase chase-toggle on" title="Seguir objetivo: ON — caminás hacia el enemigo al atacar" aria-pressed="true">🔗</button>
+              <button id="btnStance" class="radial-sat sat-stance stance-balanced" title="Estancia: Medio — Equilibrio entre ataque y defensa (tocá para cambiar)">⚖️</button>
+            </div>
+            <div class="spell-bar" id="spellBar">
+              <button class="spell-slot-btn weapon-slot" id="hbWeapon" title="Cambiar arma equipada (Q)"><span id="hbWeaponIcon">✊</span></button>
+              <button class="spell-slot-btn empty-slot" data-spell-slot="0" title="Ranura de habilidad 1 — tocá para asignar"><span>＋</span></button>
+              <button class="spell-slot-btn empty-slot" data-spell-slot="1" title="Ranura de habilidad 2 — tocá para asignar"><span>＋</span></button>
+              <button class="spell-slot-btn empty-slot" data-spell-slot="2" title="Ranura de habilidad 3 — tocá para asignar"><span>＋</span></button>
+              <button class="spell-slot-btn empty-slot" data-spell-slot="3" title="Ranura de habilidad 4 — tocá para asignar"><span>＋</span></button>
+              <button class="spell-slot-btn empty-slot" data-spell-slot="4" title="Ranura de habilidad 5 — tocá para asignar"><span>＋</span></button>
+            </div>
+            <div class="tab-strip" id="atlasTabStrip">
+              <button class="btn" data-drawer="drawerInfo">📍 Info</button>
+              <button class="btn" id="tabLayers" data-drawer="drawerLayers">🗂️ Capas</button>
+              <button class="btn" id="tabFactions" data-drawer="drawerFactions">🏰 Facciones</button>
+              <button class="btn" id="tabQuests" data-drawer="drawerQuests">📖 Misiones</button>
+              <button class="btn" id="btnWalkToSelected" style="background:#0f766e;color:#fff;border-color:#14b8a6;">🧭 Ir caminando</button>
+              <button class="btn btn-primary" id="btnEnterLocal">🚶 Bajar al Sector</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Modal -->
+  <div class="modal-backdrop" id="infoModal">
+    <div class="modal">
+      <h2>Atlas Mundial RPG v0.54 — HUD Clásica y Barra de Hechizos</h2>
+      <p>Modo local pensado como RPG clásico estilo Tibia:</p>
+      <ul>
+        <li><strong>🎯 Target al tocar:</strong> Tocá encima de un lobo o serpiente para marcarlo con cuadro rojo; tocá ⚔️ Atacar (o F) para acercarte y golpearlo.</li>
+        <li><strong>🧍 Equipo, 🎒 Mochila y 🔨 Crafteo:</strong> Paneles separados para equipar armas/armaduras (como el <em>Chaleco de Lobo</em>), usar consumibles y fabricar ítems.</li>
+        <li><strong>🎒 Estado y Mochila:</strong> Revisá tu oro, equipamiento y recursos. Tocá consumibles como bayas o pociones para curarte, o fabricá tu <em>Hacha de Piedra</em>.</li>
+        <li><strong>Comercio y Depósito:</strong> Guardá materiales en el Banco (Aldric), vendé hierbas y comprá pociones (Lyra), o forjá herramientas y Espada de Hierro (Garen).</li>
+      </ul>
+      <div class="modal-footer" style="gap:8px;flex-wrap:wrap;">
+        <button class="btn" id="btnSaveGame">💾 Guardar Partida</button>
+        <button class="btn" id="btnResetGame" style="color:#fca5a5;">🗑️ Nueva Partida</button>
+        <button class="btn active" id="btnCloseModal">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NPC Interaction Modal -->
+  <div class="modal-backdrop" id="npcModal">
+    <div class="modal npc-modal">
+      <div class="npc-header">
+        <h2 id="npcModalTitle">NPC</h2>
+        <span id="npcModalGold" class="gold-pill">💰 25 oro</span>
+      </div>
+      <p id="npcModalDesc" style="color:#cbd5e1;margin-bottom:10px;"></p>
+      <div id="npcFeedback" class="npc-feedback hidden"></div>
+      <div id="npcModalActions" class="npc-actions"></div>
+      <div id="npcDepotBox" class="npc-depot hidden"></div>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseNpcModal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Selector Contextual de Habilidades / Hechizos -->
+  <div class="modal-backdrop" id="spellPickerModal">
+    <div class="modal npc-modal">
+      <div class="npc-header">
+        <h2 id="spellPickerTitle">Habilidades</h2>
+        <span id="spellPickerWeaponTag" class="gold-pill">✊ Sin arma</span>
+      </div>
+      <p id="spellPickerDesc" style="color:#cbd5e1;font-size:12px;margin-bottom:10px;"></p>
+      <div id="spellPickerList" class="spell-picker-list"></div>
+      <div class="modal-footer">
+        <button class="btn" id="btnClearSpellSlot" style="display:none;">Vaciar ranura</button>
+        <button class="btn active" id="btnCloseSpellPicker">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
