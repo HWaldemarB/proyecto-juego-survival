@@ -1,0 +1,161 @@
+import { hash2 } from './noise.js';
+import { getElevation } from './elevation.js';
+import { getClimate } from './climate.js';
+import { getHydrology } from './hydrology.js';
+import { classifyBiome } from './biomes.js';
+import { wrapLon } from './coords.js';
+
+const worldCache = new Map();
+const MAX_WORLD_CACHE = 24000;
+
+const localTileCache = new Map();
+const MAX_LOCAL_CACHE = 12000;
+
+function getZoomBucket(zoom) {
+  return zoom < 3 ? 0 : zoom < 8 ? 1 : 2;
+}
+
+export function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
+  const wLon = wrapLon(lon);
+  const qLat = Math.round(lat * 10000);
+  const qLon = Math.round(wLon * 10000);
+  const zBucket = getZoomBucket(zoom);
+  const key = `${detailOctaves}:${zBucket}:${qLat}:${qLon}`;
+
+  const hit = worldCache.get(key);
+  if (hit !== undefined) return hit;
+
+  const elevData = getElevation(lat, wLon, detailOctaves);
+  elevData.lat = lat;
+  const climateData = getClimate(lat, wLon, elevData);
+  const hydroData = getHydrology(lat, wLon, zoom);
+  const { biome, color } = classifyBiome(elevData, climateData, hydroData);
+
+  const res = {
+    elev: elevData.elev,
+    meters: elevData.meters,
+    isAnomaly: elevData.isAnomaly,
+    tempC: climateData.tempC,
+    moisture: climateData.moisture,
+    isRiver: hydroData.isRiver,
+    isLake: hydroData.isLake,
+    flow: hydroData.flow,
+    biome,
+    color
+  };
+
+  if (worldCache.size >= MAX_WORLD_CACHE) {
+    worldCache.delete(worldCache.keys().next().value);
+  }
+  worldCache.set(key, res);
+  return res;
+}
+
+/**
+ * Muestrea un tile local (15m x 15m) con caché LRU/FIFO por coordenada cuantizada.
+ */
+export function sampleLocalTile(lat, lon) {
+  const wLon = wrapLon(lon);
+  const qLat = Math.round(lat * 100000);
+  const qLon = Math.round(wLon * 100000);
+  const key = `${qLat}:${qLon}`;
+
+  const hit = localTileCache.get(key);
+  if (hit !== undefined) return hit;
+
+  const base = sampleWorld(lat, wLon, 7, 16);
+  const gx = Math.round(wLon * 7400);
+  const gy = Math.round(lat * 7400);
+  const micro = hash2(gx, gy);
+  const micro2 = hash2(gx + 31, gy - 17);
+
+  let feature = 'none';
+  let walkable = true;
+  let isPass = false;
+
+  if ((base.elev <= 0 && !base.isAnomaly) || base.isLake) {
+    walkable = base.biome === 'Banquisa Polar';
+    if (!walkable && micro > 0.86) feature = 'wave';
+  } else if (base.isRiver) {
+    walkable = true;
+    if (micro > 0.82) feature = 'wave';
+  } else if (base.elev > 0.34 && !base.isAnomaly) {
+    const passWave = Math.sin(gx * 0.14 + Math.cos(gy * 0.11) * 2.2) + Math.cos(gy * 0.13 - Math.sin(gx * 0.12) * 1.9);
+    if (Math.abs(passWave) < 0.78 && base.elev <= 0.64) {
+      isPass = true;
+      walkable = true;
+      if (micro2 < 0.08) feature = 'pebble';
+    } else if ((base.elev > 0.56 && micro > 0.52) || (base.elev <= 0.56 && base.elev > 0.43 && micro > 0.56)) {
+      walkable = false;
+      feature = 'cliff_wall';
+    } else if (base.elev > 0.54 && micro > 0.43) {
+      feature = 'high_mine';
+    } else if (base.elev > 0.54 && micro > 0.34) {
+      feature = 'iron_vein';
+    } else if (micro > 0.965) {
+      feature = 'mine_shaft';
+    } else if (micro > 0.90) {
+      feature = 'iron_vein';
+    } else if (micro > 0.83) {
+      feature = 'quarry_rock';
+    } else if (micro2 < 0.07) {
+      feature = 'pebble';
+    }
+  } else if (base.biome === 'Pantano / Humedal') {
+    if (micro > 0.78) feature = 'swampTree';
+    else if (micro > 0.56) feature = 'reeds';
+    else if (micro2 > 0.88) feature = 'mushroom';
+    else if (micro2 < 0.05) feature = 'twig';
+  } else if (base.biome.includes('Selva') || base.biome.includes('Bosque')) {
+    if (micro > 0.72) {
+      feature = base.tempC < 9 ? 'pine' : micro2 > 0.65 ? 'birch' : 'tree';
+    } else if (micro > 0.63) {
+      feature = micro2 > 0.5 ? 'berryBush' : 'mushroom';
+    } else if (micro2 > 0.93) {
+      feature = 'twig';
+    } else if (micro2 < 0.04) {
+      feature = 'pebble';
+    } else if (micro2 > 0.80) {
+      feature = 'grass';
+    }
+  } else if (base.biome === 'Taiga Boreal') {
+    if (micro > 0.68) feature = 'pine';
+    else if (micro2 > 0.90) feature = 'rock';
+    else if (micro2 < 0.05) feature = 'twig';
+    else if (micro < 0.04) feature = 'pebble';
+  } else if (base.biome === 'Sabana' || base.biome === 'Matorral Seco') {
+    if (micro > 0.88) feature = 'acacia';
+    else if (micro2 > 0.91) feature = 'spice_bush';
+    else if (micro > 0.76) feature = 'berryBush';
+    else if (micro2 > 0.94) feature = 'pebble';
+    else if (micro2 < 0.04) feature = 'twig';
+    else if (micro2 > 0.70) feature = 'grass';
+  } else if (base.biome === 'Pradera / Pampa' || base.biome === 'Estepa Templada') {
+    if (micro > 0.94) feature = micro2 > 0.5 ? 'birch' : 'tree';
+    else if (micro > 0.89) feature = 'berryBush';
+    else if (micro2 > 0.94) feature = 'twig';
+    else if (micro2 < 0.05) feature = 'pebble';
+    else if (micro2 > 0.62) feature = 'grass';
+  } else if (base.biome === 'Costa Arenosa') {
+    if (micro > 0.92 && base.tempC > 16) feature = 'palm';
+    else if (micro2 > 0.90) feature = 'rock';
+    else if (micro2 > 0.83) feature = 'pebble';
+    else if (micro < 0.04) feature = 'twig';
+  } else if (base.biome === 'Desierto Árido') {
+    if (micro > 0.91) feature = 'cactus';
+    else if (micro2 > 0.90) feature = 'spice_bush';
+    else if (micro > 0.78) feature = 'dune';
+    else if (micro2 > 0.95) feature = 'rock';
+    else if (micro2 < 0.04) feature = 'pebble';
+  } else if (base.biome === 'Alta Montaña' || base.biome === 'Estepa Fría' || base.biome === 'Tundra') {
+    if (micro > 0.80) feature = 'rock';
+    else if (micro2 < 0.07) feature = 'pebble';
+  }
+
+  const res = { ...base, tileKey: key, feature, walkable, isPass, micro };
+  if (localTileCache.size >= MAX_LOCAL_CACHE) {
+    localTileCache.delete(localTileCache.keys().next().value);
+  }
+  localTileCache.set(key, res);
+  return res;
+}
