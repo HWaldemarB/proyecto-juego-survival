@@ -1,6 +1,8 @@
 # Atlas Mundial RPG
 
-RPG personal de exploración con un atlas procedural y sectores locales, combate, inventario, misiones, pueblos, facciones, comercio, clima y navegación. El estado documentado del proyecto es **v0.54+**.
+RPG personal de exploración con un atlas procedural y sectores locales, combate, inventario, misiones, pueblos, facciones, comercio, clima y navegación. El estado documentado del proyecto es **v0.55.1+**.
+
+Los oficios distinguen **Recolección** (plantas y objetos sueltos), **Tala** (madera con hacha), **Minería** y **Pesca**. Cada tile acuático ofrece tres intentos y regenera luego de seis horas de juego. El botón contextual permite pescar desde la costa, incluso dentro de pueblos.
 
 ## Versiones jugables
 

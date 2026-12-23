@@ -1,6 +1,6 @@
 # Hoja de Ruta — Atlas Mundial RPG
 
-Documento vivo de organización. Actualizado al estado real del código (**v0.54+**, diciembre 2026).
+Documento vivo de organización. Actualizado al estado real del código (**v0.55.1+**, diciembre 2026).
 
 **Totem jugable:** `atlas_completo.html`
 
@@ -35,6 +35,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.54
 ### Calidad de vida
 - Recolección en tile actual + adyacentes
 - HUD radial, barra de hechizos, guardado localStorage
+- Oficios separados: Recolección, Tala, Minería y Pesca; los puntos de pesca se agotan y regeneran. La acción contextual permite pescar desde la costa de los pueblos.
 
 ---
 
@@ -44,7 +45,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.54
 |---|---|---|
 | Hecho | Casa/Herrería de Garen sin puerta | Grid de Puerto Alba: pared sur del armory sin `D` → corregido |
 | Baja | Hablar con NPCs “a través de la pared” | El radio de interacción no exige línea de entrada; aceptable por ahora |
-| Hecho | README alineado con v0.54+ | Describe las dos versiones y la estructura modular del repositorio |
+| Hecho | README alineado con v0.55.1+ | Describe las dos versiones y la estructura modular del repositorio |
 | Baja | `FREE_EXPLORATION_MODE = true` | Energía real opcional; definir cuándo es default |
 
 ---
@@ -55,7 +56,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.54
 1. ~~Revisar puertas Puerto Alba~~ — Garen corregido; resto OK. Otras ciudades con puertas en edificios principales.
 2. ~~Feedback de combate más claro~~ — destello al golpear/recibir daño + números más legibles (2026-12-20).
 3. ~~Sangre y cadáveres temporales~~ — charco al golpear + cuerpo al matar (~4s / ~18s). Color por especie (orco más oscuro, serpiente verdosa; slimes verdes cuando existan). Cadáver del jugador al morir: pendiente (el respawn cambia de sector).
-4. ~~Actualizar `README.md` al estado real~~ — alineado con v0.54+ (2026-12-21).
+4. ~~Actualizar `README.md` al estado real~~ — alineado con v0.55.1+ (2026-12-21).
 5. Más adelante: mejorar “carpitas”/puestos del crecimiento urbano (aspecto más de pueblo).
 
 ### B — Combate / magia (seguir afinando sin inflar contenido)
@@ -64,9 +65,11 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.54
 3. Más claridad en tooltips de arma (“ataque básico: Proyectil Arcano 2✨”).
 
 ### C — Progresión y oficios (cuando quieras más “juego largo”)
-1. Separar oficios de recolección (tala / minería / pesca) — ver `docs/NOTAS_DISENO_PENDIENTES.md`.
-2. Puesto de pesca en el muelle (Tomás / Casa del Pescador).
-3. Textil / sastrería más adelante (algodón, lino).
+1. ~~Separar oficios~~ — Recolección para plantas/objetos sueltos, Tala para árboles y pesca con nodos limitados (2026-12-21).
+2. Revisar la tabla de pesca: confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar) y diseñar intentos fallidos; evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
+3. Agregar más fauna pescable y distintas cañas con mecánicas propias.
+4. Puesto de pesca en el muelle (Tomás / Casa del Pescador).
+5. Textil / sastrería más adelante (algodón, lino).
 
 ### D — Contenido e historia (más adelante)
 1. Capítulos 5+ de campaña, nuevos jefes de región.
@@ -88,6 +91,6 @@ Elegir **una** de estas y cerrarla completa (módulos + totem):
 1. **Pulido Puerto Alba** — puertas, entradas, que se sienta bien caminar el pueblo.
 2. **Feedback de combate** — legibilidad en pelea (números, mensajes, target).
 3. **Estancia de escudo** — ofensivo / medio / defensivo.
-4. **Oficios** — separar tala / minería / pesca (más largo).
+4. **Oficios** — ampliar progresión y contenido más adelante (la separación base ya está hecha).
 
 Cuando vuelvas, decime cuál preferís y arrancamos por ahí.

@@ -46,6 +46,7 @@ export function createPlayer(lat, lon) {
       arcane: { level: 1, xp: 0 }
     },
     trades: {
+      gathering: { level: 1, xp: 0 },
       logging: { level: 1, xp: 0 },
       mining: { level: 1, xp: 0 },
       fishing: { level: 1, xp: 0 },
@@ -472,6 +473,7 @@ export const ABILITY_CATALOG = {
 };
 
 export const TRADE_DEFS = [
+  { key: 'gathering', name: 'Recolección', icon: '🌿' },
   { key: 'logging', name: 'Tala', icon: '🪓' },
   { key: 'mining', name: 'Minería', icon: '⛏️' },
   { key: 'fishing', name: 'Pesca', icon: '🎣' },
@@ -539,7 +541,7 @@ export function ensurePlayerSkills(player) {
   if (player.trades.gathering) {
     if (!player.trades.logging) player.trades.logging = { ...player.trades.gathering };
     if (!player.trades.mining) player.trades.mining = { ...player.trades.gathering };
-    delete player.trades.gathering;
+    // `gathering` es ahora el oficio Recolección; conservar la progresión anterior.
   }
   for (const t of TRADE_DEFS) {
     if (!player.trades[t.key] || typeof player.trades[t.key].level !== 'number') {

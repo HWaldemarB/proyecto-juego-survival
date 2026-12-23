@@ -55,6 +55,7 @@ import {
   sellResourcesToNpc,
   withdrawAllFromDepot,
   ensureInventorySlots,
+  isFishingWaterTile,
   getRecipeCategory
 } from './inventory.js';
 
@@ -2323,6 +2324,7 @@ function getTargetGatherTile(currTile) {
     [0, -1], [0, 1], [-1, 0], [1, 0],
     [-1, -1], [1, -1], [-1, 1], [1, 1]
   ];
+  const isTargetable = tile => GATHERABLE_FEATURES.has(tile.feature) || isFishingWaterTile(tile);
   const seen = new Set();
   let fallback = currTile;
   for (const [dx, dy] of offsets) {
@@ -2339,10 +2341,10 @@ function getTargetGatherTile(currTile) {
       );
       tile = sampleLocalTile(coord.lat, coord.lon);
     }
-    if (!GATHERABLE_FEATURES.has(tile.feature)) continue;
+    if (!isTargetable(tile)) continue;
     const node = getNodeState(state.inventory, state.worldState, tile, state.totalMinutes);
     if (node && !node.depleted) return tile;
-    if (fallback === currTile || !GATHERABLE_FEATURES.has(fallback.feature)) fallback = tile;
+    if (fallback === currTile || !isTargetable(fallback)) fallback = tile;
   }
   return fallback;
 }
@@ -2415,7 +2417,13 @@ function updateActionFab(currTile) {
   fab.classList.remove('npc-ready');
   const target = getTargetGatherTile(currTile);
   const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
-  fab.classList.toggle('ready', node.gatherable && !node.depleted);
+  const fishing = isFishingWaterTile(target);
+  const hasRod = state.inventory.equippedTool === 'cana_pescar' || getItemCount(state.inventory.bag, 'cana_pescar') > 0;
+  fab.textContent = fishing ? '🎣' : '✋';
+  fab.title = fishing
+    ? (node.depleted ? 'Punto de pesca agotado' : hasRod ? 'Pescar en el tile de agua seleccionado' : 'Necesitás una caña de pescar')
+    : (node.depleted ? 'Recurso agotado' : 'Recolectar recurso');
+  fab.classList.toggle('ready', node.gatherable && !node.depleted && (!fishing || hasRod));
 }
 
 function updateTargetPill() {
@@ -2657,6 +2665,9 @@ function performAttackAction(isAuto = false) {
 function performContextAction() {
   if (state.viewMode !== 'local') return;
 
+  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
+  const targetTile = getTargetGatherTile(currTile);
+  const fishingAction = isFishingWaterTile(targetTile);
   const townLayout = state.showFactions
     ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
     : null;
@@ -2735,14 +2746,12 @@ function performContextAction() {
       return;
     }
     const currTown = townLayout.tiles.get(`${state.player.x},${state.player.y}`);
-    if (currTown && currTown.floorType !== 'pier') {
+    if (currTown && currTown.floorType !== 'pier' && !fishingAction) {
       showToast('Acercate a un NPC o al Altar del Templo para interactuar');
       return;
     }
   }
 
-  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
-  const targetTile = getTargetGatherTile(currTile);
   const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player);
   if (res.ok) {
     ensureQuestState(state.player).stats.gatheredCount += 1;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Atlas Mundial RPG v0.54 — Interfaz Limpia y Barras de Skill</title>
+  <title>Atlas Mundial RPG v0.55.1 — Pesca en costa corregida</title>
   <style>
 :root {
   --bg: #0b1018;
@@ -1960,7 +1960,7 @@ html, body {
   <!-- Info Modal -->
   <div class="modal-backdrop" id="infoModal">
     <div class="modal">
-      <h2>Atlas Mundial RPG v0.54 — HUD Clásica y Barra de Hechizos</h2>
+      <h2>Atlas Mundial RPG v0.55.1 — Pesca en costa corregida</h2>
       <p>Modo local pensado como RPG clásico estilo Tibia:</p>
       <ul>
         <li><strong>🎯 Target al tocar:</strong> Tocá encima de un lobo o serpiente para marcarlo con cuadro rojo; tocá ⚔️ Atacar (o F) para acercarte y golpearlo.</li>
@@ -3579,6 +3579,7 @@ function createPlayer(lat, lon) {
       arcane: { level: 1, xp: 0 }
     },
     trades: {
+      gathering: { level: 1, xp: 0 },
       logging: { level: 1, xp: 0 },
       mining: { level: 1, xp: 0 },
       fishing: { level: 1, xp: 0 },
@@ -3997,6 +3998,7 @@ const ABILITY_CATALOG = {
   }
 };
 const TRADE_DEFS = [
+  { key: 'gathering', name: 'Recolección', icon: '🌿' },
   { key: 'logging', name: 'Tala', icon: '🪓' },
   { key: 'mining', name: 'Minería', icon: '⛏️' },
   { key: 'fishing', name: 'Pesca', icon: '🎣' },
@@ -4060,7 +4062,7 @@ function ensurePlayerSkills(player) {
   if (player.trades.gathering) {
     if (!player.trades.logging) player.trades.logging = { ...player.trades.gathering };
     if (!player.trades.mining) player.trades.mining = { ...player.trades.gathering };
-    delete player.trades.gathering;
+    // `gathering` es ahora el oficio Recolección; conservar la progresión anterior.
   }
   for (const t of TRADE_DEFS) {
     if (!player.trades[t.key] || typeof player.trades[t.key].level !== 'number') {
@@ -4840,6 +4842,7 @@ const CRAFT_RECIPES = [
   }
 ];
 const REGEN_MINUTES = 360; // 6 horas de juego para regenerar un nodo agotado
+const FISHING_NODE_USES = 3;
 const GATHERABLE_FEATURES = new Set([
   'twig',
   'pebble',
@@ -4874,6 +4877,9 @@ function getMaxUsesForFeature(feature, hasAxe = false) {
   if (feature === 'spice_bush') return 3;
   if (TREE_FEATURES.has(feature)) return hasAxe ? 4 : 2;
   return 0;
+}
+function isFishingWaterTile(tile) {
+  return Boolean(tile && ((tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake));
 }
 function createInventoryState() {
   return {
@@ -4923,12 +4929,14 @@ function removeItem(container, itemId, qty = 1) {
   return true;
 }
 function getNodeState(inv, worldState, tile, totalMinutes = 0) {
-  if (!tile || !GATHERABLE_FEATURES.has(tile.feature)) {
+  const isFishingSpot = isFishingWaterTile(tile);
+  if (!tile || (!GATHERABLE_FEATURES.has(tile.feature) && !isFishingSpot)) {
     return { gatherable: false, depleted: false, usesLeft: 0, chopped: false };
   }
-  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0);
-  const maxUses = getMaxUsesForFeature(tile.feature, hasAxe);
-  const key = tile.tileKey || `${Math.round(tile.elev * 1000)}:${tile.feature}`;
+  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0);
+  const maxUses = isFishingSpot ? FISHING_NODE_USES : getMaxUsesForFeature(tile.feature, hasAxe);
+  const tileKey = tile.tileKey || `${Math.round(tile.elev * 1000)}:${tile.feature || 'none'}:${tile.biome || ''}`;
+  const key = isFishingSpot ? `fishing:${tileKey}` : tileKey;
   const nodes = worldState && worldState.nodes ? worldState.nodes : null;
   const rec = nodes ? nodes[key] : null;
 
@@ -4963,12 +4971,51 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
   if (!tile) return { ok: false, msg: 'No hay nada para recolectar aquí' };
 
   const hasRod = inv.equippedTool === 'cana_pescar' || getItemCount(inv.bag, 'cana_pescar') > 0;
-  const isWater = (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake;
+  const isWater = isFishingWaterTile(tile);
   if (isWater) {
     if (!hasRod) {
       return { ok: false, msg: 'Para pescar necesitás 🎣 Caña de Pescar (⚒️ Crafteo o Pescador Tomás)' };
     }
     inv.equippedTool = 'cana_pescar';
+  } else {
+    const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
+    if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
+      return { ok: false, msg: 'Terreno demasiado escarpado — requiere 🧗 Cuerda y Crampones' };
+    }
+  }
+
+  const f = tile.feature;
+  if (!isWater && !GATHERABLE_FEATURES.has(f)) {
+    return { ok: false, msg: 'No hay recursos aquí — buscá ramitas 🌿, piedritas 🪨 o arbustos' };
+  }
+
+  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
+  const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
+  const node = getNodeState(inv, worldState, tile, totalMinutes);
+  if (node.depleted) {
+    return {
+      ok: false,
+      depleted: true,
+      msg: isWater
+        ? 'Punto de pesca agotado — buscá otro tile o esperá 6 horas de juego'
+        : 'Recurso agotado — buscá otro o esperá que regenere'
+    };
+  }
+
+  const nextUses = Math.max(0, node.usesLeft - 1);
+  const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
+  if (worldState && worldState.nodes) {
+    worldState.nodes[node.key] = {
+      usesLeft: nextUses,
+      depletedAt: nextUses === 0 ? totalMinutes : null,
+      chopped,
+      biome: tile.biome,
+      feature: tile.feature,
+      ...(isWater ? { nodeType: 'fishing' } : {})
+    };
+  }
+
+  if (isWater) {
     let fishBonus = 0;
     if (player) {
       ensurePlayerSkills(player);
@@ -4983,36 +5030,10 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
       addItem(inv.bag, 'perla_coral', 1);
       pearlTxt = ' + 1 🐚 Perla del Coral';
     }
-    return { ok: true, itemId: 'pescado_crudo', qty, msg: `+${qty} 🐟 Pescado Crudo${pearlTxt}` };
-  }
-
-  const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
-  if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
-    return { ok: false, msg: 'Terreno demasiado escarpado — requiere 🧗 Cuerda y Crampones' };
-  }
-
-  const f = tile.feature;
-  if (!GATHERABLE_FEATURES.has(f)) {
-    return { ok: false, msg: 'No hay recursos aquí — buscá ramitas 🌿, piedritas 🪨 o arbustos' };
-  }
-
-  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
-  const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
-  const node = getNodeState(inv, worldState, tile, totalMinutes);
-  if (node.depleted) {
-    return { ok: false, depleted: true, msg: 'Recurso agotado — buscá otro o esperá que regenere' };
-  }
-
-  const nextUses = Math.max(0, node.usesLeft - 1);
-  const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
-  if (worldState && worldState.nodes) {
-    worldState.nodes[node.key] = {
-      usesLeft: nextUses,
-      depletedAt: nextUses === 0 ? totalMinutes : null,
-      chopped,
-      biome: tile.biome,
-      feature: tile.feature
-    };
+    const usesTxt = nextUses > 0
+      ? ` (${nextUses} intentos restantes)`
+      : ' (punto agotado; regenera en 6 horas de juego)';
+    return { ok: true, itemId: 'pescado_crudo', qty, msg: `+${qty} 🐟 Pescado Crudo${pearlTxt}${usesTxt}` };
   }
 
   const tradeBonus = (tradeKey) => {
@@ -5031,18 +5052,24 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
       const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (talado)';
       return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${leftTxt}` };
     }
-    addItem(inv.bag, 'ramita', 1);
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'ramita', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
     const hint = nextUses === 0 ? ' (sin ramas, fabricá Hacha)' : ` (${nextUses} rest.)`;
-    return { ok: true, itemId: 'ramita', qty: 1, msg: `+1 🌿 Ramita${hint}` };
+    return { ok: true, itemId: 'ramita', qty, msg: `+${qty} 🌿 Ramita${hint}` };
   }
 
   if (f === 'twig') {
-    addItem(inv.bag, 'ramita', 1);
-    return { ok: true, itemId: 'ramita', qty: 1, msg: '+1 🌿 Ramita' };
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'ramita', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
+    return { ok: true, itemId: 'ramita', qty, msg: `+${qty} 🌿 Ramita` };
   }
   if (f === 'pebble') {
-    addItem(inv.bag, 'piedra', 1);
-    return { ok: true, itemId: 'piedra', qty: 1, msg: '+1 🪨 Piedra' };
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'piedra', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
+    return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra` };
   }
   if (f === 'rock' || f === 'quarry_rock') {
     if (hasPick) {
@@ -5095,28 +5122,29 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
     return { ok: true, itemId: 'mineral_hierro', qty: 1, msg: `+1 🪨 Mineral de Hierro${leftTxt}` };
   }
   if (f === 'spice_bush') {
-    addItem(inv.bag, 'especias_qadim', 1);
-    if (player) grantTradeXp(player, 'logging', 4);
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'especias_qadim', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotado)';
-    return { ok: true, itemId: 'especias_qadim', qty: 1, msg: `+1 🌶️ Especias de Qadim${leftTxt}` };
+    return { ok: true, itemId: 'especias_qadim', qty, msg: `+${qty} 🌶️ Especias de Qadim${leftTxt}` };
   }
   if (f === 'berryBush') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'bayas', qty);
-    if (player) grantTradeXp(player, 'logging', 3);
+    if (player) grantTradeXp(player, 'gathering', 3);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (arbusto vacío)';
     return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${leftTxt}` };
   }
   if (f === 'mushroom') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'hongo', qty);
-    if (player) grantTradeXp(player, 'logging', 4);
+    if (player) grantTradeXp(player, 'gathering', 4);
     return { ok: true, itemId: 'hongo', qty, msg: `+${qty} 🍄 Hongo Comestible` };
   }
   if (f === 'reeds') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'junco', qty);
-    if (player) grantTradeXp(player, 'logging', 3);
+    if (player) grantTradeXp(player, 'gathering', 3);
     return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
   }
 
@@ -12030,6 +12058,7 @@ function getTargetGatherTile(currTile) {
     [0, -1], [0, 1], [-1, 0], [1, 0],
     [-1, -1], [1, -1], [-1, 1], [1, 1]
   ];
+  const isTargetable = tile => GATHERABLE_FEATURES.has(tile.feature) || isFishingWaterTile(tile);
   const seen = new Set();
   let fallback = currTile;
   for (const [dx, dy] of offsets) {
@@ -12046,10 +12075,10 @@ function getTargetGatherTile(currTile) {
       );
       tile = sampleLocalTile(coord.lat, coord.lon);
     }
-    if (!GATHERABLE_FEATURES.has(tile.feature)) continue;
+    if (!isTargetable(tile)) continue;
     const node = getNodeState(state.inventory, state.worldState, tile, state.totalMinutes);
     if (node && !node.depleted) return tile;
-    if (fallback === currTile || !GATHERABLE_FEATURES.has(fallback.feature)) fallback = tile;
+    if (fallback === currTile || !isTargetable(fallback)) fallback = tile;
   }
   return fallback;
 }
@@ -12122,7 +12151,13 @@ function updateActionFab(currTile) {
   fab.classList.remove('npc-ready');
   const target = getTargetGatherTile(currTile);
   const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
-  fab.classList.toggle('ready', node.gatherable && !node.depleted);
+  const fishing = isFishingWaterTile(target);
+  const hasRod = state.inventory.equippedTool === 'cana_pescar' || getItemCount(state.inventory.bag, 'cana_pescar') > 0;
+  fab.textContent = fishing ? '🎣' : '✋';
+  fab.title = fishing
+    ? (node.depleted ? 'Punto de pesca agotado' : hasRod ? 'Pescar en el tile de agua seleccionado' : 'Necesitás una caña de pescar')
+    : (node.depleted ? 'Recurso agotado' : 'Recolectar recurso');
+  fab.classList.toggle('ready', node.gatherable && !node.depleted && (!fishing || hasRod));
 }
 
 function updateTargetPill() {
@@ -12364,6 +12399,9 @@ function performAttackAction(isAuto = false) {
 function performContextAction() {
   if (state.viewMode !== 'local') return;
 
+  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
+  const targetTile = getTargetGatherTile(currTile);
+  const fishingAction = isFishingWaterTile(targetTile);
   const townLayout = state.showFactions
     ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
     : null;
@@ -12442,14 +12480,12 @@ function performContextAction() {
       return;
     }
     const currTown = townLayout.tiles.get(`${state.player.x},${state.player.y}`);
-    if (currTown && currTown.floorType !== 'pier') {
+    if (currTown && currTown.floorType !== 'pier' && !fishingAction) {
       showToast('Acercate a un NPC o al Altar del Templo para interactuar');
       return;
     }
   }
 
-  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
-  const targetTile = getTargetGatherTile(currTile);
   const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player);
   if (res.ok) {
     ensureQuestState(state.player).stats.gatheredCount += 1;

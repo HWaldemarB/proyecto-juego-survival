@@ -328,6 +328,7 @@ export const CRAFT_RECIPES = [
 ];
 
 export const REGEN_MINUTES = 360; // 6 horas de juego para regenerar un nodo agotado
+export const FISHING_NODE_USES = 3;
 
 export const GATHERABLE_FEATURES = new Set([
   'twig',
@@ -364,6 +365,10 @@ export function getMaxUsesForFeature(feature, hasAxe = false) {
   if (feature === 'spice_bush') return 3;
   if (TREE_FEATURES.has(feature)) return hasAxe ? 4 : 2;
   return 0;
+}
+
+export function isFishingWaterTile(tile) {
+  return Boolean(tile && ((tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake));
 }
 
 export function createInventoryState() {
@@ -419,12 +424,14 @@ export function removeItem(container, itemId, qty = 1) {
 }
 
 export function getNodeState(inv, worldState, tile, totalMinutes = 0) {
-  if (!tile || !GATHERABLE_FEATURES.has(tile.feature)) {
+  const isFishingSpot = isFishingWaterTile(tile);
+  if (!tile || (!GATHERABLE_FEATURES.has(tile.feature) && !isFishingSpot)) {
     return { gatherable: false, depleted: false, usesLeft: 0, chopped: false };
   }
-  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0);
-  const maxUses = getMaxUsesForFeature(tile.feature, hasAxe);
-  const key = tile.tileKey || `${Math.round(tile.elev * 1000)}:${tile.feature}`;
+  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0);
+  const maxUses = isFishingSpot ? FISHING_NODE_USES : getMaxUsesForFeature(tile.feature, hasAxe);
+  const tileKey = tile.tileKey || `${Math.round(tile.elev * 1000)}:${tile.feature || 'none'}:${tile.biome || ''}`;
+  const key = isFishingSpot ? `fishing:${tileKey}` : tileKey;
   const nodes = worldState && worldState.nodes ? worldState.nodes : null;
   const rec = nodes ? nodes[key] : null;
 
@@ -460,12 +467,51 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
   if (!tile) return { ok: false, msg: 'No hay nada para recolectar aquí' };
 
   const hasRod = inv.equippedTool === 'cana_pescar' || getItemCount(inv.bag, 'cana_pescar') > 0;
-  const isWater = (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake;
+  const isWater = isFishingWaterTile(tile);
   if (isWater) {
     if (!hasRod) {
       return { ok: false, msg: 'Para pescar necesitás 🎣 Caña de Pescar (⚒️ Crafteo o Pescador Tomás)' };
     }
     inv.equippedTool = 'cana_pescar';
+  } else {
+    const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
+    if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
+      return { ok: false, msg: 'Terreno demasiado escarpado — requiere 🧗 Cuerda y Crampones' };
+    }
+  }
+
+  const f = tile.feature;
+  if (!isWater && !GATHERABLE_FEATURES.has(f)) {
+    return { ok: false, msg: 'No hay recursos aquí — buscá ramitas 🌿, piedritas 🪨 o arbustos' };
+  }
+
+  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
+  const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
+  const node = getNodeState(inv, worldState, tile, totalMinutes);
+  if (node.depleted) {
+    return {
+      ok: false,
+      depleted: true,
+      msg: isWater
+        ? 'Punto de pesca agotado — buscá otro tile o esperá 6 horas de juego'
+        : 'Recurso agotado — buscá otro o esperá que regenere'
+    };
+  }
+
+  const nextUses = Math.max(0, node.usesLeft - 1);
+  const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
+  if (worldState && worldState.nodes) {
+    worldState.nodes[node.key] = {
+      usesLeft: nextUses,
+      depletedAt: nextUses === 0 ? totalMinutes : null,
+      chopped,
+      biome: tile.biome,
+      feature: tile.feature,
+      ...(isWater ? { nodeType: 'fishing' } : {})
+    };
+  }
+
+  if (isWater) {
     let fishBonus = 0;
     if (player) {
       ensurePlayerSkills(player);
@@ -480,36 +526,10 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
       addItem(inv.bag, 'perla_coral', 1);
       pearlTxt = ' + 1 🐚 Perla del Coral';
     }
-    return { ok: true, itemId: 'pescado_crudo', qty, msg: `+${qty} 🐟 Pescado Crudo${pearlTxt}` };
-  }
-
-  const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
-  if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
-    return { ok: false, msg: 'Terreno demasiado escarpado — requiere 🧗 Cuerda y Crampones' };
-  }
-
-  const f = tile.feature;
-  if (!GATHERABLE_FEATURES.has(f)) {
-    return { ok: false, msg: 'No hay recursos aquí — buscá ramitas 🌿, piedritas 🪨 o arbustos' };
-  }
-
-  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
-  const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
-  const node = getNodeState(inv, worldState, tile, totalMinutes);
-  if (node.depleted) {
-    return { ok: false, depleted: true, msg: 'Recurso agotado — buscá otro o esperá que regenere' };
-  }
-
-  const nextUses = Math.max(0, node.usesLeft - 1);
-  const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
-  if (worldState && worldState.nodes) {
-    worldState.nodes[node.key] = {
-      usesLeft: nextUses,
-      depletedAt: nextUses === 0 ? totalMinutes : null,
-      chopped,
-      biome: tile.biome,
-      feature: tile.feature
-    };
+    const usesTxt = nextUses > 0
+      ? ` (${nextUses} intentos restantes)`
+      : ' (punto agotado; regenera en 6 horas de juego)';
+    return { ok: true, itemId: 'pescado_crudo', qty, msg: `+${qty} 🐟 Pescado Crudo${pearlTxt}${usesTxt}` };
   }
 
   const tradeBonus = (tradeKey) => {
@@ -528,18 +548,24 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
       const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (talado)';
       return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${leftTxt}` };
     }
-    addItem(inv.bag, 'ramita', 1);
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'ramita', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
     const hint = nextUses === 0 ? ' (sin ramas, fabricá Hacha)' : ` (${nextUses} rest.)`;
-    return { ok: true, itemId: 'ramita', qty: 1, msg: `+1 🌿 Ramita${hint}` };
+    return { ok: true, itemId: 'ramita', qty, msg: `+${qty} 🌿 Ramita${hint}` };
   }
 
   if (f === 'twig') {
-    addItem(inv.bag, 'ramita', 1);
-    return { ok: true, itemId: 'ramita', qty: 1, msg: '+1 🌿 Ramita' };
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'ramita', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
+    return { ok: true, itemId: 'ramita', qty, msg: `+${qty} 🌿 Ramita` };
   }
   if (f === 'pebble') {
-    addItem(inv.bag, 'piedra', 1);
-    return { ok: true, itemId: 'piedra', qty: 1, msg: '+1 🪨 Piedra' };
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'piedra', qty);
+    if (player) grantTradeXp(player, 'gathering', 3);
+    return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra` };
   }
   if (f === 'rock' || f === 'quarry_rock') {
     if (hasPick) {
@@ -592,28 +618,29 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     return { ok: true, itemId: 'mineral_hierro', qty: 1, msg: `+1 🪨 Mineral de Hierro${leftTxt}` };
   }
   if (f === 'spice_bush') {
-    addItem(inv.bag, 'especias_qadim', 1);
-    if (player) grantTradeXp(player, 'logging', 4);
+    const qty = 1 + tradeBonus('gathering');
+    addItem(inv.bag, 'especias_qadim', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotado)';
-    return { ok: true, itemId: 'especias_qadim', qty: 1, msg: `+1 🌶️ Especias de Qadim${leftTxt}` };
+    return { ok: true, itemId: 'especias_qadim', qty, msg: `+${qty} 🌶️ Especias de Qadim${leftTxt}` };
   }
   if (f === 'berryBush') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'bayas', qty);
-    if (player) grantTradeXp(player, 'logging', 3);
+    if (player) grantTradeXp(player, 'gathering', 3);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (arbusto vacío)';
     return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${leftTxt}` };
   }
   if (f === 'mushroom') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'hongo', qty);
-    if (player) grantTradeXp(player, 'logging', 4);
+    if (player) grantTradeXp(player, 'gathering', 4);
     return { ok: true, itemId: 'hongo', qty, msg: `+${qty} 🍄 Hongo Comestible` };
   }
   if (f === 'reeds') {
-    const qty = 1 + tradeBonus('logging');
+    const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'junco', qty);
-    if (player) grantTradeXp(player, 'logging', 3);
+    if (player) grantTradeXp(player, 'gathering', 3);
     return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
   }
 
