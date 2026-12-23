@@ -3,6 +3,8 @@
  * Árboles más altos que el personaje, flora variada, fauna silvestre y personaje detallado.
  */
 
+import { drawCharacterAppearance } from './spriteVariants.js';
+
 // Dibuja un árbol frondoso grande (~1.7x la altura del personaje) con copa orgánica en capas
 export function drawBigTree(ctx, x, y, s, isCold = false) {
   const u = Math.max(2, s / 16);
@@ -580,126 +582,9 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   }
 }
 
-// Personaje RPG detallado estilo Tibia (más compacto que los árboles)
+// El Explorador es la apariencia base/fallback y usa el mismo compositor de capas que las variantes.
 export function drawTibiaCharacterSprite(ctx, cx, cy, s, player, currTile, isNight) {
-  // El Explorador queda como apariencia simple y compatible con partidas antiguas.
-  const dir = ['N', 'S', 'E', 'W'].includes(player.dir) ? player.dir : 'S';
-  const isBack = dir === 'N';
-  const isSide = dir === 'E' || dir === 'W';
-  const flipX = dir === 'N' || dir === 'W';
-  const u = Math.max(1.6, s / 18);
-  const bob = (player.steps % 2 === 1) ? -u * 1.2 : 0;
-  const px = Math.round(cx - u * 6);
-  const py = Math.round(cy - u * 11 + bob);
-  const box = (x, y, w, h, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(px + u * x, py + u * y, u * w, u * h);
-  };
-  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const isHurt = player.hurtFlashUntil && nowMs < player.hurtFlashUntil;
-
-  ctx.save();
-  // Norte muestra el lado opuesto del cuerpo; oeste refleja el perfil este.
-  if (flipX) {
-    ctx.translate(cx * 2, 0);
-    ctx.scale(-1, 1);
-  }
-
-  if (isHurt) {
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + u * 1.5, u * 9, u * 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (currTile?.isRiver) {
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + u * 3, u * 6.5, u * 2.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + u * 4, isSide ? u * 4.8 : u * 5.5, u * 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (isSide) {
-    // Perfil estrecho, cara hacia delante y piernas desplazadas al caminar.
-    const step = player.steps % 2 === 1 ? 0.75 : -0.25;
-    box(4.1, 11.7 + step, 2.5, 2.8, '#451a03');
-    box(6.5, 11.7 - step, 2.4, 2.8, '#451a03');
-    box(4.1, 11.5 + step, 2.5, 1, '#78350f');
-    box(6.5, 11.5 - step, 2.4, 1, '#78350f');
-    box(4.1, 9.5, 5.0, 2.5, '#1e293b');
-    box(3.6, 5, 6.0, 5.1, '#7c2d12');
-    box(4.4, 5, 4.8, 5.0, '#0284c7');
-    box(4.6, 5.2, 2.2, 2.8, '#38bdf8');
-    box(3.8, 8.4, 5.7, 1.0, '#eab308');
-
-    // Una sola cara/ojito visible en el perfil; el reflejo orienta hacia el oeste.
-    box(4.1, 1.4, 4.8, 4.1, '#78350f');
-    box(5.2, 2.0, 3.2, 3.0, '#fde68a');
-    box(4.0, 1.2, 5.5, 1.4, '#78350f');
-    box(4.0, 2.3, 1.4, 2.9, '#78350f');
-    box(7.5, 2.7, 0.8, 0.7, '#0f172a');
-    box(8.1, 3.1, 0.7, 0.8, '#fde68a');
-  } else {
-    // Frente y espalda comparten el cuerpo sencillo del Explorador.
-    box(3, 11.8, 2.3, 3, '#451a03');
-    box(6.8, 11.8, 2.3, 3, '#451a03');
-    box(3, 11.5, 2.3, 1.2, '#78350f');
-    box(6.8, 11.5, 2.3, 1.2, '#78350f');
-    box(3, 9.5, 6, 2.8, '#1e293b');
-    box(2, 5, 8, 5, '#7c2d12');
-
-    if (isBack) {
-      // Túnica vista desde atrás y nuca/cabello: sin piel ni ojos.
-      box(2.8, 4.8, 6.4, 5, '#0284c7');
-      box(5.4, 5.0, 1.2, 3.1, '#075985');
-      box(2.8, 8.4, 6.4, 1.1, '#eab308');
-      box(3.5, 1.5, 5, 3.6, '#78350f');
-      box(3, 0.4, 6, 1.8, '#78350f');
-      box(4.2, 2.0, 3.6, 1.1, '#a16207');
-      box(4.1, 3.4, 3.8, 0.7, '#451a03');
-    } else {
-      // Frente original: camisa azul, cinturón, rostro y dos ojos.
-      box(2.8, 4.8, 6.4, 5, '#0284c7');
-      box(3.2, 5, 3, 3.5, '#38bdf8');
-      box(2.8, 8.4, 6.4, 1.1, '#eab308');
-      box(3.5, 1.5, 5, 3.6, '#fde68a');
-      box(3, 0.4, 6, 1.8, '#78350f');
-      box(4.2, 2.8, 1, 1, '#0f172a');
-      box(6.8, 2.8, 1, 1, '#0f172a');
-    }
-  }
-
-  if (isNight) {
-    // La linterna está en la misma mano y cambia de lado al girar.
-    box(9.5, 6.5, 2, 2.5, '#facc15');
-    box(10, 7, 1, 1.5, '#fef08a');
-  }
-  ctx.restore();
-
-  // La interfaz permanece fija aunque el personaje se refleje.
-  ctx.save();
-  const nameSize = Math.max(11, Math.round(s * 0.28));
-  ctx.font = `bold ${nameSize}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  const barW = Math.max(28, Math.round(s * 0.85));
-  const barH = Math.max(3, Math.round(s * 0.08));
-  const barX = Math.round(cx - barW / 2);
-  const barY = py - Math.max(6, Math.round(s * 0.18));
-  ctx.fillStyle = '#000';
-  ctx.fillText(player.name, cx + 1, barY - 3);
-  ctx.fillStyle = '#4ade80';
-  ctx.fillText(player.name, cx, barY - 4);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-  ctx.fillStyle = '#22c55e';
-  ctx.fillRect(barX, barY, Math.round(barW * (player.hp / player.maxHp)), barH);
-  ctx.restore();
+  drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, 'base');
 }
 
 function drawPixelCluster(ctx, cx, cy, u, rects, color) {

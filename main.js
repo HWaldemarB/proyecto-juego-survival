@@ -9,6 +9,7 @@ import { clearSavedGame, loadGameState, saveGameState } from './storage.js';
 import { buyFromSettlementShop, ensureSettlementEconomy, getDynamicSellPreview, getProsperityBadge, getUrbanTier, sellResourcesToSettlement } from './economy.js';
 import { getViewSpan, latLonToScreen, renderAtlas, screenToLatLon } from './atlasRenderer.js';
 import { renderLocalSector, screenToLocalTile } from './localRenderer.js';
+import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
 import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer } from './player.js';
@@ -3207,9 +3208,10 @@ function tick(now) {
   animId = requestAnimationFrame(tick);
   if (now - lastTick < 75) {
     if (state.viewMode === 'local') {
-      const pMoving = typeof state.player.moveAnimStart === 'number' && (now - state.player.moveAnimStart) < (state.player.moveAnimMs || 150);
+      // Un redibujo extra tras el paso garantiza que la pose neutra quede dibujada.
+      const pMoving = typeof state.player.moveAnimStart === 'number' && (now - state.player.moveAnimStart) < (state.player.moveAnimMs || 150) + 90;
       const hasEffects = state.projectiles.length > 0 || state.floatingTexts.length > 0 || (state.groundFx && state.groundFx.length > 0);
-      if (pMoving || hasEffects) {
+      if (pMoving || hasEffects || isCharacterLayerTransitionActive(state.player)) {
         render();
       }
     }

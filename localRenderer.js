@@ -40,11 +40,10 @@ import {
   drawTownWall,
   drawVillagerSprite,
   drawCaravanConvoy,
-  drawMerchantShip,
-  drawTibiaCharacterSprite
+  drawMerchantShip
 } from './spriteArt.js';
 
-import { drawCharacterVariant } from './spriteVariants.js';
+import { drawCharacterAppearance } from './spriteVariants.js';
 
 const spritePreviewVariant = typeof window !== 'undefined'
   ? new URLSearchParams(window.location.search).get('spritePreview')
@@ -286,11 +285,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       }
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
-        const activeAppearance = spritePreviewVariant || state.player.appearance;
-        const variantDrawn = activeAppearance && activeAppearance !== 'base'
-          ? drawCharacterVariant(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight, activeAppearance)
-          : false;
-        if (!variantDrawn) drawTibiaCharacterSprite(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight);
+        const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
+        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight, activeAppearance);
         playerDrawn = true;
       }
 
@@ -368,7 +364,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
   if (!playerDrawn) {
     const centerTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
-    drawTibiaCharacterSprite(ctx, w / 2, h / 2, tileSize, state.player, centerTile, isNight);
+    const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
+    drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, centerTile, isNight, activeAppearance);
   }
 
   const interpPos = (ent, currX, currY, prevX, prevY) => {
