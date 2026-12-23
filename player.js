@@ -12,6 +12,7 @@ export function metersToZLevel(meters) {
 export function createPlayer(lat, lon) {
   return {
     name: 'Explorador',
+    appearance: 'base',
     x: 0,
     y: 0,
     dir: 'S',

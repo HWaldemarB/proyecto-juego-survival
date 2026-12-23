@@ -66,12 +66,19 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 
 ### C — Progresión y oficios (cuando quieras más “juego largo”)
 1. ~~Separar oficios~~ — Recolección para plantas/objetos sueltos, Tala para árboles y pesca con nodos limitados (2026-12-21).
-2. Revisar la tabla de pesca: confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar) y diseñar intentos fallidos; evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
-3. Agregar más fauna pescable y distintas cañas con mecánicas propias.
-4. Puesto de pesca en el muelle (Tomás / Casa del Pescador).
-5. Textil / sastrería más adelante (algodón, lino).
+2. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
+3. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
+4. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
+5. **Textil / sastrería — ruta de magos:** recolectar algodón y lino, procesarlos como fibra/tela y confeccionar túnicas y armaduras ligeras.
+6. **Curtiembre — ruta de arqueros:** usar cuero como base de armadura mediana, con refuerzos textiles o metálicos.
+7. **Herrería — ruta de tanques:** usar metal para armaduras pesadas centradas en defensa, con correas de cuero y acolchado.
 
-### D — Contenido e historia (más adelante)
+### D — Estética e identidad visual (para la próxima etapa visual)
+1. Buscar una sensación nostálgica old-school: mundo cenital por tiles y pixel art legible.
+2. Mantener identidad propia en paleta, siluetas, mapas, criaturas, nombres e interfaz.
+3. Usar Tibia solo como referencia de época y sensación; no reutilizar ni copiar sus sprites, mapas o pantallas reconocibles.
+
+### E — Contenido e historia (más adelante)
 1. Capítulos 5+ de campaña, nuevos jefes de región.
 2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
@@ -92,5 +99,6 @@ Elegir **una** de estas y cerrarla completa (módulos + totem):
 2. **Feedback de combate** — legibilidad en pelea (números, mensajes, target).
 3. **Estancia de escudo** — ofensivo / medio / defensivo.
 4. **Oficios** — ampliar progresión y contenido más adelante (la separación base ya está hecha).
+5. **Estética e identidad visual** — definir la dirección old-school propia del mundo, los tiles y el pixel art.
 
 Cuando vuelvas, decime cuál preferís y arrancamos por ahí.

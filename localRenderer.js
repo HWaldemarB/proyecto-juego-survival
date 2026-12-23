@@ -44,6 +44,12 @@ import {
   drawTibiaCharacterSprite
 } from './spriteArt.js';
 
+import { drawCharacterVariant } from './spriteVariants.js';
+
+const spritePreviewVariant = typeof window !== 'undefined'
+  ? new URLSearchParams(window.location.search).get('spritePreview')
+  : null;
+
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
   y: Math.random(),
@@ -280,7 +286,11 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       }
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
-        drawTibiaCharacterSprite(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight);
+        const activeAppearance = spritePreviewVariant || state.player.appearance;
+        const variantDrawn = activeAppearance && activeAppearance !== 'base'
+          ? drawCharacterVariant(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight, activeAppearance)
+          : false;
+        if (!variantDrawn) drawTibiaCharacterSprite(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight);
         playerDrawn = true;
       }
 

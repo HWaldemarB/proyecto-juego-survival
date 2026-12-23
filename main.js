@@ -59,6 +59,18 @@ import {
   getRecipeCategory
 } from './inventory.js';
 
+const spritePreviewEnabled = ['mage', 'druid', 'archer', 'tank'].includes(
+  new URLSearchParams(window.location.search).get('spritePreview')
+);
+
+const CHARACTER_APPEARANCES = Object.freeze({
+  base: 'Explorador (aspecto original)',
+  mage: 'Mago',
+  druid: 'Druida sanador',
+  archer: 'Arquero',
+  tank: 'Tanque'
+});
+
 const canvas = document.getElementById('mapCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 const viewport = document.getElementById('viewport');
@@ -424,6 +436,7 @@ function syncClockDerived() {
 }
 
 function persistGameQuietly() {
+  if (spritePreviewEnabled) return;
   saveGameState(state, factionState);
 }
 
@@ -1191,6 +1204,21 @@ document.querySelectorAll('[data-drawer]').forEach(btn => {
   btn.addEventListener('click', () => toggleDrawer(btn.dataset.drawer));
 });
 
+const appearanceSelect = document.getElementById('appearanceSelect');
+if (appearanceSelect) {
+  appearanceSelect.addEventListener('change', () => {
+    const appearance = appearanceSelect.value;
+    if (!Object.keys(CHARACTER_APPEARANCES).includes(appearance)) {
+      appearanceSelect.value = state.player.appearance || 'base';
+      return;
+    }
+    state.player.appearance = appearance;
+    persistGameQuietly();
+    render();
+    showToast(`Apariencia guardada: ${CHARACTER_APPEARANCES[appearance]}`);
+  });
+}
+
 document.getElementById('logTicker').addEventListener('click', () => toggleDrawer('drawerLog'));
 
 
@@ -1299,6 +1327,13 @@ function renderInventoryUI() {
   const craftEl = document.getElementById('craftList');
   const lvlEl = document.getElementById('charLevelTitle');
   const inv = ensureInventorySlots(state.inventory);
+  const appearanceSelect = document.getElementById('appearanceSelect');
+
+  if (appearanceSelect) {
+    appearanceSelect.value = CHARACTER_APPEARANCES[state.player.appearance]
+      ? state.player.appearance
+      : 'base';
+  }
 
   if (lvlEl) lvlEl.textContent = `Explorador Nv.${state.player.level} · XP ${state.player.xp}/${state.player.xpToNext}`;
   if (goldEl) goldEl.textContent = `💰 ${inv.gold} oro`;
@@ -3572,6 +3607,9 @@ function applySavedData(data) {
     lookTile: null,
     targetAnimalId: null
   };
+  if (!Object.keys(CHARACTER_APPEARANCES).includes(state.player.appearance)) {
+    state.player.appearance = 'base';
+  }
   ensurePlayerSkills(state.player);
   const baseInv = createInventoryState();
   state.inventory = {
@@ -3606,6 +3644,10 @@ function applySavedData(data) {
 }
 
 document.getElementById('btnSaveGame').addEventListener('click', () => {
+  if (spritePreviewEnabled) {
+    showToast('Vista de prueba: la partida no se guarda');
+    return;
+  }
   const res = saveGameState(state, factionState);
   modal.classList.remove('open');
   showToast(res.ok ? 'Partida guardada ✅' : 'No se pudo guardar en este navegador');
@@ -3614,6 +3656,10 @@ document.getElementById('btnSaveGame').addEventListener('click', () => {
 let resetConfirmTimer = null;
 let resetArmed = false;
 document.getElementById('btnResetGame').addEventListener('click', () => {
+  if (spritePreviewEnabled) {
+    showToast('Vista de prueba: la partida no se modifica');
+    return;
+  }
   const btn = document.getElementById('btnResetGame');
   if (!resetArmed) {
     resetArmed = true;
@@ -3659,12 +3705,17 @@ document.addEventListener('visibilitychange', () => {
 
 initFactions();
 bindDefaultPuertoRespawn();
-const savedInit = loadGameState();
+const savedInit = spritePreviewEnabled ? { ok: false, reason: 'sprite-preview' } : loadGameState();
 if (savedInit.ok) {
   applySavedData(savedInit.data);
   addLog(`Partida cargada (Día ${state.dayCount}).`, 'info');
 } else if (savedInit.reason === 'incompatible') {
   showToast('Partida previa incompatible; se inició mundo nuevo');
+}
+if (spritePreviewEnabled) {
+  enterLocalMode();
+  state.player.x = 1;
+  render();
 }
 renderFactionsDrawer();
 renderQuestsDrawer();

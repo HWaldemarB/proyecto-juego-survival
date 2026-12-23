@@ -20,6 +20,7 @@ export function buildSavePayload(state, factionState) {
     anchoredShip: state.anchoredShip ? { ...state.anchoredShip } : null,
     player: {
       name: state.player.name,
+      appearance: state.player.appearance || 'base',
       x: state.player.x,
       y: state.player.y,
       dir: state.player.dir,

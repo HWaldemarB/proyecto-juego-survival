@@ -171,6 +171,17 @@
             </div>
           </div>
           <div class="equip-slots hidden" id="equipSlots"></div>
+          <div class="appearance-setting">
+            <label for="appearanceSelect">🎭 Apariencia del personaje</label>
+            <select id="appearanceSelect" class="appearance-select" aria-describedby="appearanceHint">
+              <option value="base">Explorador (aspecto original)</option>
+              <option value="mage">Mago</option>
+              <option value="druid">Druida sanador</option>
+              <option value="archer">Arquero</option>
+              <option value="tank">Tanque</option>
+            </select>
+            <small id="appearanceHint">Solo cambia lo visual; el arma sigue definiendo tus ataques.</small>
+          </div>
           <div class="stat-row-mini"><span>Vida (HP)</span><span id="hpText">100/100</span></div>
           <div class="stamina-bar-bg"><div class="hp-bar-fill" id="hpFill" style="width:100%;"></div></div>
           <div class="stat-row-mini"><span>Maná</span><span id="manaText">50/50</span></div>

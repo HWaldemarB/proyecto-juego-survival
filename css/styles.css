@@ -1677,6 +1677,48 @@ html, body {
   font-weight: 700;
 }
 
+.appearance-setting {
+  margin: 8px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(15, 22, 34, 0.72);
+}
+
+.appearance-setting label {
+  display: block;
+  margin-bottom: 6px;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.appearance-select {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  background: #172234;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.appearance-select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.appearance-setting small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .action-fab.attack-fab.auto-active {
   box-shadow: 0 0 0 2px #facc15, 0 0 14px rgba(239, 68, 68, 0.75);
   border-color: #facc15;
