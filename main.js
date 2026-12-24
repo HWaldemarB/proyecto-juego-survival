@@ -26,7 +26,7 @@ import {
   stepFactions,
   updateVillagers
 } from './factions.js';
-import { describeTownTile, getTempleSpawnCoord, getTownLayout, resetTowns, updateTownVillagers } from './towns.js';
+import { describeTownTile, getTempleSpawnCoord, getTownLayout, resetTowns, updateTownNpcs, updateTownVillagers } from './towns.js';
 import {
   checkLandmarkDiscovery,
   claimSideReward,
@@ -1718,6 +1718,24 @@ function closeNpcModal() {
 
 function openNpcModal(npc, feedback = null) {
   if (!npcModalEl) return;
+  if (npc && npc.tx !== undefined && npc.ty !== undefined && state.player) {
+    // Si estaba caminando dentro del puesto, se detiene en el tile más cercano y atiende.
+    if (npc.walk) {
+      if (npc.visualDx) npc.visualDx = Math.round(npc.visualDx);
+      npc.visualDy = 0;
+      npc.walkPhase = 'rest';
+      npc.walkFrame = 0;
+      npc.walkBob = 0;
+    }
+    npc.baseDir = npc.baseDir || 'S';
+    const dx = state.player.x - npc.tx;
+    const dy = state.player.y - npc.ty;
+    let look = npc.dir || npc.baseDir;
+    if (Math.abs(dx) > Math.abs(dy)) look = dx > 0 ? 'E' : 'W';
+    else if (Math.abs(dy) > 0.001) look = dy > 0 ? 'S' : 'N';
+    npc.dir = look;
+    npc.talkUntil = performance.now() + 8000;
+  }
   if (!feedback) {
     ensureQuestState(state.player).stats.npcsSpoken += 1;
     renderQuestsDrawer();
@@ -3313,7 +3331,10 @@ function tick(now) {
       if (updateVillagers(state, now)) faunaMoved = true;
       const tLayoutVill = getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
       const solarTown = getSolarState(state.player.coord.lat, state.player.coord.lon, state.worldMinutes);
-      if (tLayoutVill && updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) faunaMoved = true;
+      if (tLayoutVill) {
+        if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) faunaMoved = true;
+        if (updateTownNpcs(tLayoutVill, now, state.player)) faunaMoved = true;
+      }
     }
   }
 

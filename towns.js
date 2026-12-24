@@ -16,8 +16,8 @@ const PUERTO_ALBA_GRID = [
   '  ###D###  ###DD###  .....    ',
   '  ..F.......F......F......    ',
   '  .................W......    ',
-  '  #######  ########.......    ',
-  '  #22P22#  #22R22T#..======== ',
+  '  ###P###  ########.......    ',
+  '  #22222#  #22R22T#..======== ',
   '  #2CCC2#  #2CCC22#..========V',
   '  #22222#  #2222TR#..======== ',
   '  ###D###  ###D####.......    ',
@@ -108,6 +108,11 @@ const KRAG_MOR_GRID = [
   '  #######DDD########  ',
   '                      '
 ];
+
+// NPC de mostrador que caminan de verdad dentro de su puesto (1-2 tiles a un costado y vuelven).
+const TOWN_NPC_WALKERS = new Set(['Aldric', 'Lyra', 'Bram', 'Garen', 'Mateo', 'Durin', 'Lirien', 'Bofur']);
+const TOWN_NPC_WALK_MS_PER_TILE = 1050;
+
 
 const TOWN_CONFIGS = {
   humans: {
@@ -498,6 +503,9 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
         floorType = 'wood';
         prop = 'potion_shelf';
         walkable = false;
+        // Estante contra la pared del fondo: si cae en la fila superior del edificio,
+        // el tile sigue siendo muro (cerramiento) y el mueble se dibuja delante.
+        if (b && ly === b.ry[0]) wall = true;
       } else if (ch === 'A') {
         floorType = tType === 'dwarves' ? 'basalt' : tType === 'elves' ? 'elf_wood' : 'wood';
         prop = 'anvil';
@@ -556,7 +564,18 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
     const ty = anchorTy + n.ly;
     const t = tiles.get(`${tx},${ty}`);
     if (t) {
-      t.npc = { ...n, tx, ty };
+      const walkSeed = ((tx * 197 + ty * 83) & 1023);
+      const createdAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      t.npc = {
+        ...n, tx, ty, baseDir: 'S', dir: 'S',
+        walk: TOWN_NPC_WALKERS.has(n.name),
+        homeTx: tx, homeTy: ty,
+        visualDx: 0, visualDy: 0,
+        walkPhase: 'rest', walkNextAt: createdAt + 900 + (walkSeed % 2300),
+        walkFrom: 0, walkTo: 0, walkStartAt: 0, walkEndAt: 0,
+        walkFrame: 0, walkBob: 0, walkCount: 0, lastWalkSide: 0,
+        walkSeed
+      };
       t.walkable = false;
     }
   }
@@ -667,6 +686,126 @@ export function updateTownVillagers(townLayout, player, now, isNight = false) {
     moved = true;
   }
   return moved;
+}
+
+// Rango libre (en tiles) alrededor del puesto: misma fila, mismo edificio, sin props, muros,
+// otros NPC, aldeanos ni el jugador. Como máximo dos tiles a cada lado.
+function townNpcFreeRange(townLayout, npc, player) {
+  const base = townLayout.tiles.get(`${npc.homeTx},${npc.homeTy}`);
+  if (!base) return { min: 0, max: 0 };
+  const pTileX = player ? Math.round(player.x) : null;
+  const pTileY = player ? Math.round(player.y) : null;
+  const canStand = (dx) => {
+    const tx = npc.homeTx + dx;
+    const ty = npc.homeTy;
+    const tile = townLayout.tiles.get(`${tx},${ty}`);
+    if (!tile || !tile.walkable || tile.prop || tile.door || tile.wall || tile.npc) return false;
+    if (tile.buildingId !== base.buildingId) return false;
+    if (tx === pTileX && ty === pTileY) return false;
+    if (townLayout.villagers && townLayout.villagers.some(v => v.tx === tx && v.ty === ty)) return false;
+    return true;
+  };
+  let min = 0, max = 0;
+  for (let i = 1; i <= 2; i++) { if (canStand(-i)) min = -i; else break; }
+  for (let i = 1; i <= 2; i++) { if (canStand(i)) max = i; else break; }
+  return { min, max };
+}
+
+export function updateTownNpcs(townLayout, now, player = null) {
+  if (!townLayout || !townLayout.tiles) return false;
+  let changed = false;
+  for (const t of townLayout.tiles.values()) {
+    const npc = t.npc;
+    if (!npc) continue;
+    const baseDir = npc.baseDir || 'S';
+    const seed = (typeof npc.walkSeed === 'number') ? npc.walkSeed : (((npc.tx || 0) * 197 + (npc.ty || 0) * 83) & 1023);
+
+    // Mientras habla se queda quieto mirando al jugador; al terminar vuelve a su dirección base.
+    if (npc.talkUntil && now < npc.talkUntil) {
+      if (npc.walkPhase !== 'rest' || npc.walkFrame || npc.walkBob) {
+        npc.walkPhase = 'rest'; npc.walkFrame = 0; npc.walkBob = 0;
+        changed = true;
+      }
+      continue;
+    }
+    if (npc.talkUntil && now >= npc.talkUntil) {
+      npc.talkUntil = 0;
+      npc.walkPhase = 'rest';
+      npc.walkFrame = 0; npc.walkBob = 0;
+      npc.dir = baseDir;
+      npc.walkNextAt = now + 600 + (seed % 500);
+      changed = true;
+    }
+
+    if (!npc.walk) {
+      if (npc.dir !== baseDir) { npc.dir = baseDir; changed = true; }
+      continue;
+    }
+
+    if (npc.walkPhase === 'walk') {
+      if (now >= npc.walkEndAt) {
+        // Llegó al extremo: se da vuelta hacia el frente y descansa (más tiempo si está en casa).
+        npc.visualDx = npc.walkTo;
+        npc.visualDy = 0;
+        npc.walkFrom = npc.walkTo;
+        npc.walkPhase = 'rest';
+        npc.walkFrame = 0; npc.walkBob = 0;
+        npc.dir = baseDir;
+        const atHome = Math.abs(npc.walkTo) < 0.001;
+        npc.walkNextAt = now + (atHome ? 3000 + (seed % 1400) : 1200 + (seed % 900));
+        changed = true;
+      } else {
+        const dur = Math.max(1, npc.walkEndAt - npc.walkStartAt);
+        const tt = Math.max(0, Math.min(1, (now - npc.walkStartAt) / dur));
+        npc.visualDx = npc.walkFrom + (npc.walkTo - npc.walkFrom) * tt;
+        npc.visualDy = 0;
+        npc.dir = npc.walkTo > npc.walkFrom ? 'E' : 'W';
+        const elapsed = Math.max(0, now - npc.walkStartAt);
+        npc.walkFrame = Math.floor(elapsed / 170) % 2;
+        // Rebote irregular: reposo, baja 1 px, baja otro px, sube 2 px.
+        npc.walkBob = [0, 1, 2, 0][Math.floor(elapsed / 170) % 4];
+        changed = true;
+      }
+      continue;
+    }
+
+    // En reposo: si quedó fuera de casa (por ejemplo tras una charla), vuelve; si está en casa, elige lado.
+    if (now < (npc.walkNextAt || 0)) continue;
+    const from = npc.visualDx || 0;
+    let target = 0;
+    if (Math.abs(from) > 0.001) {
+      target = 0;
+    } else {
+      const range = townNpcFreeRange(townLayout, npc, player);
+      const canL = range.min <= -1, canR = range.max >= 1;
+      if (!canL && !canR) { npc.walkNextAt = now + 3200; continue; }
+      let side;
+      if (canL && canR) {
+        // Alterna de lado; el primero depende del seed para que no todos arranquen igual.
+        side = npc.lastWalkSide === 1 ? -1 : npc.lastWalkSide === -1 ? 1 : ((seed & 1) ? 1 : -1);
+      } else {
+        side = canR ? 1 : -1;
+      }
+      const room = side > 0 ? range.max : -range.min;
+      // Camina 2 tiles casi siempre y cada tanto 1, alternando de lado.
+      const want = ((npc.walkCount || 0) % 3 === 2 && room >= 2) ? 1 : 2;
+      target = side * Math.min(room, want);
+      npc.lastWalkSide = side;
+      npc.walkCount = (npc.walkCount || 0) + 1;
+    }
+    const dist = Math.abs(target - from);
+    if (dist < 0.001) { npc.walkNextAt = now + 2400; continue; }
+    npc.walkFrom = from;
+    npc.walkTo = target;
+    npc.walkStartAt = now;
+    npc.walkEndAt = now + dist * TOWN_NPC_WALK_MS_PER_TILE;
+    npc.walkPhase = 'walk';
+    npc.dir = target > from ? 'E' : 'W';
+    npc.walkFrame = 0;
+    npc.walkBob = 0;
+    changed = true;
+  }
+  return changed;
 }
 
 export function describeTownTile(t) {

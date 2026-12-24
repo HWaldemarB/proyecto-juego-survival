@@ -280,7 +280,13 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
         }
         if (tTile.npc) {
-          drawTownNpc(ctx, screenX, screenY, tileSize, tTile.npc);
+          drawTownNpc(
+            ctx,
+            screenX + (tTile.npc.visualDx || 0) * tileSize,
+            screenY + (tTile.npc.visualDy || 0) * tileSize,
+            tileSize,
+            tTile.npc
+          );
         }
       }
 
