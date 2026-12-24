@@ -375,12 +375,1594 @@ export function drawBoulder(ctx, x, y, s) {
   ctx.fillRect(cx - u * 3.5, baseY - u * 7.5, u * 4, u * 1.8);
 }
 
+const FAUNA_PIXEL_OUTLINE = '#17120d';
+const FAUNA_PIXEL_SIZE = 32;
+
+/* ------------------------------------------------------------------ */
+/* Helpers de pixel art                                                */
+/* ------------------------------------------------------------------ */
+
+function faunaPixelRect(c, x, y, w, h, col) {
+  c.fillStyle = col;
+  c.fillRect(x, y, w, h);
+}
+
+// Dibuja un rectángulo y su espejo respecto al eje central del canvas (x = 16).
+function faunaPixelMirrorRect(c, x, y, w, h, col) {
+  faunaPixelRect(c, x, y, w, h, col);
+  faunaPixelRect(c, FAUNA_PIXEL_SIZE - x - w, y, w, h, col);
+}
+
+// Contorno de 1 px alrededor de la silueta (vecinos en cruz).
+function addFaunaPixelOutline(c, color = FAUNA_PIXEL_OUTLINE) {
+  const ctx = c;
+  const d = ctx.getImageData(0, 0, FAUNA_PIXEL_SIZE, FAUNA_PIXEL_SIZE).data;
+  const a = (x, y) => (x < 0 || y < 0 || x >= FAUNA_PIXEL_SIZE || y >= FAUNA_PIXEL_SIZE) ? 0 : d[(y * FAUNA_PIXEL_SIZE + x) * 4 + 3];
+  const pts = [];
+  for (let y = 0; y < FAUNA_PIXEL_SIZE; y++) {
+    for (let x = 0; x < FAUNA_PIXEL_SIZE; x++) {
+      if (a(x, y) !== 0) continue;
+      if (a(x - 1, y) > 0 || a(x + 1, y) > 0 || a(x, y - 1) > 0 || a(x, y + 1) > 0) pts.push([x, y]);
+    }
+  }
+  c.fillStyle = color;
+  for (const [x, y] of pts) c.fillRect(x, y, 1, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sprites nuevos: 32×32, silueta oscura y paleta del juego            */
+/* ------------------------------------------------------------------ */
+
+// 1) Guerrero Orco: verde, colmillos, hombreras de metal y hacha.
+function drawFaunaPixelOrcWarrior(c) {
+  // piernas y pies
+  faunaPixelRect(c, 10, 22, 5, 6, '#4a2f1e');
+  faunaPixelRect(c, 18, 22, 5, 6, '#5a3824');
+  faunaPixelRect(c, 9, 27, 6, 2, '#5f7f2a');
+  faunaPixelRect(c, 19, 27, 6, 2, '#6e8f32');
+  faunaPixelRect(c, 8, 28, 2, 1, '#93b24a');
+  faunaPixelRect(c, 25, 28, 2, 1, '#93b24a');
+  // torso y brazo trasero
+  faunaPixelRect(c, 10, 13, 12, 10, '#5f7f2a');
+  faunaPixelRect(c, 12, 15, 8, 7, '#93b24a');
+  faunaPixelRect(c, 6, 12, 5, 9, '#5f7f2a');
+  faunaPixelRect(c, 7, 20, 5, 2, '#7a4a2a');
+  // brazo delantero
+  faunaPixelRect(c, 20, 14, 5, 8, '#6e8f32');
+  faunaPixelRect(c, 20, 19, 6, 3, '#8a4f2c');
+  // cabeza, orejas y mandíbula
+  faunaPixelRect(c, 10, 5, 10, 9, '#5f7f2a');
+  faunaPixelRect(c, 11, 4, 8, 2, '#6e8f32');
+  faunaPixelRect(c, 9, 8, 2, 4, '#5f7f2a');
+  faunaPixelRect(c, 7, 8, 2, 2, '#93b24a');
+  faunaPixelRect(c, 19, 8, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 11, 11, 8, 3, '#93b24a');
+  // hombreras
+  faunaPixelRect(c, 5, 10, 6, 5, '#4d5861');
+  faunaPixelRect(c, 5, 10, 6, 1, '#b9c2c7');
+  faunaPixelRect(c, 4, 13, 1, 2, '#7b8790');
+  faunaPixelRect(c, 17, 8, 7, 6, '#59636b');
+  faunaPixelRect(c, 18, 7, 5, 1, '#8d979c');
+  faunaPixelRect(c, 17, 12, 7, 2, '#8a4f2c');
+  faunaPixelRect(c, 20, 5, 2, 3, '#b9c2c7');
+  // hacha
+  faunaPixelRect(c, 24, 12, 2, 16, '#6b4226');
+  faunaPixelRect(c, 24, 12, 1, 16, '#3f2516');
+  faunaPixelRect(c, 28, 8, 3, 1, '#7b8790');
+  faunaPixelRect(c, 27, 9, 4, 1, '#7b8790');
+  faunaPixelRect(c, 26, 10, 5, 1, '#59636b');
+  faunaPixelRect(c, 25, 11, 6, 5, '#59636b');
+  faunaPixelRect(c, 26, 16, 5, 1, '#4d5861');
+  faunaPixelRect(c, 27, 17, 4, 1, '#4d5861');
+  faunaPixelRect(c, 28, 18, 3, 1, '#4d5861');
+  faunaPixelRect(c, 30, 9, 1, 8, '#b9c2c7');
+  faunaPixelRect(c, 29, 8, 2, 1, '#c9d0d4');
+  faunaPixelRect(c, 29, 18, 2, 1, '#8d979c');
+  // falda de cuero
+  faunaPixelRect(c, 12, 21, 8, 6, '#7a2a1e');
+  faunaPixelRect(c, 13, 22, 6, 5, '#a13a28');
+
+  addFaunaPixelOutline(c);
+
+  // piel: luces
+  faunaPixelRect(c, 13, 6, 4, 1, '#93b24a');
+  faunaPixelRect(c, 12, 14, 2, 2, '#c2d36a');
+  faunaPixelRect(c, 22, 15, 2, 3, '#93b24a');
+  // cara
+  faunaPixelRect(c, 13, 7, 3, 1, '#3f5a1e');
+  faunaPixelRect(c, 17, 7, 3, 1, '#3f5a1e');
+  faunaPixelRect(c, 14, 8, 2, 1, '#2b1a10');
+  faunaPixelRect(c, 17, 8, 2, 1, '#2b1a10');
+  faunaPixelRect(c, 15, 8, 1, 1, '#ffb347');
+  faunaPixelRect(c, 18, 8, 1, 1, '#ffb347');
+  faunaPixelRect(c, 16, 9, 1, 2, '#3f5a1e');
+  faunaPixelRect(c, 14, 11, 5, 1, '#2a1a12');
+  faunaPixelRect(c, 14, 12, 2, 2, '#f2e6c4');
+  faunaPixelRect(c, 18, 12, 2, 2, '#f2e6c4');
+  faunaPixelRect(c, 14, 13, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 19, 13, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 8, 9, 1, 2, '#3f5a1e');
+  faunaPixelRect(c, 20, 10, 1, 1, '#e2a25f');
+  // hombreras: remaches y brillos
+  faunaPixelRect(c, 19, 9, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 23, 9, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 17, 13, 7, 1, '#c07a43');
+  faunaPixelRect(c, 20, 5, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 6, 11, 2, 1, '#8d979c');
+  // correas y hebilla
+  faunaPixelRect(c, 12, 13, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 14, 14, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 16, 15, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 18, 16, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 11, 20, 11, 2, '#3f2516');
+  faunaPixelRect(c, 15, 20, 3, 2, '#b9c2c7');
+  faunaPixelRect(c, 16, 21, 1, 1, '#59636b');
+  // pliegues de la falda
+  faunaPixelRect(c, 13, 23, 1, 3, '#6b241c');
+  faunaPixelRect(c, 16, 22, 1, 4, '#c14d35');
+  faunaPixelRect(c, 18, 23, 1, 3, '#6b241c');
+  faunaPixelRect(c, 12, 26, 2, 1, '#7a2a1e');
+  faunaPixelRect(c, 17, 26, 2, 1, '#7a2a1e');
+  // piernas
+  faunaPixelRect(c, 11, 24, 3, 1, '#8a4f2c');
+  faunaPixelRect(c, 19, 24, 3, 1, '#8a4f2c');
+  faunaPixelRect(c, 11, 25, 1, 2, '#3f2516');
+  faunaPixelRect(c, 20, 25, 1, 2, '#3f2516');
+  // hacha: mango, cinta, filo
+  faunaPixelRect(c, 24, 18, 2, 2, '#3f2516');
+  faunaPixelRect(c, 24, 22, 2, 1, '#a46c42');
+  faunaPixelRect(c, 28, 9, 2, 1, '#b9c2c7');
+  faunaPixelRect(c, 27, 12, 1, 2, '#3f474e');
+  faunaPixelRect(c, 30, 10, 1, 6, '#e1e6e8');
+  faunaPixelRect(c, 27, 16, 2, 1, '#8d979c');
+}
+
+// 2) Chamán Orco: capucha verde/marrón, máscara pálida y bastón con llama cian.
+function drawFaunaPixelOrcShaman(c) {
+  // pies y base de la capa
+  faunaPixelRect(c, 10, 27, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 15, 27, 3, 2, '#6e8f32');
+  faunaPixelRect(c, 8, 19, 13, 9, '#2f3a20');
+  faunaPixelRect(c, 9, 17, 11, 10, '#4c5f32');
+  faunaPixelRect(c, 11, 16, 7, 8, '#5f733a');
+  // borde irregular de la capa
+  faunaPixelRect(c, 8, 27, 2, 2, '#2f3a20');
+  faunaPixelRect(c, 12, 28, 2, 1, '#2f3a20');
+  faunaPixelRect(c, 16, 27, 2, 2, '#2f3a20');
+  faunaPixelRect(c, 20, 27, 1, 2, '#2f3a20');
+  // mangas y brazos
+  faunaPixelRect(c, 7, 14, 5, 7, '#4c5f32');
+  faunaPixelRect(c, 19, 14, 5, 7, '#4c5f32');
+  faunaPixelRect(c, 8, 18, 4, 2, '#6b4a2e');
+  faunaPixelRect(c, 20, 17, 4, 3, '#6b4a2e');
+  // capucha
+  faunaPixelRect(c, 10, 5, 10, 11, '#3d4a28');
+  faunaPixelRect(c, 11, 3, 8, 3, '#4c5f32');
+  faunaPixelRect(c, 14, 1, 3, 3, '#4c5f32');
+  faunaPixelRect(c, 9, 7, 2, 6, '#2f3a20');
+  faunaPixelRect(c, 18, 7, 2, 6, '#2f3a20');
+  // máscara / cara pálida
+  faunaPixelRect(c, 12, 8, 7, 6, '#d8c9a2');
+  faunaPixelRect(c, 13, 13, 5, 2, '#b9a77e');
+  // bastón
+  faunaPixelRect(c, 24, 6, 2, 22, '#5a3a22');
+  faunaPixelRect(c, 24, 6, 1, 22, '#3f2516');
+  faunaPixelRect(c, 23, 7, 3, 1, '#7a4e2e');
+  faunaPixelRect(c, 22, 5, 2, 2, '#7a4e2e');
+  // llama cian
+  faunaPixelRect(c, 23, 2, 4, 4, '#0e5f66');
+  faunaPixelRect(c, 22, 4, 5, 3, '#1fa6a1');
+  faunaPixelRect(c, 24, 1, 2, 2, '#1fa6a1');
+  faunaPixelRect(c, 23, 3, 3, 3, '#6fe3d6');
+  faunaPixelRect(c, 24, 3, 1, 2, '#d8fff7');
+
+  addFaunaPixelOutline(c);
+
+  // cara: cuencas y brillo cian
+  faunaPixelRect(c, 13, 9, 2, 2, '#1d1a16');
+  faunaPixelRect(c, 16, 9, 2, 2, '#1d1a16');
+  faunaPixelRect(c, 14, 10, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 17, 10, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 15, 11, 1, 1, '#6e624a');
+  faunaPixelRect(c, 13, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 15, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 17, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 12, 11, 1, 2, '#6e624a');
+  // sombra de la capucha sobre la cara
+  faunaPixelRect(c, 11, 9, 1, 4, '#2f3a20');
+  faunaPixelRect(c, 19, 9, 1, 4, '#2f3a20');
+  faunaPixelRect(c, 11, 7, 9, 1, '#8a5a35');
+  // cuernos / plumas del hood
+  faunaPixelRect(c, 9, 4, 2, 1, '#d8c9a2');
+  faunaPixelRect(c, 8, 5, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 19, 4, 2, 1, '#d8c9a2');
+  faunaPixelRect(c, 20, 5, 1, 1, '#b9a77e');
+  // pliegues y luces de la capa
+  faunaPixelRect(c, 11, 17, 2, 5, '#738348');
+  faunaPixelRect(c, 16, 17, 2, 5, '#738348');
+  faunaPixelRect(c, 13, 20, 1, 6, '#2f3a20');
+  faunaPixelRect(c, 18, 21, 1, 5, '#2f3a20');
+  faunaPixelRect(c, 10, 24, 2, 2, '#738348');
+  faunaPixelRect(c, 20, 24, 1, 2, '#738348');
+  // collar de huesos
+  faunaPixelRect(c, 12, 16, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 14, 17, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 16, 17, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 18, 16, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 13, 16, 1, 1, '#8a5a35');
+  faunaPixelRect(c, 17, 16, 1, 1, '#8a5a35');
+  // cinturón y bolsa
+  faunaPixelRect(c, 11, 21, 9, 1, '#7a4e2e');
+  faunaPixelRect(c, 17, 21, 3, 3, '#6b4a2e');
+  faunaPixelRect(c, 18, 22, 1, 1, '#c07a43');
+  // manos verdes
+  faunaPixelRect(c, 8, 21, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 21, 19, 3, 2, '#5f7f2a');
+  // bastón: brillo y ataduras
+  faunaPixelRect(c, 24, 8, 1, 15, '#8a5a35');
+  faunaPixelRect(c, 23, 15, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 23, 22, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 22, 12, 2, 3, '#d8c9a2');
+  faunaPixelRect(c, 22, 13, 1, 1, '#1d1a16');
+  faunaPixelRect(c, 23, 9, 1, 2, '#c14d35');
+  // llama: núcleo y chispas
+  faunaPixelRect(c, 24, 2, 1, 2, '#d8fff7');
+  faunaPixelRect(c, 25, 6, 2, 1, '#0e5f66');
+  faunaPixelRect(c, 22, 2, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 27, 4, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 23, 5, 1, 1, '#d8fff7');
+}
+
+// 3) Grommash, Jefe Orco: más robusto, armadura pesada, capa roja y hacha grande.
+function drawFaunaPixelGrommash(c) {
+  // capa roja detrás
+  faunaPixelRect(c, 3, 11, 7, 15, '#5a1717');
+  faunaPixelRect(c, 4, 9, 5, 4, '#7a1f1f');
+  faunaPixelRect(c, 2, 20, 5, 7, '#4a1212');
+  faunaPixelRect(c, 2, 27, 2, 2, '#4a1212');
+  faunaPixelRect(c, 5, 27, 2, 1, '#4a1212');
+  faunaPixelRect(c, 7, 25, 2, 2, '#4a1212');
+  // piernas y botas
+  faunaPixelRect(c, 9, 21, 6, 8, '#2b3038');
+  faunaPixelRect(c, 9, 27, 7, 3, '#3f474e');
+  faunaPixelRect(c, 18, 21, 6, 8, '#343b44');
+  faunaPixelRect(c, 18, 27, 7, 3, '#4d5861');
+  faunaPixelRect(c, 8, 28, 8, 2, '#1f242a');
+  faunaPixelRect(c, 18, 28, 8, 2, '#252b32');
+  // torso y peto
+  faunaPixelRect(c, 9, 12, 14, 11, '#343b44');
+  faunaPixelRect(c, 11, 11, 11, 10, '#4a5560');
+  faunaPixelRect(c, 12, 12, 9, 4, '#5f6b76');
+  // cinturón y tassets
+  faunaPixelRect(c, 10, 21, 13, 3, '#2b3038');
+  faunaPixelRect(c, 11, 22, 11, 1, '#8a4f2c');
+  faunaPixelRect(c, 12, 23, 4, 5, '#3f474e');
+  faunaPixelRect(c, 16, 23, 4, 5, '#2b3038');
+  faunaPixelRect(c, 19, 23, 3, 4, '#4a5560');
+  // brazos
+  faunaPixelRect(c, 6, 14, 5, 9, '#5f7f2a');
+  faunaPixelRect(c, 7, 20, 5, 3, '#59636b');
+  faunaPixelRect(c, 21, 14, 5, 9, '#6e8f32');
+  faunaPixelRect(c, 21, 20, 6, 3, '#6b4a2e');
+  // cabeza
+  faunaPixelRect(c, 11, 4, 10, 10, '#5f7f2a');
+  faunaPixelRect(c, 12, 3, 8, 2, '#6e8f32');
+  faunaPixelRect(c, 10, 7, 2, 4, '#5f7f2a');
+  faunaPixelRect(c, 19, 7, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 12, 11, 8, 3, '#93b24a');
+  // pelo y barba oscuros
+  faunaPixelRect(c, 11, 2, 10, 2, '#1d1a17');
+  faunaPixelRect(c, 10, 3, 2, 3, '#1d1a17');
+  faunaPixelRect(c, 12, 13, 8, 2, '#2a2420');
+  // hombreras con pinches
+  faunaPixelRect(c, 5, 9, 8, 6, '#2b3038');
+  faunaPixelRect(c, 6, 8, 6, 1, '#4a5560');
+  faunaPixelRect(c, 5, 13, 8, 2, '#8a4f2c');
+  faunaPixelRect(c, 18, 8, 7, 7, '#343b44');
+  faunaPixelRect(c, 19, 7, 5, 1, '#59636b');
+  faunaPixelRect(c, 18, 13, 7, 2, '#8a4f2c');
+  faunaPixelRect(c, 7, 6, 2, 3, '#b9c2c7');
+  faunaPixelRect(c, 22, 5, 2, 3, '#b9c2c7');
+  faunaPixelRect(c, 9, 6, 1, 2, '#7b8790');
+  faunaPixelRect(c, 24, 5, 1, 3, '#7b8790');
+  // hacha grande
+  faunaPixelRect(c, 23, 10, 2, 18, '#5a3a22');
+  faunaPixelRect(c, 23, 10, 1, 18, '#3f2516');
+  faunaPixelRect(c, 29, 4, 2, 1, '#59636b');
+  faunaPixelRect(c, 28, 5, 3, 1, '#59636b');
+  faunaPixelRect(c, 27, 6, 4, 1, '#4a5560');
+  faunaPixelRect(c, 26, 7, 5, 1, '#4a5560');
+  faunaPixelRect(c, 25, 8, 6, 6, '#4a5560');
+  faunaPixelRect(c, 26, 14, 5, 1, '#343b44');
+  faunaPixelRect(c, 27, 15, 4, 1, '#343b44');
+  faunaPixelRect(c, 28, 16, 3, 1, '#343b44');
+  faunaPixelRect(c, 30, 5, 1, 10, '#b9c2c7');
+
+  addFaunaPixelOutline(c);
+
+  // cara: ojos, cicatriz y colmillos
+  faunaPixelRect(c, 13, 6, 3, 1, '#2a3a16');
+  faunaPixelRect(c, 17, 6, 3, 1, '#2a3a16');
+  faunaPixelRect(c, 15, 7, 1, 1, '#ffb02e');
+  faunaPixelRect(c, 18, 7, 1, 1, '#ffb02e');
+  faunaPixelRect(c, 16, 8, 1, 2, '#3f5a1e');
+  faunaPixelRect(c, 13, 8, 1, 1, '#c14d35');
+  faunaPixelRect(c, 12, 9, 1, 1, '#c14d35');
+  faunaPixelRect(c, 14, 11, 5, 1, '#2a1a12');
+  faunaPixelRect(c, 13, 11, 2, 3, '#f2e6c4');
+  faunaPixelRect(c, 18, 11, 2, 3, '#f2e6c4');
+  faunaPixelRect(c, 13, 13, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 19, 13, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 13, 2, 3, 1, '#3a312b');
+  faunaPixelRect(c, 22, 7, 2, 2, '#93b24a');
+  // armadura: ribetes, remaches y emblema
+  faunaPixelRect(c, 11, 12, 1, 8, '#8a4f2c');
+  faunaPixelRect(c, 20, 12, 1, 8, '#8a4f2c');
+  faunaPixelRect(c, 15, 12, 2, 8, '#7b8790');
+  faunaPixelRect(c, 12, 13, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 19, 13, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 12, 18, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 19, 18, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 15, 15, 2, 2, '#c23a32');
+  faunaPixelRect(c, 16, 16, 1, 1, '#7a1f1f');
+  faunaPixelRect(c, 6, 13, 6, 1, '#c07a43');
+  faunaPixelRect(c, 19, 13, 7, 1, '#c07a43');
+  faunaPixelRect(c, 7, 6, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 22, 5, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 6, 10, 2, 1, '#7b8790');
+  faunaPixelRect(c, 20, 9, 2, 1, '#59636b');
+  // capa: pliegues y luz
+  faunaPixelRect(c, 4, 13, 1, 10, '#8f2525');
+  faunaPixelRect(c, 6, 15, 1, 8, '#3f0f0f');
+  faunaPixelRect(c, 5, 22, 2, 4, '#8f2525');
+  faunaPixelRect(c, 4, 10, 3, 2, '#a8302a');
+  faunaPixelRect(c, 3, 23, 1, 3, '#6b1d1d');
+  // cinturón y piernas
+  faunaPixelRect(c, 15, 21, 3, 2, '#b9c2c7');
+  faunaPixelRect(c, 16, 22, 1, 1, '#59636b');
+  faunaPixelRect(c, 11, 21, 1, 1, '#e2a25f');
+  faunaPixelRect(c, 21, 21, 1, 1, '#e2a25f');
+  faunaPixelRect(c, 10, 23, 4, 2, '#8a4f2c');
+  faunaPixelRect(c, 19, 23, 4, 2, '#8a4f2c');
+  faunaPixelRect(c, 10, 22, 1, 2, '#7b8790');
+  faunaPixelRect(c, 19, 22, 1, 2, '#7b8790');
+  faunaPixelRect(c, 11, 26, 2, 1, '#59636b');
+  faunaPixelRect(c, 20, 26, 2, 1, '#59636b');
+  // brazos
+  faunaPixelRect(c, 22, 15, 2, 3, '#93b24a');
+  faunaPixelRect(c, 7, 16, 2, 2, '#93b24a');
+  faunaPixelRect(c, 21, 20, 6, 1, '#c07a43');
+  faunaPixelRect(c, 7, 20, 5, 1, '#8a4f2c');
+  // hacha: filo, muesca y abrazadera
+  faunaPixelRect(c, 28, 5, 2, 1, '#8d979c');
+  faunaPixelRect(c, 27, 7, 2, 1, '#59636b');
+  faunaPixelRect(c, 30, 6, 1, 8, '#e1e6e8');
+  faunaPixelRect(c, 27, 9, 1, 3, '#2b3038');
+  faunaPixelRect(c, 26, 11, 1, 2, '#343b44');
+  faunaPixelRect(c, 28, 14, 2, 1, '#59636b');
+  faunaPixelRect(c, 23, 15, 2, 2, '#c07a43');
+  faunaPixelRect(c, 23, 24, 2, 2, '#c07a43');
+  faunaPixelRect(c, 24, 11, 1, 4, '#c23a32');
+}
+
+// 4) Lobo Gris: perfil, cola tupida, orejas y ojo ámbar.
+function drawFaunaPixelWolf(c) {
+  // cola
+  faunaPixelRect(c, 2, 12, 5, 6, '#4a5158');
+  faunaPixelRect(c, 1, 10, 3, 4, '#5f6870');
+  faunaPixelRect(c, 2, 9, 2, 2, '#a6adb3');
+  // patas traseras
+  faunaPixelRect(c, 7, 21, 4, 7, '#3d444b');
+  faunaPixelRect(c, 6, 27, 5, 2, '#23272b');
+  faunaPixelRect(c, 12, 21, 3, 7, '#4a5158');
+  faunaPixelRect(c, 12, 27, 4, 2, '#23272b');
+  // patas delanteras
+  faunaPixelRect(c, 19, 21, 3, 7, '#4a5158');
+  faunaPixelRect(c, 19, 27, 4, 2, '#23272b');
+  faunaPixelRect(c, 23, 21, 3, 7, '#5f6870');
+  faunaPixelRect(c, 23, 27, 4, 2, '#23272b');
+  // cuerpo
+  faunaPixelRect(c, 6, 14, 17, 8, '#4a5158');
+  faunaPixelRect(c, 8, 13, 13, 4, '#3d444b');
+  faunaPixelRect(c, 9, 19, 11, 3, '#737b83');
+  // cuello y pecho
+  faunaPixelRect(c, 17, 12, 7, 7, '#5f6870');
+  faunaPixelRect(c, 18, 11, 5, 3, '#8a9399');
+  faunaPixelRect(c, 19, 18, 4, 2, '#a6adb3');
+  // cabeza
+  faunaPixelRect(c, 21, 9, 7, 8, '#5f6870');
+  faunaPixelRect(c, 22, 8, 5, 2, '#737b83');
+  faunaPixelRect(c, 26, 12, 5, 4, '#737b83');
+  faunaPixelRect(c, 29, 12, 2, 2, '#3d444b');
+  faunaPixelRect(c, 24, 16, 5, 2, '#8a9399');
+  // orejas
+  faunaPixelRect(c, 21, 5, 2, 5, '#4a5158');
+  faunaPixelRect(c, 24, 5, 2, 5, '#4a5158');
+  faunaPixelRect(c, 22, 6, 1, 3, '#8a9399');
+  faunaPixelRect(c, 25, 6, 1, 3, '#8a9399');
+  // mechones del lomo
+  faunaPixelRect(c, 14, 11, 2, 2, '#5f6870');
+  faunaPixelRect(c, 16, 10, 2, 3, '#737b83');
+  faunaPixelRect(c, 18, 9, 2, 2, '#8a9399');
+
+  addFaunaPixelOutline(c);
+
+  // ojo y hocico
+  faunaPixelRect(c, 23, 9, 3, 1, '#2b3036');
+  faunaPixelRect(c, 24, 10, 2, 2, '#1b1e21');
+  faunaPixelRect(c, 25, 10, 1, 1, '#ffb02e');
+  faunaPixelRect(c, 30, 12, 1, 1, '#16181b');
+  faunaPixelRect(c, 28, 15, 3, 1, '#2b3036');
+  faunaPixelRect(c, 28, 16, 1, 1, '#f2f2ee');
+  faunaPixelRect(c, 22, 14, 2, 2, '#a6adb3');
+  // luces de pelo
+  faunaPixelRect(c, 8, 13, 2, 2, '#2b3036');
+  faunaPixelRect(c, 10, 12, 1, 1, '#737b83');
+  faunaPixelRect(c, 15, 13, 3, 1, '#737b83');
+  faunaPixelRect(c, 19, 15, 2, 3, '#a6adb3');
+  faunaPixelRect(c, 17, 17, 2, 1, '#8a9399');
+  faunaPixelRect(c, 13, 23, 1, 3, '#737b83');
+  faunaPixelRect(c, 20, 23, 1, 3, '#8a9399');
+  faunaPixelRect(c, 24, 23, 1, 3, '#a6adb3');
+  faunaPixelRect(c, 7, 24, 1, 2, '#2b3036');
+  faunaPixelRect(c, 6, 28, 1, 1, '#a6adb3');
+  faunaPixelRect(c, 19, 28, 1, 1, '#a6adb3');
+  // cola: punta clara y sombra
+  faunaPixelRect(c, 1, 9, 2, 2, '#d9dde0');
+  faunaPixelRect(c, 2, 12, 2, 2, '#737b83');
+  faunaPixelRect(c, 5, 13, 2, 2, '#3d444b');
+  faunaPixelRect(c, 3, 16, 2, 1, '#737b83');
+}
+
+// 5) Serpiente Venenosa: enrollada, cabeza levantada, vientre amarillo y lengua roja.
+function drawFaunaPixelSnake(c) {
+  // cola enroscada
+  faunaPixelRect(c, 3, 19, 4, 5, '#3f6b24');
+  faunaPixelRect(c, 2, 22, 3, 3, '#2f4a1e');
+  faunaPixelRect(c, 2, 18, 2, 2, '#6f9a32');
+  // espiral inferior
+  faunaPixelRect(c, 6, 22, 20, 6, '#2f4a1e');
+  faunaPixelRect(c, 5, 24, 22, 4, '#2f4a1e');
+  faunaPixelRect(c, 8, 21, 15, 2, '#2f4a1e');
+  faunaPixelRect(c, 7, 23, 18, 4, '#4f7328');
+  faunaPixelRect(c, 6, 25, 20, 2, '#6f9a32');
+  faunaPixelRect(c, 10, 22, 11, 2, '#5f8a2c');
+  // espiral superior
+  faunaPixelRect(c, 11, 19, 12, 4, '#3f6b24');
+  faunaPixelRect(c, 12, 18, 10, 2, '#5f8a2c');
+  // cuello levantado
+  faunaPixelRect(c, 17, 13, 6, 8, '#4f7328');
+  faunaPixelRect(c, 18, 12, 4, 3, '#6f9a32');
+  // cabeza y hocico
+  faunaPixelRect(c, 19, 8, 8, 7, '#5f8a2c');
+  faunaPixelRect(c, 20, 7, 6, 2, '#7fa23a');
+  faunaPixelRect(c, 26, 10, 3, 4, '#6f9a32');
+  faunaPixelRect(c, 18, 8, 2, 4, '#3f6b24');
+  // lengua bífida
+  faunaPixelRect(c, 29, 12, 1, 1, '#e23b2e');
+  faunaPixelRect(c, 30, 11, 1, 1, '#e23b2e');
+  faunaPixelRect(c, 30, 13, 1, 1, '#e23b2e');
+
+  addFaunaPixelOutline(c);
+
+  // patrón de la espiral inferior
+  faunaPixelRect(c, 8, 24, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 12, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 16, 25, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 20, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 24, 25, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 10, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 14, 23, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 18, 25, 1, 2, '#2f4a1e');
+  faunaPixelRect(c, 22, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 7, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 12, 27, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 17, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 22, 27, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 11, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 16, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 21, 27, 1, 1, '#5a3a22');
+  // espiral superior
+  faunaPixelRect(c, 12, 19, 3, 1, '#7fa23a');
+  faunaPixelRect(c, 15, 18, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 19, 19, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 17, 19, 1, 2, '#2f4a1e');
+  // vientre del cuello
+  faunaPixelRect(c, 18, 15, 2, 1, '#d9a441');
+  faunaPixelRect(c, 18, 17, 2, 1, '#f0c96a');
+  faunaPixelRect(c, 18, 19, 2, 1, '#d9a441');
+  faunaPixelRect(c, 18, 21, 2, 1, '#f0c96a');
+  faunaPixelRect(c, 20, 14, 1, 4, '#7fa23a');
+  // cabeza: ojo, ceja, nariz y boca
+  faunaPixelRect(c, 22, 9, 3, 1, '#2f4a1e');
+  faunaPixelRect(c, 23, 10, 2, 2, '#1a1a10');
+  faunaPixelRect(c, 24, 10, 1, 1, '#ffd34d');
+  faunaPixelRect(c, 23, 11, 1, 1, '#ffd34d');
+  faunaPixelRect(c, 21, 8, 4, 1, '#b5c94a');
+  faunaPixelRect(c, 28, 10, 1, 1, '#2f4a1e');
+  faunaPixelRect(c, 26, 13, 4, 1, '#1f3d1b');
+  faunaPixelRect(c, 27, 14, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 29, 12, 1, 1, '#ff6b5a');
+  faunaPixelRect(c, 19, 8, 1, 4, '#3f6b24');
+  faunaPixelRect(c, 20, 8, 1, 3, '#7fa23a');
+  faunaPixelRect(c, 5, 22, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 3, 19, 1, 2, '#b5c94a');
+}
+
+// 6) Jabalí Silvestre: marrón rojizo, lomo erizado, colmillos claros y patas cortas.
+function drawFaunaPixelBoar(c) {
+  // cola
+  faunaPixelRect(c, 2, 14, 4, 3, '#3a1e14');
+  faunaPixelRect(c, 1, 12, 2, 3, '#5c2e1b');
+  // patas traseras
+  faunaPixelRect(c, 7, 21, 4, 7, '#4a2417');
+  faunaPixelRect(c, 6, 27, 5, 2, '#2a1610');
+  faunaPixelRect(c, 12, 21, 4, 7, '#5c2e1b');
+  faunaPixelRect(c, 12, 27, 5, 2, '#2a1610');
+  // patas delanteras
+  faunaPixelRect(c, 19, 21, 4, 7, '#5c2e1b');
+  faunaPixelRect(c, 19, 27, 5, 2, '#2a1610');
+  faunaPixelRect(c, 23, 21, 3, 7, '#6b3a20');
+  faunaPixelRect(c, 23, 27, 5, 2, '#2a1610');
+  // cuerpo
+  faunaPixelRect(c, 5, 14, 19, 8, '#5c2e1b');
+  faunaPixelRect(c, 7, 13, 15, 4, '#4a2417');
+  faunaPixelRect(c, 8, 20, 13, 2, '#8a4424');
+  // lomo erizado
+  faunaPixelRect(c, 5, 11, 3, 3, '#2a1610');
+  faunaPixelRect(c, 8, 9, 3, 4, '#2a1610');
+  faunaPixelRect(c, 12, 8, 3, 4, '#2a1610');
+  faunaPixelRect(c, 16, 9, 3, 4, '#2a1610');
+  faunaPixelRect(c, 20, 10, 3, 4, '#2a1610');
+  faunaPixelRect(c, 9, 8, 1, 2, '#5c2e1b');
+  faunaPixelRect(c, 13, 7, 1, 2, '#5c2e1b');
+  faunaPixelRect(c, 17, 8, 1, 2, '#5c2e1b');
+  // cabeza y hocico
+  faunaPixelRect(c, 21, 12, 8, 8, '#6b3a20');
+  faunaPixelRect(c, 22, 11, 6, 2, '#8a4424');
+  faunaPixelRect(c, 27, 15, 4, 4, '#b57a55');
+  faunaPixelRect(c, 29, 15, 2, 2, '#8a5a3d');
+  // oreja
+  faunaPixelRect(c, 21, 9, 3, 4, '#4a2417');
+  faunaPixelRect(c, 22, 10, 1, 2, '#8a4424');
+  // colmillos
+  faunaPixelRect(c, 27, 18, 2, 2, '#f0e2bd');
+  faunaPixelRect(c, 29, 16, 1, 3, '#f0e2bd');
+  faunaPixelRect(c, 25, 19, 1, 2, '#f0e2bd');
+
+  addFaunaPixelOutline(c);
+
+  // ojo
+  faunaPixelRect(c, 24, 13, 3, 1, '#3a1e14');
+  faunaPixelRect(c, 25, 14, 2, 2, '#1a100b');
+  faunaPixelRect(c, 26, 14, 1, 1, '#ffcf6a');
+  // pelo y luz del lomo
+  faunaPixelRect(c, 9, 14, 3, 1, '#8a4424');
+  faunaPixelRect(c, 14, 13, 3, 1, '#6b3a20');
+  faunaPixelRect(c, 18, 15, 3, 2, '#8a4424');
+  faunaPixelRect(c, 9, 20, 4, 1, '#b55e2e');
+  faunaPixelRect(c, 14, 20, 4, 1, '#b55e2e');
+  faunaPixelRect(c, 8, 9, 1, 1, '#6b3a20');
+  faunaPixelRect(c, 12, 8, 1, 1, '#6b3a20');
+  faunaPixelRect(c, 16, 9, 1, 1, '#6b3a20');
+  faunaPixelRect(c, 20, 10, 1, 1, '#6b3a20');
+  // cara: mejilla, mandíbula, hocico y colmillos
+  faunaPixelRect(c, 22, 15, 3, 3, '#8a4424');
+  faunaPixelRect(c, 23, 19, 5, 1, '#3a1e14');
+  faunaPixelRect(c, 27, 15, 2, 1, '#d9a57c');
+  faunaPixelRect(c, 30, 16, 1, 1, '#2a1610');
+  faunaPixelRect(c, 26, 17, 4, 1, '#2a1610');
+  faunaPixelRect(c, 28, 18, 1, 2, '#fff2d0');
+  faunaPixelRect(c, 29, 16, 1, 1, '#fff2d0');
+  faunaPixelRect(c, 25, 19, 1, 1, '#fff2d0');
+  faunaPixelRect(c, 21, 13, 2, 1, '#4a2417');
+  // patas: pelo y pezuñas
+  faunaPixelRect(c, 7, 22, 3, 1, '#8a4424');
+  faunaPixelRect(c, 13, 22, 3, 1, '#8a4424');
+  faunaPixelRect(c, 20, 22, 3, 1, '#8a4424');
+  faunaPixelRect(c, 24, 22, 2, 1, '#8a4424');
+  faunaPixelRect(c, 7, 23, 1, 3, '#3a1e14');
+  faunaPixelRect(c, 13, 23, 1, 3, '#3a1e14');
+  faunaPixelRect(c, 20, 23, 1, 3, '#3a1e14');
+  faunaPixelRect(c, 24, 23, 1, 3, '#3a1e14');
+  faunaPixelRect(c, 6, 28, 2, 1, '#6b5a45');
+  faunaPixelRect(c, 12, 28, 2, 1, '#6b5a45');
+  faunaPixelRect(c, 19, 28, 2, 1, '#6b5a45');
+  faunaPixelRect(c, 23, 28, 2, 1, '#6b5a45');
+  // cola
+  faunaPixelRect(c, 2, 13, 2, 1, '#8a4424');
+  faunaPixelRect(c, 1, 12, 1, 1, '#5c2e1b');
+}
+
+// 1b) Guerrero Orco de frente (sur) y de espalda (norte).
+function drawFaunaPixelOrcWarriorFront(c) {
+  // piernas y pies
+  faunaPixelMirrorRect(c, 9, 22, 6, 5, '#4a2f1e');
+  faunaPixelMirrorRect(c, 8, 27, 7, 2, '#5f7f2a');
+  // torso y pecho
+  faunaPixelRect(c, 9, 12, 14, 10, '#5f7f2a');
+  faunaPixelRect(c, 11, 14, 10, 7, '#93b24a');
+  // brazos y brazales
+  faunaPixelMirrorRect(c, 5, 13, 4, 8, '#5f7f2a');
+  faunaPixelMirrorRect(c, 5, 18, 4, 3, '#7a4a2a');
+  // falda de cuero
+  faunaPixelRect(c, 10, 20, 12, 7, '#7a2a1e');
+  faunaPixelRect(c, 12, 21, 8, 6, '#a13a28');
+  // cabeza, orejas y mandíbula
+  faunaPixelRect(c, 11, 4, 10, 10, '#5f7f2a');
+  faunaPixelRect(c, 12, 3, 8, 2, '#6e8f32');
+  faunaPixelMirrorRect(c, 8, 7, 3, 4, '#5f7f2a');
+  faunaPixelMirrorRect(c, 7, 7, 1, 2, '#93b24a');
+  faunaPixelRect(c, 11, 10, 10, 4, '#93b24a');
+  // colmillos
+  faunaPixelRect(c, 12, 11, 2, 4, '#f2e6c4');
+  faunaPixelRect(c, 18, 11, 2, 4, '#f2e6c4');
+  // hombreras con pinches
+  faunaPixelMirrorRect(c, 4, 9, 6, 5, '#4d5861');
+  faunaPixelMirrorRect(c, 4, 9, 6, 1, '#b9c2c7');
+  faunaPixelMirrorRect(c, 3, 12, 1, 2, '#7b8790');
+  faunaPixelMirrorRect(c, 6, 6, 2, 3, '#b9c2c7');
+  // hacha
+  faunaPixelRect(c, 27, 10, 2, 19, '#6b4226');
+  faunaPixelRect(c, 27, 10, 1, 19, '#3f2516');
+  faunaPixelRect(c, 23, 6, 7, 2, '#59636b');
+  faunaPixelRect(c, 23, 8, 7, 5, '#59636b');
+  faunaPixelRect(c, 24, 13, 6, 1, '#4d5861');
+  faunaPixelRect(c, 25, 14, 5, 1, '#4d5861');
+  faunaPixelRect(c, 29, 6, 2, 9, '#b9c2c7');
+  // mano que agarra el hacha
+  faunaPixelRect(c, 25, 17, 4, 3, '#8a4f2c');
+
+  addFaunaPixelOutline(c);
+
+  // piel: luces
+  faunaPixelRect(c, 13, 5, 4, 1, '#93b24a');
+  faunaPixelMirrorRect(c, 11, 9, 2, 1, '#93b24a');
+  faunaPixelRect(c, 13, 14, 2, 1, '#c2d36a');
+  faunaPixelRect(c, 17, 14, 2, 1, '#c2d36a');
+  // cara: ojos, nariz y boca
+  faunaPixelMirrorRect(c, 12, 7, 3, 1, '#3f5a1e');
+  faunaPixelMirrorRect(c, 13, 8, 2, 1, '#2b1a10');
+  faunaPixelRect(c, 13, 8, 1, 1, '#ffb347');
+  faunaPixelRect(c, 18, 8, 1, 1, '#ffb347');
+  faunaPixelRect(c, 15, 9, 2, 2, '#3f5a1e');
+  faunaPixelRect(c, 13, 11, 6, 1, '#2a1a12');
+  faunaPixelRect(c, 12, 11, 1, 2, '#fbf3da');
+  faunaPixelRect(c, 19, 11, 1, 2, '#fbf3da');
+  faunaPixelRect(c, 13, 14, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 18, 14, 1, 1, '#b9a77e');
+  // correa cruzada y hebilla
+  faunaPixelRect(c, 11, 13, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 12, 14, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 13, 15, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 14, 16, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 16, 17, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 17, 18, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 18, 19, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 15, 17, 2, 2, '#b9c2c7');
+  faunaPixelRect(c, 16, 18, 1, 1, '#59636b');
+  // cinturón
+  faunaPixelRect(c, 9, 20, 14, 2, '#3f2516');
+  faunaPixelRect(c, 15, 20, 2, 2, '#b9c2c7');
+  faunaPixelRect(c, 16, 21, 1, 1, '#59636b');
+  // falda: pliegues
+  faunaPixelRect(c, 12, 22, 1, 4, '#6b241c');
+  faunaPixelRect(c, 15, 22, 2, 4, '#c14d35');
+  faunaPixelRect(c, 19, 22, 1, 4, '#6b241c');
+  faunaPixelRect(c, 11, 26, 3, 1, '#7a2a1e');
+  faunaPixelRect(c, 18, 26, 3, 1, '#7a2a1e');
+  // hombreras: remaches y brillos
+  faunaPixelMirrorRect(c, 4, 13, 6, 1, '#8a4f2c');
+  faunaPixelMirrorRect(c, 5, 10, 2, 1, '#8d979c');
+  faunaPixelRect(c, 6, 10, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 25, 10, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 6, 6, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 1, 2, '#e1e6e8');
+  // brazales y manos
+  faunaPixelMirrorRect(c, 5, 18, 4, 1, '#a46c42');
+  faunaPixelRect(c, 25, 18, 2, 1, '#c07a43');
+  // pies: dedos
+  faunaPixelMirrorRect(c, 8, 28, 2, 1, '#93b24a');
+  // hacha: filo y sombras
+  faunaPixelRect(c, 28, 15, 1, 12, '#8a5a35');
+  faunaPixelRect(c, 30, 7, 1, 7, '#e1e6e8');
+  faunaPixelRect(c, 24, 12, 3, 1, '#3f474e');
+  faunaPixelRect(c, 26, 9, 1, 1, '#7b8790');
+}
+
+function drawFaunaPixelOrcWarriorBack(c) {
+  // piernas y pies
+  faunaPixelMirrorRect(c, 9, 22, 6, 5, '#4a2f1e');
+  faunaPixelMirrorRect(c, 8, 27, 7, 2, '#5f7f2a');
+  // torso y espalda
+  faunaPixelRect(c, 9, 12, 14, 10, '#5f7f2a');
+  faunaPixelRect(c, 11, 14, 10, 6, '#93b24a');
+  // brazos y brazales
+  faunaPixelMirrorRect(c, 5, 13, 4, 8, '#5f7f2a');
+  faunaPixelMirrorRect(c, 5, 18, 4, 3, '#7a4a2a');
+  // falda de cuero
+  faunaPixelRect(c, 10, 20, 12, 7, '#7a2a1e');
+  faunaPixelRect(c, 12, 21, 8, 6, '#a13a28');
+  // nuca y orejas
+  faunaPixelRect(c, 11, 4, 10, 10, '#5f7f2a');
+  faunaPixelRect(c, 12, 3, 8, 2, '#6e8f32');
+  faunaPixelMirrorRect(c, 8, 7, 3, 4, '#5f7f2a');
+  faunaPixelMirrorRect(c, 7, 7, 1, 2, '#93b24a');
+  faunaPixelRect(c, 12, 12, 8, 2, '#3f5a1e');
+  // hombreras con pinches
+  faunaPixelMirrorRect(c, 4, 9, 6, 5, '#4d5861');
+  faunaPixelMirrorRect(c, 4, 9, 6, 1, '#b9c2c7');
+  faunaPixelMirrorRect(c, 3, 12, 1, 2, '#7b8790');
+  faunaPixelMirrorRect(c, 6, 6, 2, 3, '#b9c2c7');
+  // hacha
+  faunaPixelRect(c, 27, 10, 2, 19, '#6b4226');
+  faunaPixelRect(c, 27, 10, 1, 19, '#3f2516');
+  faunaPixelRect(c, 23, 6, 7, 2, '#59636b');
+  faunaPixelRect(c, 23, 8, 7, 5, '#59636b');
+  faunaPixelRect(c, 24, 13, 6, 1, '#4d5861');
+  faunaPixelRect(c, 25, 14, 5, 1, '#4d5861');
+  faunaPixelRect(c, 29, 6, 2, 9, '#b9c2c7');
+  faunaPixelRect(c, 25, 17, 4, 3, '#8a4f2c');
+
+  addFaunaPixelOutline(c);
+
+  // nuca: luz, raya central y orejas
+  faunaPixelMirrorRect(c, 12, 5, 2, 2, '#93b24a');
+  faunaPixelRect(c, 15, 4, 2, 9, '#3f5a1e');
+  faunaPixelMirrorRect(c, 9, 8, 1, 2, '#3f5a1e');
+  // espalda: luces y omóplatos
+  faunaPixelMirrorRect(c, 11, 14, 2, 4, '#c2d36a');
+  faunaPixelRect(c, 15, 14, 2, 1, '#3f5a1e');
+  faunaPixelRect(c, 15, 18, 2, 1, '#3f5a1e');
+  // correas cruzadas en la espalda
+  faunaPixelRect(c, 10, 13, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 11, 14, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 12, 15, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 13, 16, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 14, 17, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 15, 18, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 16, 19, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 17, 20, 1, 1, '#4a2a1a');
+  faunaPixelRect(c, 20, 13, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 19, 14, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 18, 15, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 17, 16, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 16, 17, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 14, 19, 2, 1, '#4a2a1a');
+  faunaPixelRect(c, 13, 20, 1, 1, '#4a2a1a');
+  faunaPixelRect(c, 15, 16, 2, 2, '#7b8790');
+  faunaPixelRect(c, 15, 16, 1, 1, '#d9e0e4');
+  // cinturón trasero
+  faunaPixelRect(c, 9, 20, 14, 2, '#3f2516');
+  faunaPixelRect(c, 15, 20, 2, 2, '#7a4a2a');
+  // falda: pliegues
+  faunaPixelRect(c, 12, 22, 1, 4, '#6b241c');
+  faunaPixelRect(c, 15, 22, 2, 4, '#c14d35');
+  faunaPixelRect(c, 19, 22, 1, 4, '#6b241c');
+  faunaPixelRect(c, 11, 26, 3, 1, '#7a2a1e');
+  faunaPixelRect(c, 18, 26, 3, 1, '#7a2a1e');
+  // hombreras: remaches y brillos
+  faunaPixelMirrorRect(c, 4, 13, 6, 1, '#8a4f2c');
+  faunaPixelMirrorRect(c, 5, 10, 2, 1, '#8d979c');
+  faunaPixelRect(c, 6, 10, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 25, 10, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 6, 6, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 1, 2, '#e1e6e8');
+  // brazales y manos
+  faunaPixelMirrorRect(c, 5, 18, 4, 1, '#a46c42');
+  faunaPixelRect(c, 25, 18, 2, 1, '#c07a43');
+  // pies: dedos
+  faunaPixelMirrorRect(c, 8, 28, 2, 1, '#93b24a');
+  // hacha: filo y sombras
+  faunaPixelRect(c, 28, 15, 1, 12, '#8a5a35');
+  faunaPixelRect(c, 30, 7, 1, 7, '#e1e6e8');
+  faunaPixelRect(c, 24, 12, 3, 1, '#3f474e');
+  faunaPixelRect(c, 26, 9, 1, 1, '#7b8790');
+}
+
+// 2b) Chamán Orco de frente (sur) y de espalda (norte).
+function drawFaunaPixelOrcShamanFront(c) {
+  // pies y base de la capa
+  faunaPixelMirrorRect(c, 10, 27, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 7, 19, 18, 10, '#2f3a20');
+  faunaPixelRect(c, 8, 17, 16, 10, '#4c5f32');
+  faunaPixelRect(c, 10, 16, 12, 10, '#5f733a');
+  // mangas y manos
+  faunaPixelMirrorRect(c, 5, 14, 5, 8, '#4c5f32');
+  faunaPixelMirrorRect(c, 5, 19, 4, 2, '#6b4a2e');
+  faunaPixelMirrorRect(c, 6, 21, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 24, 20, 3, 2, '#5f7f2a');
+  // capucha y máscara
+  faunaPixelRect(c, 10, 4, 12, 12, '#3d4a28');
+  faunaPixelRect(c, 14, 1, 4, 4, '#4c5f32');
+  faunaPixelRect(c, 12, 3, 8, 2, '#4c5f32');
+  faunaPixelMirrorRect(c, 8, 7, 2, 7, '#2f3a20');
+  faunaPixelRect(c, 11, 6, 10, 1, '#8a5a35');
+  faunaPixelRect(c, 12, 7, 8, 7, '#d8c9a2');
+  faunaPixelRect(c, 13, 13, 6, 2, '#b9a77e');
+  faunaPixelMirrorRect(c, 8, 4, 2, 2, '#d8c9a2');
+  faunaPixelMirrorRect(c, 7, 5, 1, 1, '#b9a77e');
+  // bastón
+  faunaPixelRect(c, 26, 5, 2, 24, '#5a3a22');
+  faunaPixelRect(c, 26, 5, 1, 24, '#3f2516');
+  faunaPixelRect(c, 25, 6, 4, 1, '#7a4e2e');
+  faunaPixelRect(c, 24, 5, 2, 2, '#7a4e2e');
+  // llama cian
+  faunaPixelRect(c, 24, 2, 6, 4, '#0e5f66');
+  faunaPixelRect(c, 23, 3, 7, 3, '#1fa6a1');
+  faunaPixelRect(c, 26, 1, 2, 2, '#1fa6a1');
+  faunaPixelRect(c, 25, 2, 4, 3, '#6fe3d6');
+  faunaPixelRect(c, 26, 2, 2, 2, '#d8fff7');
+
+  addFaunaPixelOutline(c);
+
+  // máscara: cuencas, brillo cian y dientes
+  faunaPixelRect(c, 12, 7, 1, 6, '#2f3a20');
+  faunaPixelRect(c, 19, 7, 1, 6, '#2f3a20');
+  faunaPixelRect(c, 13, 9, 2, 2, '#1d1a16');
+  faunaPixelRect(c, 17, 9, 2, 2, '#1d1a16');
+  faunaPixelRect(c, 14, 10, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 17, 10, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 15, 11, 1, 1, '#6e624a');
+  faunaPixelRect(c, 14, 12, 4, 1, '#6e624a');
+  faunaPixelRect(c, 14, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 16, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 18, 13, 1, 1, '#f2e6c4');
+  // cuernos y pliegues de la capucha
+  faunaPixelRect(c, 8, 4, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 23, 4, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 13, 3, 1, 2, '#5f733a');
+  faunaPixelRect(c, 18, 3, 1, 2, '#5f733a');
+  faunaPixelRect(c, 15, 1, 2, 2, '#5f733a');
+  faunaPixelRect(c, 11, 8, 1, 4, '#4c5f32');
+  faunaPixelRect(c, 20, 8, 1, 4, '#4c5f32');
+  // capa: pliegues y luces
+  faunaPixelRect(c, 11, 17, 2, 5, '#738348');
+  faunaPixelRect(c, 19, 17, 2, 5, '#738348');
+  faunaPixelRect(c, 15, 18, 2, 6, '#2f3a20');
+  faunaPixelRect(c, 13, 23, 1, 5, '#2f3a20');
+  faunaPixelRect(c, 18, 22, 1, 6, '#2f3a20');
+  faunaPixelRect(c, 10, 24, 2, 2, '#738348');
+  faunaPixelRect(c, 20, 24, 1, 2, '#738348');
+  // collar de huesos
+  faunaPixelRect(c, 12, 15, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 14, 16, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 16, 16, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 18, 15, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 13, 15, 1, 1, '#8a5a35');
+  faunaPixelRect(c, 17, 15, 1, 1, '#8a5a35');
+  // cinturón y bolsa
+  faunaPixelRect(c, 11, 21, 10, 1, '#7a4e2e');
+  faunaPixelRect(c, 17, 21, 3, 3, '#6b4a2e');
+  faunaPixelRect(c, 18, 22, 1, 1, '#c07a43');
+  // manos verdes
+  faunaPixelRect(c, 6, 21, 1, 1, '#93b24a');
+  faunaPixelRect(c, 25, 21, 1, 1, '#93b24a');
+  // bastón: brillo, ataduras y amuleto
+  faunaPixelRect(c, 27, 8, 1, 15, '#8a5a35');
+  faunaPixelRect(c, 25, 15, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 25, 22, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 24, 12, 2, 3, '#d8c9a2');
+  faunaPixelRect(c, 24, 13, 1, 1, '#1d1a16');
+  faunaPixelRect(c, 25, 9, 1, 2, '#c14d35');
+  // llama: núcleo y chispas
+  faunaPixelRect(c, 26, 2, 1, 2, '#d8fff7');
+  faunaPixelRect(c, 28, 5, 1, 1, '#0e5f66');
+  faunaPixelRect(c, 24, 2, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 29, 4, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 25, 5, 1, 1, '#d8fff7');
+}
+
+function drawFaunaPixelOrcShamanBack(c) {
+  // pies y base de la capa
+  faunaPixelMirrorRect(c, 10, 27, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 7, 19, 18, 10, '#2f3a20');
+  faunaPixelRect(c, 8, 16, 16, 11, '#4c5f32');
+  faunaPixelRect(c, 10, 15, 12, 10, '#4c5f32');
+  // mangas y manos
+  faunaPixelMirrorRect(c, 5, 14, 5, 8, '#4c5f32');
+  faunaPixelMirrorRect(c, 5, 19, 4, 2, '#6b4a2e');
+  faunaPixelMirrorRect(c, 6, 21, 3, 2, '#5f7f2a');
+  faunaPixelRect(c, 24, 20, 3, 2, '#5f7f2a');
+  // capucha vista desde atrás
+  faunaPixelRect(c, 10, 4, 12, 12, '#3d4a28');
+  faunaPixelRect(c, 14, 1, 4, 4, '#4c5f32');
+  faunaPixelRect(c, 12, 3, 8, 2, '#4c5f32');
+  faunaPixelMirrorRect(c, 8, 7, 2, 7, '#2f3a20');
+  faunaPixelRect(c, 12, 14, 8, 1, '#8a5a35');
+  faunaPixelMirrorRect(c, 8, 4, 2, 2, '#d8c9a2');
+  faunaPixelMirrorRect(c, 7, 5, 1, 1, '#b9a77e');
+  // bastón
+  faunaPixelRect(c, 26, 5, 2, 24, '#5a3a22');
+  faunaPixelRect(c, 26, 5, 1, 24, '#3f2516');
+  faunaPixelRect(c, 25, 6, 4, 1, '#7a4e2e');
+  faunaPixelRect(c, 24, 5, 2, 2, '#7a4e2e');
+  // llama cian
+  faunaPixelRect(c, 24, 2, 6, 4, '#0e5f66');
+  faunaPixelRect(c, 23, 3, 7, 3, '#1fa6a1');
+  faunaPixelRect(c, 26, 1, 2, 2, '#1fa6a1');
+  faunaPixelRect(c, 25, 2, 4, 3, '#6fe3d6');
+  faunaPixelRect(c, 26, 2, 2, 2, '#d8fff7');
+
+  addFaunaPixelOutline(c);
+
+  // capucha: costura central y pliegues
+  faunaPixelRect(c, 15, 4, 2, 10, '#2f3a20');
+  faunaPixelRect(c, 12, 5, 2, 3, '#5f733a');
+  faunaPixelRect(c, 18, 6, 2, 4, '#5f733a');
+  faunaPixelRect(c, 15, 1, 2, 2, '#5f733a');
+  faunaPixelRect(c, 11, 8, 1, 4, '#4c5f32');
+  faunaPixelRect(c, 20, 8, 1, 4, '#4c5f32');
+  faunaPixelRect(c, 13, 14, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 18, 14, 1, 1, '#b9a77e');
+  // capa: pliegues y luces
+  faunaPixelRect(c, 11, 17, 2, 6, '#738348');
+  faunaPixelRect(c, 19, 17, 2, 6, '#738348');
+  faunaPixelRect(c, 15, 17, 2, 8, '#2f3a20');
+  faunaPixelRect(c, 13, 22, 1, 6, '#2f3a20');
+  faunaPixelRect(c, 18, 23, 1, 5, '#2f3a20');
+  faunaPixelRect(c, 10, 25, 2, 2, '#738348');
+  faunaPixelRect(c, 20, 25, 1, 2, '#738348');
+  faunaPixelRect(c, 12, 21, 8, 1, '#7a4e2e');
+  // manos verdes
+  faunaPixelRect(c, 6, 21, 1, 1, '#93b24a');
+  faunaPixelRect(c, 25, 21, 1, 1, '#93b24a');
+  // bastón: brillo, ataduras y amuleto
+  faunaPixelRect(c, 27, 8, 1, 15, '#8a5a35');
+  faunaPixelRect(c, 25, 15, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 25, 22, 4, 1, '#b9a77e');
+  faunaPixelRect(c, 24, 12, 2, 3, '#d8c9a2');
+  faunaPixelRect(c, 24, 13, 1, 1, '#1d1a16');
+  faunaPixelRect(c, 25, 9, 1, 2, '#c14d35');
+  // llama: núcleo y chispas
+  faunaPixelRect(c, 26, 2, 1, 2, '#d8fff7');
+  faunaPixelRect(c, 28, 5, 1, 1, '#0e5f66');
+  faunaPixelRect(c, 24, 2, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 29, 4, 1, 1, '#6fe3d6');
+  faunaPixelRect(c, 25, 5, 1, 1, '#d8fff7');
+}
+
+// 3b) Grommash de frente (sur) y de espalda (norte).
+function drawFaunaPixelGrommashFront(c) {
+  // capa roja detrás
+  faunaPixelMirrorRect(c, 3, 12, 5, 15, '#5a1717');
+  faunaPixelMirrorRect(c, 2, 22, 3, 5, '#4a1212');
+  faunaPixelMirrorRect(c, 4, 9, 5, 4, '#7a1f1f');
+  // piernas y botas
+  faunaPixelMirrorRect(c, 9, 21, 6, 7, '#2b3038');
+  faunaPixelMirrorRect(c, 7, 27, 8, 2, '#3f474e');
+  // torso y peto
+  faunaPixelRect(c, 8, 11, 16, 11, '#343b44');
+  faunaPixelRect(c, 10, 11, 12, 9, '#4a5560');
+  faunaPixelRect(c, 11, 12, 10, 4, '#5f6b76');
+  // cinturón y tassets
+  faunaPixelRect(c, 8, 21, 16, 3, '#2b3038');
+  faunaPixelRect(c, 9, 22, 14, 1, '#8a4f2c');
+  faunaPixelMirrorRect(c, 10, 23, 5, 5, '#3f474e');
+  faunaPixelRect(c, 15, 23, 2, 5, '#2b3038');
+  // hombreras enormes con pinches
+  faunaPixelMirrorRect(c, 4, 8, 7, 7, '#2b3038');
+  faunaPixelMirrorRect(c, 5, 8, 5, 1, '#4a5560');
+  faunaPixelMirrorRect(c, 4, 13, 7, 1, '#8a4f2c');
+  faunaPixelMirrorRect(c, 6, 5, 2, 4, '#b9c2c7');
+  faunaPixelMirrorRect(c, 9, 6, 1, 3, '#7b8790');
+  // brazos
+  faunaPixelMirrorRect(c, 5, 14, 4, 8, '#5f7f2a');
+  faunaPixelMirrorRect(c, 5, 19, 4, 3, '#59636b');
+  faunaPixelMirrorRect(c, 5, 22, 4, 2, '#6e8f32');
+  faunaPixelRect(c, 24, 20, 3, 2, '#6e8f32');
+  // cabeza
+  faunaPixelRect(c, 11, 4, 10, 10, '#5f7f2a');
+  faunaPixelRect(c, 12, 3, 8, 2, '#6e8f32');
+  faunaPixelMirrorRect(c, 9, 7, 2, 4, '#5f7f2a');
+  faunaPixelRect(c, 10, 2, 12, 3, '#1d1a17');
+  faunaPixelMirrorRect(c, 10, 4, 2, 3, '#1d1a17');
+  faunaPixelRect(c, 12, 11, 8, 3, '#93b24a');
+  faunaPixelRect(c, 11, 12, 10, 3, '#2a2420');
+  // colmillos
+  faunaPixelRect(c, 12, 11, 2, 4, '#f2e6c4');
+  faunaPixelRect(c, 18, 11, 2, 4, '#f2e6c4');
+  // hacha grande
+  faunaPixelRect(c, 27, 8, 2, 21, '#5a3a22');
+  faunaPixelRect(c, 27, 8, 1, 21, '#3f2516');
+  faunaPixelRect(c, 23, 3, 7, 2, '#59636b');
+  faunaPixelRect(c, 22, 5, 8, 5, '#4a5560');
+  faunaPixelRect(c, 23, 10, 7, 2, '#343b44');
+  faunaPixelRect(c, 24, 12, 6, 1, '#343b44');
+  faunaPixelRect(c, 29, 3, 2, 11, '#b9c2c7');
+
+  addFaunaPixelOutline(c);
+
+  // cara: ojos, cicatriz, nariz y colmillos
+  faunaPixelMirrorRect(c, 12, 6, 3, 1, '#2a3a16');
+  faunaPixelMirrorRect(c, 13, 7, 2, 1, '#2a3a16');
+  faunaPixelRect(c, 13, 7, 1, 1, '#ffb02e');
+  faunaPixelRect(c, 18, 7, 1, 1, '#ffb02e');
+  faunaPixelRect(c, 15, 8, 2, 2, '#3f5a1e');
+  faunaPixelRect(c, 12, 7, 1, 1, '#c14d35');
+  faunaPixelRect(c, 11, 8, 1, 1, '#c14d35');
+  faunaPixelRect(c, 13, 11, 6, 1, '#2a1a12');
+  faunaPixelRect(c, 12, 11, 1, 2, '#fbf3da');
+  faunaPixelRect(c, 19, 11, 1, 2, '#fbf3da');
+  faunaPixelRect(c, 13, 14, 1, 1, '#b9a77e');
+  faunaPixelRect(c, 18, 14, 1, 1, '#b9a77e');
+  // pelo y barba
+  faunaPixelRect(c, 13, 2, 3, 1, '#3a312b');
+  faunaPixelRect(c, 18, 2, 2, 1, '#3a312b');
+  faunaPixelRect(c, 13, 13, 1, 2, '#3a312b');
+  faunaPixelRect(c, 18, 13, 1, 2, '#3a312b');
+  // armadura: ribetes, remaches y emblema
+  faunaPixelRect(c, 10, 11, 1, 8, '#8a4f2c');
+  faunaPixelRect(c, 21, 11, 1, 8, '#8a4f2c');
+  faunaPixelRect(c, 15, 12, 2, 7, '#7b8790');
+  faunaPixelRect(c, 14, 14, 4, 4, '#c23a32');
+  faunaPixelRect(c, 15, 15, 2, 2, '#7a1f1f');
+  faunaPixelRect(c, 14, 14, 1, 1, '#e0554a');
+  faunaPixelRect(c, 12, 13, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 19, 13, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 12, 18, 1, 1, '#d9e0e4');
+  faunaPixelRect(c, 19, 18, 1, 1, '#d9e0e4');
+  // hombreras: brillos, pinches y correas
+  faunaPixelMirrorRect(c, 5, 9, 3, 1, '#59636b');
+  faunaPixelMirrorRect(c, 4, 13, 7, 1, '#c07a43');
+  faunaPixelRect(c, 6, 6, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 1, 2, '#e1e6e8');
+  faunaPixelMirrorRect(c, 6, 11, 2, 1, '#7b8790');
+  // cinturón y tassets
+  faunaPixelRect(c, 15, 21, 2, 2, '#b9c2c7');
+  faunaPixelRect(c, 16, 22, 1, 1, '#59636b');
+  faunaPixelRect(c, 11, 21, 1, 1, '#e2a25f');
+  faunaPixelRect(c, 20, 21, 1, 1, '#e2a25f');
+  faunaPixelMirrorRect(c, 11, 23, 2, 1, '#59636b');
+  faunaPixelMirrorRect(c, 11, 26, 2, 1, '#2b3038');
+  // brazos: músculo y brazales
+  faunaPixelMirrorRect(c, 6, 15, 2, 2, '#93b24a');
+  faunaPixelMirrorRect(c, 5, 19, 4, 1, '#7b8790');
+  faunaPixelRect(c, 25, 21, 1, 1, '#93b24a');
+  // botas
+  faunaPixelMirrorRect(c, 8, 27, 3, 1, '#59636b');
+  faunaPixelMirrorRect(c, 7, 28, 3, 1, '#2b3038');
+  // capa: pliegues y luces
+  faunaPixelRect(c, 4, 13, 1, 10, '#8f2525');
+  faunaPixelRect(c, 6, 15, 1, 8, '#3f0f0f');
+  faunaPixelRect(c, 5, 22, 2, 4, '#8f2525');
+  faunaPixelRect(c, 4, 10, 3, 2, '#a8302a');
+  faunaPixelRect(c, 27, 14, 1, 9, '#8f2525');
+  faunaPixelRect(c, 25, 16, 1, 8, '#3f0f0f');
+  faunaPixelRect(c, 26, 23, 2, 3, '#8f2525');
+  faunaPixelRect(c, 25, 10, 2, 2, '#a8302a');
+  // hacha: filo, muesca y abrazaderas
+  faunaPixelRect(c, 24, 3, 4, 1, '#8d979c');
+  faunaPixelRect(c, 30, 4, 1, 9, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 2, 2, '#343b44');
+  faunaPixelRect(c, 28, 11, 1, 4, '#c23a32');
+  faunaPixelRect(c, 27, 15, 2, 2, '#c07a43');
+  faunaPixelRect(c, 27, 24, 2, 2, '#c07a43');
+}
+
+function drawFaunaPixelGrommashBack(c) {
+  // piernas y botas
+  faunaPixelMirrorRect(c, 9, 21, 6, 7, '#2b3038');
+  faunaPixelMirrorRect(c, 7, 27, 8, 2, '#3f474e');
+  // capa roja cubriendo la espalda
+  faunaPixelRect(c, 4, 9, 24, 18, '#5a1717');
+  faunaPixelRect(c, 6, 9, 20, 5, '#7a1f1f');
+  faunaPixelMirrorRect(c, 3, 25, 4, 4, '#4a1212');
+  faunaPixelRect(c, 14, 26, 4, 3, '#4a1212');
+  // hombreras enormes con pinches
+  faunaPixelMirrorRect(c, 4, 8, 7, 7, '#2b3038');
+  faunaPixelMirrorRect(c, 5, 8, 5, 1, '#4a5560');
+  faunaPixelMirrorRect(c, 4, 13, 7, 1, '#8a4f2c');
+  faunaPixelMirrorRect(c, 6, 5, 2, 4, '#b9c2c7');
+  faunaPixelMirrorRect(c, 9, 6, 1, 3, '#7b8790');
+  // brazos
+  faunaPixelMirrorRect(c, 5, 14, 4, 8, '#5f7f2a');
+  faunaPixelMirrorRect(c, 5, 19, 4, 3, '#59636b');
+  faunaPixelMirrorRect(c, 5, 22, 4, 2, '#6e8f32');
+  faunaPixelRect(c, 24, 20, 3, 2, '#6e8f32');
+  // nuca, orejas y pelo
+  faunaPixelRect(c, 11, 9, 10, 5, '#5f7f2a');
+  faunaPixelMirrorRect(c, 9, 6, 2, 4, '#5f7f2a');
+  faunaPixelRect(c, 10, 2, 12, 8, '#1d1a17');
+  faunaPixelRect(c, 12, 12, 8, 2, '#3f5a1e');
+  // hacha grande
+  faunaPixelRect(c, 27, 8, 2, 21, '#5a3a22');
+  faunaPixelRect(c, 27, 8, 1, 21, '#3f2516');
+  faunaPixelRect(c, 23, 3, 7, 2, '#59636b');
+  faunaPixelRect(c, 22, 5, 8, 5, '#4a5560');
+  faunaPixelRect(c, 23, 10, 7, 2, '#343b44');
+  faunaPixelRect(c, 24, 12, 6, 1, '#343b44');
+  faunaPixelRect(c, 29, 3, 2, 11, '#b9c2c7');
+
+  addFaunaPixelOutline(c);
+
+  // pelo y nuca
+  faunaPixelRect(c, 12, 3, 3, 1, '#3a312b');
+  faunaPixelRect(c, 18, 4, 2, 1, '#3a312b');
+  faunaPixelRect(c, 15, 2, 2, 1, '#3a312b');
+  faunaPixelMirrorRect(c, 11, 9, 2, 2, '#93b24a');
+  faunaPixelMirrorRect(c, 10, 10, 1, 2, '#3f5a1e');
+  // capa: pliegues, luces, abertura y broche
+  faunaPixelRect(c, 12, 10, 8, 1, '#c07a43');
+  faunaPixelRect(c, 15, 10, 2, 1, '#e2a25f');
+  faunaPixelRect(c, 8, 13, 1, 12, '#3f0f0f');
+  faunaPixelRect(c, 15, 12, 2, 14, '#3f0f0f');
+  faunaPixelRect(c, 22, 13, 1, 12, '#3f0f0f');
+  faunaPixelRect(c, 6, 14, 1, 10, '#8f2525');
+  faunaPixelRect(c, 12, 15, 1, 10, '#8f2525');
+  faunaPixelRect(c, 19, 15, 1, 10, '#8f2525');
+  faunaPixelRect(c, 25, 14, 1, 10, '#8f2525');
+  faunaPixelRect(c, 8, 10, 3, 2, '#a8302a');
+  faunaPixelRect(c, 18, 10, 3, 2, '#a8302a');
+  faunaPixelRect(c, 5, 25, 2, 3, '#4a1212');
+  faunaPixelRect(c, 24, 25, 2, 3, '#4a1212');
+  faunaPixelRect(c, 15, 20, 2, 6, '#3f0f0f');
+  // hombreras: brillos, pinches y correas
+  faunaPixelMirrorRect(c, 5, 9, 3, 1, '#59636b');
+  faunaPixelMirrorRect(c, 4, 13, 7, 1, '#c07a43');
+  faunaPixelRect(c, 6, 6, 1, 2, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 1, 2, '#e1e6e8');
+  faunaPixelMirrorRect(c, 6, 11, 2, 1, '#7b8790');
+  // brazos: músculo y brazales
+  faunaPixelMirrorRect(c, 6, 15, 2, 2, '#93b24a');
+  faunaPixelMirrorRect(c, 5, 19, 4, 1, '#7b8790');
+  faunaPixelRect(c, 25, 21, 1, 1, '#93b24a');
+  // botas
+  faunaPixelMirrorRect(c, 8, 27, 3, 1, '#59636b');
+  faunaPixelMirrorRect(c, 7, 28, 3, 1, '#2b3038');
+  // hacha: filo, muesca y abrazaderas
+  faunaPixelRect(c, 24, 3, 4, 1, '#8d979c');
+  faunaPixelRect(c, 30, 4, 1, 9, '#e1e6e8');
+  faunaPixelRect(c, 25, 6, 2, 2, '#343b44');
+  faunaPixelRect(c, 28, 11, 1, 4, '#c23a32');
+  faunaPixelRect(c, 27, 15, 2, 2, '#c07a43');
+  faunaPixelRect(c, 27, 24, 2, 2, '#c07a43');
+}
+
+// 4b) Lobo Gris de frente (sur) y de espalda (norte).
+function drawFaunaPixelWolfFront(c) {
+  // cola
+  faunaPixelRect(c, 3, 12, 4, 7, '#4a5158');
+  faunaPixelRect(c, 2, 10, 3, 4, '#5f6870');
+  faunaPixelRect(c, 2, 9, 2, 2, '#a6adb3');
+  faunaPixelRect(c, 4, 18, 3, 3, '#3d444b');
+  // patas traseras
+  faunaPixelMirrorRect(c, 5, 20, 5, 8, '#3d444b');
+  faunaPixelMirrorRect(c, 4, 27, 6, 2, '#23272b');
+  // cuerpo y pecho
+  faunaPixelRect(c, 7, 13, 18, 10, '#4a5158');
+  faunaPixelRect(c, 10, 14, 12, 8, '#5f6870');
+  faunaPixelRect(c, 12, 15, 8, 6, '#8a9399');
+  faunaPixelRect(c, 15, 16, 2, 5, '#a6adb3');
+  // patas delanteras
+  faunaPixelMirrorRect(c, 9, 20, 4, 8, '#4a5158');
+  faunaPixelMirrorRect(c, 8, 27, 5, 2, '#23272b');
+  // cabeza, orejas y mejillas
+  faunaPixelRect(c, 10, 5, 12, 9, '#5f6870');
+  faunaPixelRect(c, 11, 4, 10, 2, '#5f6870');
+  faunaPixelMirrorRect(c, 9, 2, 3, 5, '#4a5158');
+  faunaPixelMirrorRect(c, 10, 4, 1, 2, '#8a9399');
+  faunaPixelMirrorRect(c, 8, 10, 2, 4, '#4a5158');
+  faunaPixelMirrorRect(c, 7, 11, 1, 3, '#3d444b');
+  // hocico
+  faunaPixelRect(c, 13, 10, 6, 5, '#a6adb3');
+  faunaPixelRect(c, 14, 9, 4, 3, '#8a9399');
+  faunaPixelRect(c, 15, 11, 2, 2, '#23272b');
+  faunaPixelRect(c, 14, 14, 4, 1, '#737b83');
+  // colmillos
+  faunaPixelRect(c, 13, 13, 1, 2, '#f2e6c4');
+  faunaPixelRect(c, 18, 13, 1, 2, '#f2e6c4');
+
+  addFaunaPixelOutline(c);
+
+  // ojos y cejas
+  faunaPixelMirrorRect(c, 11, 7, 3, 1, '#3d444b');
+  faunaPixelMirrorRect(c, 11, 8, 2, 2, '#23272b');
+  faunaPixelRect(c, 12, 8, 1, 1, '#ffb347');
+  faunaPixelRect(c, 19, 8, 1, 1, '#ffb347');
+  // hocico: brillo, boca y colmillos
+  faunaPixelRect(c, 15, 11, 1, 1, '#4a5158');
+  faunaPixelRect(c, 14, 13, 4, 1, '#23272b');
+  faunaPixelRect(c, 13, 13, 1, 1, '#fbf3da');
+  faunaPixelRect(c, 18, 13, 1, 1, '#fbf3da');
+  // pelo: frente, mejillas y orejas
+  faunaPixelRect(c, 15, 5, 2, 3, '#737b83');
+  faunaPixelRect(c, 13, 4, 2, 1, '#737b83');
+  faunaPixelRect(c, 18, 4, 2, 1, '#737b83');
+  faunaPixelMirrorRect(c, 10, 10, 2, 2, '#737b83');
+  faunaPixelMirrorRect(c, 8, 12, 1, 2, '#5f6870');
+  // pecho y patas
+  faunaPixelRect(c, 13, 16, 2, 3, '#c2c8cc');
+  faunaPixelRect(c, 17, 16, 2, 3, '#c2c8cc');
+  faunaPixelMirrorRect(c, 10, 22, 1, 4, '#5f6870');
+  faunaPixelMirrorRect(c, 6, 22, 1, 4, '#4a5158');
+  faunaPixelMirrorRect(c, 8, 28, 2, 1, '#8a9399');
+  faunaPixelMirrorRect(c, 4, 28, 2, 1, '#5f6870');
+  // cola: luz y punta
+  faunaPixelRect(c, 3, 11, 2, 2, '#737b83');
+  faunaPixelRect(c, 2, 9, 2, 1, '#c2c8cc');
+}
+
+function drawFaunaPixelWolfBack(c) {
+  // patas traseras
+  faunaPixelMirrorRect(c, 5, 20, 5, 8, '#4a5158');
+  faunaPixelMirrorRect(c, 4, 27, 6, 2, '#23272b');
+  // cuerpo y lomo
+  faunaPixelRect(c, 7, 12, 18, 11, '#4a5158');
+  faunaPixelRect(c, 10, 13, 12, 4, '#5f6870');
+  faunaPixelRect(c, 15, 13, 2, 10, '#3d444b');
+  // patas delanteras
+  faunaPixelMirrorRect(c, 11, 21, 3, 7, '#3d444b');
+  faunaPixelMirrorRect(c, 10, 27, 4, 2, '#23272b');
+  // cola tupida
+  faunaPixelRect(c, 11, 15, 6, 10, '#3d444b');
+  faunaPixelRect(c, 10, 18, 5, 7, '#4a5158');
+  faunaPixelRect(c, 11, 24, 4, 3, '#a6adb3');
+  faunaPixelRect(c, 12, 26, 3, 2, '#c2c8cc');
+  // cabeza de espaldas, orejas y cuello
+  faunaPixelRect(c, 10, 4, 12, 9, '#5f6870');
+  faunaPixelRect(c, 11, 3, 10, 2, '#5f6870');
+  faunaPixelMirrorRect(c, 9, 2, 3, 5, '#4a5158');
+  faunaPixelMirrorRect(c, 10, 4, 1, 2, '#3d444b');
+  faunaPixelRect(c, 8, 11, 16, 4, '#4a5158');
+  faunaPixelMirrorRect(c, 7, 12, 2, 2, '#3d444b');
+
+  addFaunaPixelOutline(c);
+
+  // cabeza: pelo y orejas
+  faunaPixelRect(c, 12, 4, 3, 1, '#737b83');
+  faunaPixelRect(c, 15, 4, 2, 4, '#3d444b');
+  faunaPixelMirrorRect(c, 9, 3, 2, 1, '#5f6870');
+  // cuello erizado
+  faunaPixelRect(c, 13, 12, 6, 1, '#737b83');
+  faunaPixelMirrorRect(c, 9, 12, 2, 1, '#8a9399');
+  faunaPixelMirrorRect(c, 8, 13, 2, 1, '#737b83');
+  // lomo: luces y mechones
+  faunaPixelRect(c, 10, 14, 3, 1, '#737b83');
+  faunaPixelRect(c, 19, 15, 3, 1, '#737b83');
+  faunaPixelRect(c, 12, 18, 2, 1, '#737b83');
+  faunaPixelRect(c, 18, 19, 2, 1, '#737b83');
+  // cola: borde oscuro, luz y punta
+  faunaPixelRect(c, 10, 17, 1, 7, '#23272b');
+  faunaPixelRect(c, 17, 16, 1, 8, '#23272b');
+  faunaPixelRect(c, 13, 17, 2, 4, '#737b83');
+  faunaPixelRect(c, 16, 18, 1, 5, '#23272b');
+  faunaPixelRect(c, 12, 24, 3, 2, '#c2c8cc');
+  faunaPixelRect(c, 14, 26, 2, 1, '#e2e6e8');
+  // patas
+  faunaPixelMirrorRect(c, 6, 22, 1, 4, '#5f6870');
+  faunaPixelMirrorRect(c, 11, 22, 1, 4, '#5f6870');
+  faunaPixelMirrorRect(c, 4, 28, 2, 1, '#8a9399');
+  faunaPixelMirrorRect(c, 10, 28, 2, 1, '#5f6870');
+}
+
+// 5b) Serpiente Venenosa de frente (sur) y de espalda (norte).
+function drawFaunaPixelSnakeFront(c) {
+  // espiral del cuerpo
+  faunaPixelRect(c, 7, 23, 18, 5, '#4f7328');
+  faunaPixelRect(c, 6, 25, 20, 3, '#6f9a32');
+  faunaPixelRect(c, 8, 28, 16, 1, '#3f6b24');
+  faunaPixelRect(c, 9, 22, 14, 3, '#3f6b24');
+  faunaPixelRect(c, 10, 21, 12, 3, '#5f8a2c');
+  // cuello levantado y vientre
+  faunaPixelRect(c, 13, 13, 6, 11, '#4f7328');
+  faunaPixelRect(c, 13, 15, 1, 7, '#3f6b24');
+  faunaPixelRect(c, 18, 15, 1, 7, '#3f6b24');
+  faunaPixelRect(c, 14, 15, 4, 8, '#d9a441');
+  // cabeza y hocico
+  faunaPixelRect(c, 11, 6, 10, 9, '#5f8a2c');
+  faunaPixelRect(c, 12, 5, 8, 2, '#7fa23a');
+  faunaPixelRect(c, 13, 10, 6, 5, '#6f9a32');
+  faunaPixelRect(c, 14, 13, 4, 2, '#7fa23a');
+  faunaPixelMirrorRect(c, 10, 8, 2, 5, '#3f6b24');
+  faunaPixelRect(c, 15, 5, 2, 4, '#b5c94a');
+  // lengua bífida
+  faunaPixelRect(c, 15, 14, 2, 4, '#e23b2e');
+  faunaPixelRect(c, 14, 17, 1, 2, '#e23b2e');
+  faunaPixelRect(c, 17, 17, 1, 2, '#e23b2e');
+  // punta de la cola
+  faunaPixelRect(c, 24, 23, 3, 2, '#4f7328');
+  faunaPixelRect(c, 26, 21, 2, 3, '#4f7328');
+  faunaPixelRect(c, 26, 20, 1, 2, '#b5c94a');
+
+  addFaunaPixelOutline(c);
+
+  // ojos, cejas y hocico
+  faunaPixelMirrorRect(c, 12, 7, 3, 1, '#2f4a1e');
+  faunaPixelMirrorRect(c, 12, 8, 3, 2, '#1a1a10');
+  faunaPixelRect(c, 13, 8, 1, 2, '#ffd34d');
+  faunaPixelRect(c, 18, 8, 1, 2, '#ffd34d');
+  faunaPixelRect(c, 14, 11, 1, 1, '#2f4a1e');
+  faunaPixelRect(c, 17, 11, 1, 1, '#2f4a1e');
+  faunaPixelRect(c, 14, 13, 4, 1, '#1f3d1b');
+  faunaPixelRect(c, 14, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 17, 13, 1, 1, '#f2e6c4');
+  faunaPixelRect(c, 15, 15, 1, 2, '#ff6b5a');
+  // cabeza: luz y patrón
+  faunaPixelRect(c, 13, 5, 2, 1, '#b5c94a');
+  faunaPixelRect(c, 15, 8, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 12, 6, 1, 2, '#7fa23a');
+  faunaPixelRect(c, 19, 6, 1, 2, '#7fa23a');
+  // vientre del cuello
+  faunaPixelRect(c, 14, 16, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 14, 18, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 14, 20, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 14, 22, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 14, 17, 4, 1, '#5a3a22');
+  faunaPixelRect(c, 14, 19, 4, 1, '#5a3a22');
+  faunaPixelRect(c, 14, 21, 4, 1, '#5a3a22');
+  // espiral: rombos y sombras
+  faunaPixelRect(c, 8, 24, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 12, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 20, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 24, 25, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 10, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 14, 23, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 18, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 22, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 10, 22, 2, 1, '#7fa23a');
+  faunaPixelRect(c, 19, 22, 2, 1, '#7fa23a');
+  // vientre de la espiral inferior
+  faunaPixelRect(c, 8, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 13, 27, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 18, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 23, 27, 2, 1, '#f0c96a');
+  faunaPixelRect(c, 12, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 17, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 22, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 25, 23, 1, 1, '#6f9a32');
+  faunaPixelRect(c, 26, 22, 1, 1, '#6f9a32');
+  faunaPixelRect(c, 25, 22, 1, 1, '#2f4a1e');
+}
+
+function drawFaunaPixelSnakeBack(c) {
+  // espiral del cuerpo
+  faunaPixelRect(c, 7, 23, 18, 5, '#4f7328');
+  faunaPixelRect(c, 6, 25, 20, 3, '#6f9a32');
+  faunaPixelRect(c, 8, 28, 16, 1, '#3f6b24');
+  faunaPixelRect(c, 9, 22, 14, 3, '#3f6b24');
+  faunaPixelRect(c, 10, 21, 12, 3, '#5f8a2c');
+  // cuello levantado
+  faunaPixelRect(c, 13, 13, 6, 11, '#4f7328');
+  faunaPixelRect(c, 13, 15, 1, 7, '#3f6b24');
+  faunaPixelRect(c, 18, 15, 1, 7, '#3f6b24');
+  faunaPixelRect(c, 14, 15, 4, 8, '#5f8a2c');
+  // cabeza de espaldas
+  faunaPixelRect(c, 11, 6, 10, 8, '#5f8a2c');
+  faunaPixelRect(c, 12, 5, 8, 2, '#7fa23a');
+  faunaPixelRect(c, 12, 10, 8, 4, '#5f8a2c');
+  faunaPixelMirrorRect(c, 10, 8, 2, 5, '#3f6b24');
+  faunaPixelRect(c, 15, 5, 2, 7, '#3f6b24');
+  // punta de la cola
+  faunaPixelRect(c, 24, 23, 3, 2, '#4f7328');
+  faunaPixelRect(c, 26, 21, 2, 3, '#4f7328');
+  faunaPixelRect(c, 26, 20, 1, 2, '#b5c94a');
+
+  addFaunaPixelOutline(c);
+
+  // nuca: pliegues, luces y rombos
+  faunaPixelRect(c, 13, 5, 2, 1, '#b5c94a');
+  faunaPixelRect(c, 15, 8, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 12, 6, 1, 2, '#7fa23a');
+  faunaPixelRect(c, 19, 6, 1, 2, '#7fa23a');
+  faunaPixelRect(c, 14, 10, 4, 1, '#7fa23a');
+  faunaPixelRect(c, 15, 14, 2, 8, '#3f6b24');
+  faunaPixelRect(c, 14, 16, 1, 2, '#7fa23a');
+  faunaPixelRect(c, 17, 18, 1, 2, '#7fa23a');
+  faunaPixelRect(c, 15, 19, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 14, 22, 4, 1, '#2f4a1e');
+  // espiral: rombos y sombras
+  faunaPixelRect(c, 8, 24, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 12, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 20, 23, 2, 2, '#d9d15a');
+  faunaPixelRect(c, 24, 25, 2, 2, '#b5c94a');
+  faunaPixelRect(c, 10, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 14, 23, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 18, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 22, 24, 1, 3, '#2f4a1e');
+  faunaPixelRect(c, 10, 22, 2, 1, '#7fa23a');
+  faunaPixelRect(c, 19, 22, 2, 1, '#7fa23a');
+  // borde inferior de la espiral
+  faunaPixelRect(c, 8, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 13, 27, 4, 1, '#f0c96a');
+  faunaPixelRect(c, 18, 27, 4, 1, '#d9a441');
+  faunaPixelRect(c, 23, 27, 2, 1, '#f0c96a');
+  faunaPixelRect(c, 12, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 17, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 22, 27, 1, 1, '#5a3a22');
+  faunaPixelRect(c, 25, 23, 1, 1, '#6f9a32');
+  faunaPixelRect(c, 26, 22, 1, 1, '#6f9a32');
+  faunaPixelRect(c, 25, 22, 1, 1, '#2f4a1e');
+}
+
+// 6b) Jabalí Silvestre de frente (sur) y de espalda (norte).
+function drawFaunaPixelBoarFront(c) {
+  // patas traseras
+  faunaPixelMirrorRect(c, 5, 21, 4, 7, '#4a2417');
+  faunaPixelMirrorRect(c, 4, 27, 5, 2, '#2a1610');
+  // cuerpo
+  faunaPixelRect(c, 6, 13, 20, 10, '#5c2e1b');
+  faunaPixelRect(c, 7, 12, 18, 4, '#4a2417');
+  faunaPixelRect(c, 9, 20, 14, 3, '#8a4424');
+  // patas delanteras
+  faunaPixelMirrorRect(c, 9, 21, 4, 7, '#5c2e1b');
+  faunaPixelMirrorRect(c, 8, 27, 5, 2, '#2a1610');
+  // cabeza, orejas y hocico
+  faunaPixelRect(c, 9, 8, 14, 12, '#6b3a20');
+  faunaPixelRect(c, 10, 7, 12, 3, '#8a4424');
+  faunaPixelMirrorRect(c, 8, 11, 2, 6, '#4a2417');
+  faunaPixelMirrorRect(c, 8, 5, 3, 5, '#4a2417');
+  faunaPixelMirrorRect(c, 9, 7, 1, 2, '#8a4424');
+  faunaPixelRect(c, 12, 18, 8, 2, '#8a5a3d');
+  faunaPixelRect(c, 13, 15, 6, 5, '#b57a55');
+  faunaPixelRect(c, 14, 14, 4, 2, '#d9a57c');
+  // lomo erizado
+  faunaPixelRect(c, 8, 6, 2, 3, '#2a1610');
+  faunaPixelRect(c, 9, 5, 2, 3, '#2a1610');
+  faunaPixelRect(c, 12, 4, 2, 4, '#2a1610');
+  faunaPixelRect(c, 15, 2, 2, 5, '#2a1610');
+  faunaPixelRect(c, 18, 4, 2, 4, '#2a1610');
+  faunaPixelRect(c, 21, 5, 2, 3, '#2a1610');
+  faunaPixelRect(c, 22, 6, 2, 3, '#2a1610');
+  faunaPixelRect(c, 13, 4, 1, 2, '#5c2e1b');
+  faunaPixelRect(c, 16, 2, 1, 3, '#5c2e1b');
+  faunaPixelRect(c, 19, 5, 1, 2, '#5c2e1b');
+  // colmillos
+  faunaPixelRect(c, 10, 14, 1, 2, '#f0e2bd');
+  faunaPixelRect(c, 10, 16, 2, 3, '#f0e2bd');
+  faunaPixelRect(c, 21, 14, 1, 2, '#f0e2bd');
+  faunaPixelRect(c, 20, 16, 2, 3, '#f0e2bd');
+
+  addFaunaPixelOutline(c);
+
+  // ojos y cejas
+  faunaPixelMirrorRect(c, 10, 9, 3, 1, '#3a1e14');
+  faunaPixelMirrorRect(c, 10, 10, 3, 2, '#3a1e14');
+  faunaPixelRect(c, 11, 11, 1, 1, '#ffcf6a');
+  faunaPixelRect(c, 20, 11, 1, 1, '#ffcf6a');
+  // hocico: luces, fosas y boca
+  faunaPixelRect(c, 15, 14, 2, 1, '#e6b891');
+  faunaPixelRect(c, 14, 17, 1, 1, '#2a1610');
+  faunaPixelRect(c, 17, 17, 1, 1, '#2a1610');
+  faunaPixelRect(c, 13, 19, 6, 1, '#3a1e14');
+  // colmillos: brillo y sombra
+  faunaPixelRect(c, 10, 15, 1, 2, '#fff2d0');
+  faunaPixelRect(c, 21, 15, 1, 2, '#fff2d0');
+  faunaPixelRect(c, 11, 18, 1, 1, '#d9c79c');
+  faunaPixelRect(c, 20, 18, 1, 1, '#d9c79c');
+  // mejillas y pelo
+  faunaPixelRect(c, 8, 13, 1, 2, '#6b3a20');
+  faunaPixelRect(c, 23, 13, 1, 2, '#6b3a20');
+  faunaPixelRect(c, 7, 13, 3, 1, '#8a4424');
+  faunaPixelRect(c, 22, 13, 3, 1, '#8a4424');
+  faunaPixelRect(c, 10, 15, 2, 1, '#8a4424');
+  faunaPixelRect(c, 20, 15, 2, 1, '#8a4424');
+  // cuerpo: luces y vientre
+  faunaPixelRect(c, 10, 21, 4, 1, '#b55e2e');
+  faunaPixelRect(c, 17, 21, 4, 1, '#b55e2e');
+  faunaPixelRect(c, 11, 16, 2, 1, '#8a4424');
+  faunaPixelRect(c, 19, 16, 2, 1, '#8a4424');
+  // patas y pezuñas
+  faunaPixelMirrorRect(c, 10, 22, 1, 4, '#8a4424');
+  faunaPixelMirrorRect(c, 6, 22, 1, 4, '#6b3a20');
+  faunaPixelMirrorRect(c, 4, 28, 2, 1, '#6b5a45');
+  faunaPixelMirrorRect(c, 8, 28, 2, 1, '#6b5a45');
+}
+
+function drawFaunaPixelBoarBack(c) {
+  // patas traseras
+  faunaPixelMirrorRect(c, 6, 20, 5, 8, '#4a2417');
+  faunaPixelMirrorRect(c, 5, 27, 6, 2, '#2a1610');
+  // cuerpo y grupa
+  faunaPixelRect(c, 6, 12, 20, 11, '#5c2e1b');
+  faunaPixelRect(c, 8, 13, 16, 8, '#6b3a20');
+  faunaPixelRect(c, 9, 12, 14, 3, '#4a2417');
+  faunaPixelRect(c, 8, 21, 16, 2, '#4a2417');
+  // patas delanteras
+  faunaPixelMirrorRect(c, 11, 21, 3, 7, '#5c2e1b');
+  faunaPixelMirrorRect(c, 10, 27, 4, 2, '#2a1610');
+  // lomo erizado
+  faunaPixelRect(c, 7, 9, 2, 3, '#2a1610');
+  faunaPixelRect(c, 9, 8, 2, 4, '#2a1610');
+  faunaPixelRect(c, 12, 6, 2, 6, '#2a1610');
+  faunaPixelRect(c, 15, 5, 2, 7, '#2a1610');
+  faunaPixelRect(c, 18, 6, 2, 6, '#2a1610');
+  faunaPixelRect(c, 21, 8, 2, 4, '#2a1610');
+  faunaPixelRect(c, 23, 9, 2, 3, '#2a1610');
+  faunaPixelRect(c, 13, 7, 1, 3, '#5c2e1b');
+  faunaPixelRect(c, 16, 5, 1, 4, '#5c2e1b');
+  faunaPixelRect(c, 19, 7, 1, 3, '#5c2e1b');
+  // cabeza de espaldas, orejas y cuello
+  faunaPixelRect(c, 10, 7, 12, 8, '#6b3a20');
+  faunaPixelRect(c, 11, 6, 10, 2, '#4a2417');
+  faunaPixelMirrorRect(c, 8, 4, 3, 5, '#4a2417');
+  faunaPixelMirrorRect(c, 9, 6, 1, 2, '#3a1e14');
+  faunaPixelRect(c, 11, 13, 10, 4, '#4a2417');
+  // cola rizada
+  faunaPixelRect(c, 15, 14, 2, 5, '#8a4424');
+  faunaPixelRect(c, 17, 14, 3, 2, '#8a4424');
+  faunaPixelRect(c, 19, 16, 2, 3, '#8a4424');
+  faunaPixelRect(c, 17, 16, 2, 2, '#3a1e14');
+  faunaPixelRect(c, 18, 19, 2, 4, '#5c2e1b');
+  faunaPixelRect(c, 17, 22, 3, 2, '#2a1610');
+
+  addFaunaPixelOutline(c);
+
+  // cabeza y cuello: pelo y orejas
+  faunaPixelRect(c, 13, 8, 3, 1, '#8a4424');
+  faunaPixelRect(c, 15, 8, 2, 5, '#4a2417');
+  faunaPixelMirrorRect(c, 9, 5, 2, 1, '#6b3a20');
+  faunaPixelRect(c, 11, 14, 10, 1, '#3a1e14');
+  // grupa: luces y sombras
+  faunaPixelRect(c, 8, 14, 2, 1, '#8a4424');
+  faunaPixelRect(c, 22, 14, 2, 1, '#8a4424');
+  faunaPixelRect(c, 10, 18, 2, 1, '#8a4424');
+  faunaPixelRect(c, 20, 19, 2, 1, '#8a4424');
+  faunaPixelRect(c, 9, 20, 4, 1, '#b55e2e');
+  faunaPixelRect(c, 19, 20, 4, 1, '#b55e2e');
+  // cola: borde, luz, rizo y borla
+  faunaPixelRect(c, 14, 15, 1, 4, '#3a1e14');
+  faunaPixelRect(c, 21, 16, 1, 3, '#3a1e14');
+  faunaPixelRect(c, 15, 15, 1, 3, '#b55e2e');
+  faunaPixelRect(c, 17, 14, 2, 1, '#b55e2e');
+  faunaPixelRect(c, 19, 16, 1, 2, '#b55e2e');
+  faunaPixelRect(c, 18, 16, 1, 2, '#2a1610');
+  faunaPixelRect(c, 18, 19, 1, 2, '#8a4424');
+  faunaPixelRect(c, 17, 22, 1, 1, '#3a1e14');
+  // patas y pezuñas
+  faunaPixelMirrorRect(c, 7, 22, 1, 4, '#6b3a20');
+  faunaPixelMirrorRect(c, 11, 22, 1, 4, '#8a4424');
+  faunaPixelMirrorRect(c, 5, 28, 2, 1, '#6b5a45');
+  faunaPixelMirrorRect(c, 10, 28, 2, 1, '#6b5a45');
+}
+
+const FAUNA_PIXEL_DRAWERS = {
+  orc_warrior: { E: drawFaunaPixelOrcWarrior, S: drawFaunaPixelOrcWarriorFront, N: drawFaunaPixelOrcWarriorBack },
+  orc_shaman: { E: drawFaunaPixelOrcShaman, S: drawFaunaPixelOrcShamanFront, N: drawFaunaPixelOrcShamanBack },
+  orc_warchief: { E: drawFaunaPixelGrommash, S: drawFaunaPixelGrommashFront, N: drawFaunaPixelGrommashBack },
+  wolf: { E: drawFaunaPixelWolf, S: drawFaunaPixelWolfFront, N: drawFaunaPixelWolfBack },
+  snake: { E: drawFaunaPixelSnake, S: drawFaunaPixelSnakeFront, N: drawFaunaPixelSnakeBack },
+  boar: { E: drawFaunaPixelBoar, S: drawFaunaPixelBoarFront, N: drawFaunaPixelBoarBack },
+};
+
+const faunaPixelCache = {};
+function getFaunaPixelSprite(key, view = 'E') {
+  const entry = FAUNA_PIXEL_DRAWERS[key];
+  if (!entry) return null;
+  const draw = typeof entry === 'function' ? entry : (entry[view] || entry.E);
+  if (!draw) return null;
+  const cacheKey = typeof entry === 'function' ? key : `${key}:${view}`;
+  if (faunaPixelCache[cacheKey]) return faunaPixelCache[cacheKey];
+  const cv = document.createElement('canvas');
+  cv.width = FAUNA_PIXEL_SIZE; cv.height = FAUNA_PIXEL_SIZE;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  draw(c);
+  faunaPixelCache[cacheKey] = cv;
+  return cv;
+}
+
+// Dibuja el sprite de fauna aprobado dentro del transform actual (posición, flip y filtro de golpe).
+function drawFaunaPixelSprite(ctx, species, s, dir = 'E') {
+  const view = dir === 'N' ? 'N' : dir === 'S' ? 'S' : 'E';
+  const spr = getFaunaPixelSprite(species, view);
+  if (!spr) return false;
+  const scale = s / FAUNA_PIXEL_SIZE;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spr, Math.round(-s * 0.5), Math.round(-29 * scale), s, s);
+  return true;
+}
+
 // Sprites de fauna silvestre pixel art
 export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   const u = Math.max(1.5, s / 16);
   const cx = x + s * 0.5;
   const baseY = y + s * 0.78;
-  const flip = animal.dir === 'W' ? -1 : 1;
+  // Oeste refleja el perfil este; sur también se refleja para que el arma
+  // quede en la misma mano y cambie de lado al pasar de frente a espalda.
+  const flip = (animal.dir === 'W' || animal.dir === 'S') ? -1 : 1;
+  const isNewFauna = Object.prototype.hasOwnProperty.call(FAUNA_PIXEL_DRAWERS, animal.species);
+  const isBoss = animal.species === 'orc_warchief';
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
 
@@ -403,159 +1985,113 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     return;
   }
 
-  // Sombra
+  // Sombra (los sprites nuevos tienen una silueta más ancha y apoyan sobre una base acorde)
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, u * 4, u * 1.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(
+    0,
+    0,
+    u * (isNewFauna ? (isBoss ? 6.5 : 5.2) : 4),
+    u * (isNewFauna ? (isBoss ? 2.2 : 1.8) : 1.5),
+    0,
+    0,
+    Math.PI * 2
+  );
   ctx.fill();
 
-  switch (animal.species) {
-    case 'orc_warrior':
-    case 'orc_shaman':
-    case 'orc_warchief': {
-      const isShaman = animal.species === 'orc_shaman';
-      const isBoss = animal.species === 'orc_warchief';
-      if (isBoss) {
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, -u * 1.2, u * 5.2, u * 2.2, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#1c1917';
-      ctx.fillRect(-u * 2.5, -u * 3.5, u * 5, u * 3.5);
-      ctx.fillStyle = isBoss ? '#991b1b' : isShaman ? '#7e22ce' : '#7c2d12';
-      ctx.fillRect(isBoss ? -u * 4.2 : -u * 3.5, -u * 8.5, isBoss ? u * 8.4 : u * 7, u * 5.2);
-      ctx.fillStyle = '#4d7c0f';
-      ctx.fillRect(-u * 2.4, -u * 12, u * 4.8, u * 3.6);
-      if (isBoss) {
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(-u * 2.4, -u * 13.4, u * 4.8, u * 1.4);
-        ctx.fillRect(-u * 2.4, -u * 14.4, u * 1.0, u * 1.0);
-        ctx.fillRect(-u * 0.5, -u * 14.8, u * 1.0, u * 1.4);
-        ctx.fillRect(u * 1.4, -u * 14.4, u * 1.0, u * 1.0);
-      }
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(u * 0.4, -u * 10.6, u * 1.1, u * 1.1);
-      ctx.fillStyle = isBoss ? '#facc15' : isShaman ? '#e7e5e4' : '#94a3b8';
-      ctx.fillRect(u * 3.0, -u * 11, u * 1.6, u * 6.5);
-      break;
+  if (isNewFauna) {
+    if (isBoss) {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -u * 1.2, u * 5.2, u * 2.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    case 'deer':
-      ctx.fillStyle = '#92400e';
-      ctx.fillRect(-u * 2.5, -u * 3, u * 1, u * 3);
-      ctx.fillRect(u * 1.5, -u * 3, u * 1, u * 3);
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(-u * 3, -u * 5.2, u * 5.8, u * 2.6);
-      ctx.fillRect(u * 1.8, -u * 7.2, u * 2.2, u * 2.4);
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(-u * 3.6, -u * 5, u * 1, u * 1.2);
-      ctx.fillStyle = '#fde68a';
-      ctx.fillRect(u * 2.2, -u * 9, u * 0.8, u * 2);
-      ctx.fillRect(u * 3.2, -u * 8.6, u * 0.8, u * 1.6);
-      break;
+    drawFaunaPixelSprite(ctx, animal.species, s, animal.dir);
+  } else {
+    switch (animal.species) {
+      case 'deer':
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-u * 2.5, -u * 3, u * 1, u * 3);
+        ctx.fillRect(u * 1.5, -u * 3, u * 1, u * 3);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(-u * 3, -u * 5.2, u * 5.8, u * 2.6);
+        ctx.fillRect(u * 1.8, -u * 7.2, u * 2.2, u * 2.4);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(-u * 3.6, -u * 5, u * 1, u * 1.2);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(u * 2.2, -u * 9, u * 0.8, u * 2);
+        ctx.fillRect(u * 3.2, -u * 8.6, u * 0.8, u * 1.6);
+        break;
 
-    case 'boar':
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(-u * 3, -u * 4.5, u * 6, u * 3);
-      ctx.fillRect(-u * 2.2, -u * 2, u * 1, u * 2);
-      ctx.fillRect(u * 1.5, -u * 2, u * 1, u * 2);
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(-u * 2, -u * 5, u * 4, u * 1.5);
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(u * 2.8, -u * 3.2, u * 1.2, u * 0.9);
-      break;
+      case 'goat':
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-u * 2.5, -u * 4.5, u * 5, u * 2.5);
+        ctx.fillRect(-u * 2, -u * 2, u * 1, u * 2);
+        ctx.fillRect(u * 1.2, -u * 2, u * 1, u * 2);
+        ctx.fillRect(u * 1.5, -u * 6.2, u * 2, u * 2.2);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(u * 1.2, -u * 7.5, u * 1.6, u * 1.4);
+        break;
 
-    case 'wolf':
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(-u * 3, -u * 4.6, u * 5.6, u * 2.4);
-      ctx.fillRect(-u * 2.4, -u * 2.4, u * 1, u * 2.4);
-      ctx.fillRect(u * 1.4, -u * 2.4, u * 1, u * 2.4);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(u * 1.5, -u * 6, u * 2.4, u * 2);
-      ctx.fillRect(-u * 4.2, -u * 5.2, u * 1.6, u * 1);
-      break;
+      case 'gator':
+        ctx.fillStyle = '#365314';
+        ctx.fillRect(-u * 5, -u * 2.4, u * 10, u * 2);
+        ctx.fillStyle = '#4d7c0f';
+        ctx.fillRect(-u * 3.5, -u * 3, u * 6.5, u * 1.2);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(u * 3, -u * 2.8, u * 0.9, u * 0.9);
+        break;
 
-    case 'goat':
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(-u * 2.5, -u * 4.5, u * 5, u * 2.5);
-      ctx.fillRect(-u * 2, -u * 2, u * 1, u * 2);
-      ctx.fillRect(u * 1.2, -u * 2, u * 1, u * 2);
-      ctx.fillRect(u * 1.5, -u * 6.2, u * 2, u * 2.2);
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(u * 1.2, -u * 7.5, u * 1.6, u * 1.4);
-      break;
+      case 'heron':
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(-u * 0.8, -u * 4, u * 0.9, u * 4);
+        ctx.fillRect(u * 0.5, -u * 4, u * 0.9, u * 4);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-u * 2, -u * 6.2, u * 3.6, u * 2.4);
+        ctx.fillRect(u * 0.8, -u * 8.6, u * 1.5, u * 2.8);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(u * 2.2, -u * 8.2, u * 2, u * 0.9);
+        break;
 
-    case 'gator':
-      ctx.fillStyle = '#365314';
-      ctx.fillRect(-u * 5, -u * 2.4, u * 10, u * 2);
-      ctx.fillStyle = '#4d7c0f';
-      ctx.fillRect(-u * 3.5, -u * 3, u * 6.5, u * 1.2);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(u * 3, -u * 2.8, u * 0.9, u * 0.9);
-      break;
+      case 'camel':
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(-u * 2.8, -u * 3, u * 1, u * 3);
+        ctx.fillRect(u * 1.8, -u * 3, u * 1, u * 3);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-u * 3.2, -u * 5.8, u * 6, u * 3);
+        ctx.fillRect(-u * 1.5, -u * 7.4, u * 2.6, u * 1.8);
+        ctx.fillRect(u * 2.4, -u * 8, u * 2, u * 2.8);
+        break;
 
-    case 'heron':
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(-u * 0.8, -u * 4, u * 0.9, u * 4);
-      ctx.fillRect(u * 0.5, -u * 4, u * 0.9, u * 4);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-u * 2, -u * 6.2, u * 3.6, u * 2.4);
-      ctx.fillRect(u * 0.8, -u * 8.6, u * 1.5, u * 2.8);
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(u * 2.2, -u * 8.2, u * 2, u * 0.9);
-      break;
+      case 'crab':
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-u * 2.4, -u * 2.5, u * 4.8, u * 2.2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-u * 3.5, -u * 3.4, u * 1.4, u * 1.4);
+        ctx.fillRect(u * 2.1, -u * 3.4, u * 1.4, u * 1.4);
+        break;
 
-    case 'camel':
-      ctx.fillStyle = '#d97706';
-      ctx.fillRect(-u * 2.8, -u * 3, u * 1, u * 3);
-      ctx.fillRect(u * 1.8, -u * 3, u * 1, u * 3);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(-u * 3.2, -u * 5.8, u * 6, u * 3);
-      ctx.fillRect(-u * 1.5, -u * 7.4, u * 2.6, u * 1.8);
-      ctx.fillRect(u * 2.4, -u * 8, u * 2, u * 2.8);
-      break;
-
-    case 'crab':
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-u * 2.4, -u * 2.5, u * 4.8, u * 2.2);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(-u * 3.5, -u * 3.4, u * 1.4, u * 1.4);
-      ctx.fillRect(u * 2.1, -u * 3.4, u * 1.4, u * 1.4);
-      break;
-
-    case 'penguin':
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-u * 1.8, -u * 5.5, u * 3.6, u * 5);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-u * 1, -u * 4.2, u * 2, u * 3.4);
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(u * 1.2, -u * 4.8, u * 1.2, u * 0.8);
-      break;
-
-    case 'snake':
-      ctx.fillStyle = '#3f6212';
-      ctx.fillRect(-u * 4.2, -u * 1.6, u * 2.8, u * 1.4);
-      ctx.fillRect(-u * 1.8, -u * 2.6, u * 2.8, u * 1.4);
-      ctx.fillRect(u * 0.6, -u * 1.8, u * 2.6, u * 1.4);
-      ctx.fillStyle = '#84cc16';
-      ctx.fillRect(u * 1.8, -u * 3.2, u * 2.2, u * 1.8);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(u * 3.1, -u * 2.8, u * 0.6, u * 0.6);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(u * 4, -u * 2.3, u * 1.2, u * 0.4);
-      break;
+      case 'penguin':
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-u * 1.8, -u * 5.5, u * 3.6, u * 5);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-u * 1, -u * 4.2, u * 2, u * 3.4);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(u * 1.2, -u * 4.8, u * 1.2, u * 0.8);
+        break;
+    }
   }
 
   ctx.restore();
 
   // Barra de vida estilo Tibia (heridos, aggro, jefes o target activo)
-  const isBoss = animal.species === 'orc_warchief';
   if (animal.maxHp && (animal.hp < animal.maxHp || animal.aggro || isBoss || isTarget)) {
     const bw = Math.max(isBoss ? 28 : 20, s * (isBoss ? 0.88 : 0.72));
     const bh = isBoss ? 4.5 : 3.5;
     const bx = cx - bw / 2;
-    const by = baseY - u * (isBoss ? 11.2 : 9.8);
+    // Los sprites nuevos son más altos: subir la barra para que no tape la cara.
+    const by = baseY - u * (isNewFauna ? 15.6 : (isBoss ? 11.2 : 9.8));
     const pct = Math.max(0, Math.min(1, animal.hp / animal.maxHp));
     ctx.fillStyle = 'rgba(0,0,0,0.82)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);

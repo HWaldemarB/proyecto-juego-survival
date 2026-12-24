@@ -492,7 +492,10 @@ export function updateFauna(state, now, inSafeTown = false, townLayout = null, i
 
     // Ataque cuerpo a cuerpo si está al lado del jugador
     if (isAggressive && dist <= 1.55) {
-      a.dir = a.tx > state.player.x ? 'W' : 'E';
+      const dx = a.tx - state.player.x;
+      const dy = a.ty - state.player.y;
+      if (Math.abs(dx) >= Math.abs(dy)) a.dir = dx > 0 ? 'W' : 'E';
+      else a.dir = dy > 0 ? 'N' : 'S';
       if (now >= a.nextAttackAt) {
         a.nextAttackAt = now + 1850;
         playerHitDamage += sp.atk;
