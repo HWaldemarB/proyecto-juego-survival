@@ -10,6 +10,7 @@ import { factionState, getLocalSettlementData } from './factions.js';
 import { getRevealedBuildingIds, getTownLayout } from './towns.js';
 import { getNodeState } from './inventory.js';
 import { getAnchoredPierTiles } from './seaRoutes.js';
+import { getLorienForest, lorienForestCell, lorienForestTerrain } from './lorienForest.js';
 import {
   drawAcacia,
   drawBerryBush,
@@ -606,7 +607,9 @@ function tgNeighborIds(grid, row, col) {
     for (let dx = -1; dx <= 1; dx++) {
       const r = Math.max(0, Math.min(maxR, row + 1 + dy));
       const c = Math.max(0, Math.min(maxC, col + 1 + dx));
-      ids.push(tgTerrainId(grid[r][c]));
+      // tgTerrainGrid: misma grilla que grid pero con el terreno ya resuelto
+      // (incluye el bosque de Lórien); se arma junto con el buffer de suelo.
+      ids.push(tgTerrainGrid ? tgTerrainGrid[r][c] : tgTerrainId(grid[r][c]));
     }
   }
   return ids;
@@ -614,7 +617,44 @@ function tgNeighborIds(grid, row, col) {
 
 let tgGroundKey = '';
 let tgGroundCanvas = null;
+let tgTerrainGrid = null;
 
+/* Árbol o arbusto decorativo del bosque de Lórien (lorienForest.js).
+   t.bx / t.by: base del tronco en tiles locales; lx / ly: tile de la celda.
+   Los sprites de vegetación del juego se dibujan con la base sobre el borde
+   inferior del tile (caja medida: x 0..0.97·s, y -0.22·s..1.0·s), así que la
+   base (X, Y) pide x0 = X - 0.25·S (tronco al centro) e y0 = Y - S. */
+function lorienTreeBox(screenX, screenY, tileSize, t) {
+  const S = tileSize * t.sc;
+  const X = screenX + (t.bx - t.lx) * tileSize;
+  const Y = screenY + (t.by - t.ly) * tileSize;
+  return { S: S, X: X, Y: Y, x0: X - 0.25 * S, x1: X + 0.72 * S, y0: Y - S };
+}
+/* Caja del personaje en pantalla (drawCharacterAppearance lo apoya en el
+   centro: x w/2 ± 0.5·tile, y de h/2 - 0.72·tile a h/2 + 0.28·tile). */
+function lorienPlayerBox(tileSize, w, h) {
+  return { x0: w / 2 - 0.5 * tileSize, x1: w / 2 + 0.5 * tileSize, y0: h / 2 - 0.72 * tileSize, y1: h / 2 + 0.28 * tileSize };
+}
+function lorienBoxesOverlap(a, b) {
+  return !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
+}
+function drawLorienTree(ctx, screenX, screenY, tileSize, t, w, h) {
+  const box = lorienTreeBox(screenX, screenY, tileSize, t);
+  const x0 = box.x0, y0 = box.y0;
+  // Revelado: si el árbol queda delante del jugador (su base más abajo que sus
+  // pies) y la copa lo tapa, se dibuja translúcido. Los arbustos son bajos y el
+  // jugador se dibuja encima, así que no hace falta.
+  let fade = 1;
+  if (t.key !== 'bush' && w && h) {
+    const pb = lorienPlayerBox(tileSize, w, h);
+    if (box.Y > pb.y1 && lorienBoxesOverlap({ x0: box.x0, x1: box.x1, y0: box.y0, y1: box.Y }, pb)) fade = 0.5;
+  }
+  if (fade < 1) { ctx.save(); ctx.globalAlpha *= fade; }
+  if (t.key === 'bush') drawBerryBush(ctx, x0, y0, box.S, true);
+  else if (t.key === 'birch') drawBirch(ctx, x0, y0, box.S);
+  else drawBigTree(ctx, x0, y0, box.S, t.key === 'beech');
+  if (fade < 1) ctx.restore();
+}
 /**
  * Renderiza el Sector Local reutilizando la grilla de tiles y el minimapa
  * cuando el jugador permanece en el mismo tile.
@@ -660,6 +700,9 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isUnderground = Boolean(townLayout && townLayout.isUnderground);
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
   const pierInfo = state.viewMode === 'local' ? getAnchoredPierTiles(state.anchoredShip, state.localOrigin) : null;
+  // Bosque de Lórien (sólo pueblo élfico en superficie): suelo de bosque, sendero
+  // y árboles decorativos alrededor. null en cualquier otro lugar.
+  const lorienForest = townLayout && !isUnderground ? getLorienForest(townLayout) : null;
 
   // Edificios visibles con su techo (se dibujan por edificio, no por tile, y
   // ordenados de norte a sur para que el alero de uno tape al de atrás)
@@ -719,7 +762,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pierKey = pierInfo ? `${pierInfo.shipTx},${pierInfo.shipTy}` : '';
   const townKey = townLayout ? `${townLayout.tiles.size}:${townLayout.isUnderground ? 1 : 0}:${state.player.subFloor || 0}` : 'wild';
-  const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${state.showFactions ? 1 : 0}`;
+  const lorKey = lorienForest ? `${lorienForest.ax},${lorienForest.ay}:${lorienForest.pts.length}:${lorienForest.fx1}` : '';
+  const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${lorKey}|${state.showFactions ? 1 : 0}`;
   const bw = (cols + 2) * tileSize, bh = (rows + 2) * tileSize;
   if (groundKey !== tgGroundKey || !tgGroundCanvas) {
     tgGroundKey = groundKey;
@@ -728,6 +772,26 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     const g = tgGroundCanvas.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, bw, bh);
+    // 1ª pasada: terreno resuelto de cada tile de la grilla (con el bosque de Lórien)
+    tgTerrainGrid = [];
+    for (let row = -1; row <= rows; row++) {
+      const ty = startTy + row;
+      const terrRow = [];
+      tgTerrainGrid.push(terrRow);
+      for (let col = -1; col <= cols; col++) {
+        const tx = startTx + col;
+        const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
+        const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
+        const tile = grid[row + 1][col + 1];
+        let terrainId = tgTerrainId(tile);
+        if (lorienForest && !tTile && !(pTile && pTile.isPier)) {
+          const ov = lorienForestTerrain(lorienForest, tx, ty, tile);
+          if (ov) terrainId = ov;
+        }
+        terrRow.push(terrainId);
+      }
+    }
+    // 2ª pasada: pintado del buffer
     for (let row = -1; row <= rows; row++) {
       const ty = startTy + row;
       for (let col = -1; col <= cols; col++) {
@@ -735,6 +799,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         const bx = (col + 1) * tileSize, by = (row + 1) * tileSize;
         const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
         const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
+        const tile = grid[row + 1][col + 1];
+        const terrainId = tgTerrainGrid[row + 1][col + 1];
         if (tTile) {
           drawTownFloor(g, bx, by, tileSize, tTile.floorType, tx, ty);
         } else if (pTile && pTile.isPier) {
@@ -743,8 +809,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           g.fillStyle = (tx + ty) % 2 === 0 ? '#181412' : '#1c1816';
           g.fillRect(bx, by, tileSize + 1, tileSize + 1);
         } else {
-          const tile = grid[row + 1][col + 1];
-          const entry = tgGetTile(tgTerrainId(tile), tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
+          const entry = tgGetTile(terrainId, tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
           g.drawImage(entry.cv, bx, by, tileSize, tileSize);
         }
       }
@@ -791,6 +856,9 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
   let playerDrawn = false;
+  // Árboles decorativos del bosque de Lórien que quedan delante del techo de un
+  // edificio (se dibujan después del pase de techos, en su orden de fila).
+  const lorienFrontTrees = [];
 
   // 1c. Sombra proyectada de los edificios sobre la calle (va antes de la gente
   // para que nadie quede tapado por la sombra)
@@ -855,6 +923,25 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             tileSize,
             tTile.npc
           );
+        }
+      }
+
+      // Bosque de Lórien: árbol/arbusto decorativo del tile (no es un nodo: no se
+      // puede talar ni cosechar). Se dibuja en el orden de la fila; los que quedan
+      // delante del techo de un edificio o delante del jugador pasan al pase 2c.
+      if (lorienForest && !tTile) {
+        const lorCell = lorienForestCell(lorienForest, tx, ty, tile);
+        const lorTree = lorCell ? lorCell.tree : null;
+        if (lorTree) {
+          const lorBox = lorienTreeBox(screenX, screenY, tileSize, lorTree);
+          const lorPb = lorienPlayerBox(tileSize, w, h);
+          const lorCoversPlayer = lorTree.key !== 'bush' && lorBox.Y > lorPb.y1 &&
+            lorienBoxesOverlap({ x0: lorBox.x0, x1: lorBox.x1, y0: lorBox.y0, y1: lorBox.Y }, lorPb);
+          if (lorTree.front || lorCoversPlayer) {
+            lorienFrontTrees.push({ sx: screenX, sy: screenY, t: lorTree, tx: tx, ty: ty, tile: tile });
+          } else {
+            drawLorienTree(ctx, screenX, screenY, tileSize, lorTree, w, h);
+          }
         }
       }
 
@@ -998,6 +1085,24 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     drawTownBuildingRoof(ctx, r.bx, r.by, tileSize, r.b);
   }
 
+  // 2c. Bosque de Lórien: árboles que quedan delante del techo de un edificio
+  // (al costado este/oeste de las casas) o delante del jugador. Se dibujan tras
+  // los techos, ordenados por su base; si uno queda detrás del jugador, se lo
+  // redibuja encima para mantener el orden Y.
+  if (lorienFrontTrees.length) {
+    lorienFrontTrees.sort((a, b) => a.t.by - b.t.by);
+    const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
+    const lorPb = lorienPlayerBox(tileSize, w, h);
+    for (let i = 0; i < lorienFrontTrees.length; i++) {
+      const q = lorienFrontTrees[i];
+      drawLorienTree(ctx, q.sx, q.sy, tileSize, q.t, w, h);
+      const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
+      if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
+          lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
+        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, q.tile, isNight, activeAppearance);
+      }
+    }
+  }
   // 3. Iluminación Día/Noche + farol nocturno
   if (isUnderground) {
     ctx.fillStyle = 'rgba(10, 8, 6, 0.36)';

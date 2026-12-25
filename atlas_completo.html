@@ -19805,7 +19805,244 @@ function drawFactionsOverlay(canvas, ctx, state, lonSpan) {
 }
 
 
+// === lorienForest.js ===
+/* =====================================================================
+   Lórien camuflada en el bosque · variante "acceso abierto"
+   Capa puramente visual para el pueblo élfico: suelo de bosque, sendero
+   de tierra que entra por el sur (hueco cols 9-10 entre la Arquería y la
+   Posada), callejón central, árboles decorativos que crecen de chicos y
+   ralos lejos a grandes y tupidos pegados a las casas, y corredores de
+   acceso más bajos y ralos (sendero y bocas oeste/este/norte/sur).
+   No toca worldGen ni las colisiones: sólo decide qué terreno y qué
+   árbol se dibujan en cada tile de la zona.
+   ===================================================================== */
+
+const lfClamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+function lfVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function lfFbm(x, y, oct) {
+  let v = 0, a = 0.5, f = 1, s = 0;
+  for (let i = 0; i < oct; i++) { v += a * lfVnoise(x * f, y * f); s += a; f *= 2.03; a *= 0.5; }
+  return v / s;
+}
+function lfSmooth(a, b, x) { const t = lfClamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+/* Coordenadas locales al ancla del pueblo (rejilla de towns.js) */
+const LF_GATE_C = 10;       // eje del hueco (cols 9-10) entre la Arquería y la Posada
+const LF_GATE_R = 14.3;     // borde sur del pueblo (fila 14 de la rejilla)
+const LF_PATH_R0 = 14;      // el sendero arranca en la fila 14
+const LF_PATH_END = 64;     // ...y se dibuja hasta acá al sur (después sigue el terreno natural)
+const LF_R_EDGE = 23;       // radio del bosque alrededor del pueblo
+const LF_EDGE_VAR = 8;      // borde orgánico (±4 tiles)
+const LF_EDGE_FADE = 5;     // últimos tiles donde los árboles se aclaran hasta desaparecer
+const LF_ROOF_OV = 0.2;     // alero lateral de los techos (tiles)
+const LF_ROOF_FRONT = 0.05; // el techo termina ~0.05 tile arriba del borde sur del edificio
+
+const LF_PATH = { terrain: 'dirt', tree: null };
+const LF_FOREST = { terrain: 'forest', tree: null };
+
+/* Centro del sendero para una fila local (ly) */
+function lfPathCx(ly) {
+  const k = ly - LF_PATH_R0;
+  const t = lfClamp(k / 14, 0, 1);
+  return LF_GATE_C + t * (2.75 * Math.sin(k * 0.40) + 1.25 * Math.sin(k * 0.17 + 2.1));
+}
+function lfPathHalf(ly) {
+  const t = lfClamp((ly - LF_PATH_R0) / 14, 0, 1);
+  // al final el sendero se angosta hasta desaparecer en el claro
+  const tap = 1 - lfSmooth(LF_PATH_END - 18, LF_PATH_END, ly);
+  return (1.02 + 0.30 * t) * tap;
+}
+
+const lorienForestCache = new WeakMap();
+
+/**
+ * Datos del bosque para un layout de pueblo. Sólo Lórien (townType 'elves',
+ * en superficie). Se cachea por layout (towns.js reutiliza el objeto).
+ */
+function getLorienForest(townLayout) {
+  if (!townLayout || townLayout.townType !== 'elves' || townLayout.isUnderground) return null;
+  const hit = lorienForestCache.get(townLayout);
+  if (hit !== undefined) return hit;
+  const pts = [], doors = [];
+  let x0 = 999, x1 = -999, y0 = 999, y1 = -999;
+  for (const t of townLayout.tiles.values()) {
+    const lx = typeof t.lx === 'number' ? t.lx : t.tx - townLayout.anchorTx;
+    const ly = typeof t.ly === 'number' ? t.ly : t.ty - townLayout.anchorTy;
+    pts.push(lx + 0.5, ly + 0.5);
+    if (t.door) doors.push(lx + 0.5, ly + 0.5);
+    if (lx < x0) x0 = lx;
+    if (lx > x1) x1 = lx;
+    if (ly < y0) y0 = ly;
+    if (ly > y1) y1 = ly;
+  }
+  if (!pts.length) { lorienForestCache.set(townLayout, null); return null; }
+  const roofs = [];
+  const bl = townLayout.buildings || [];
+  for (const b of bl) {
+    if (!b || !b.rx || !b.ry) continue;
+    roofs.push({
+      x0: b.rx[0] - LF_ROOF_OV,
+      x1: b.rx[1] + 1 + LF_ROOF_OV,
+      y1: b.ry[1] + 1 - LF_ROOF_FRONT
+    });
+  }
+  const f = {
+    ax: townLayout.anchorTx,
+    ay: townLayout.anchorTy,
+    pts: pts,
+    doors: doors,
+    // Huella del pueblo: la rejilla local con margen al oeste (2) y al norte (1).
+    // Crece con el nivel urbano (Pabellón y Torre al este), como en la propuesta.
+    fx0: x0 - 2, fx1: x1, fy0: y0 - 1, fy1: y1,
+    roofs: roofs,
+    cells: new Map()
+  };
+  lorienForestCache.set(townLayout, f);
+  return f;
+}
+
+function lfDistToTown(f, x, y) {
+  const p = f.pts;
+  let best = 1e9;
+  for (let i = 0; i < p.length; i += 2) {
+    const dx = p[i] - x, dy = p[i + 1] - y, d = dx * dx + dy * dy;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
+/* Distancia a un acceso: sendero sur y bocas de las calles (oeste/este de la
+   calle principal y de la calle sur, y pasadizo norte entre Santuario y Herbolario) */
+function lfAccessDist(f, lx, ly) {
+  const x = lx + 0.5, y = ly + 0.5;
+  let d = 99;
+  if (ly >= f.fy1) d = Math.min(d, Math.abs(x - lfPathCx(ly)));
+  const stY = 6.5;                          // calle principal (rejilla filas 6-7)
+  if (Math.abs(y - stY) < 1.7) {
+    if (x < f.fx0 + 2) d = Math.min(d, Math.max(0, f.fx0 + 2 - x));
+    if (x > f.fx1 + 1) d = Math.min(d, Math.max(0, x - (f.fx1 + 1)));
+  }
+  if (Math.abs(x - LF_GATE_C) < 2.4 && y < f.fy0 + 1) d = Math.min(d, Math.max(0, f.fy0 + 1 - y));
+  const sy = f.fy1 + 0.5;                   // calle sur (rejilla fila 13)
+  if (Math.abs(y - sy) < 1.2) {
+    if (x < f.fx0 + 1) d = Math.min(d, Math.max(0, f.fx0 + 1 - x));
+    if (x > f.fx1) d = Math.min(d, Math.max(0, x - f.fx1));
+  }
+  if (ly >= f.fy1 + 1) d = Math.min(d, Math.abs(x - LF_GATE_C));
+  return d;
+}
+
+/* ¿El árbol queda delante del techo de algún edificio? (base más al sur que el
+   borde del techo y copa solapando su caja horizontal). Esos se dibujan después
+   del pase de techos; el resto, en el orden normal de filas. */
+function lfFrontOfRoof(f, bx, by, sc) {
+  // caja real de la copa: [bx - 0.25·sc, bx + 0.72·sc] (medida sobre drawBigTree)
+  const cl = bx - 0.25 * sc, cr = bx + 0.72 * sc;
+  for (let i = 0; i < f.roofs.length; i++) {
+    const r = f.roofs[i];
+    if (by > r.y1 && cr > r.x0 && cl < r.x1) return true;
+  }
+  return false;
+}
+
+function lfCompute(f, lx, ly, tile) {
+  // Sendero de tierra: entra por el sur y llega al hueco del pueblo
+  if (ly >= LF_PATH_R0 && ly <= LF_PATH_END && Math.abs(lx + 0.5 - lfPathCx(ly)) < lfPathHalf(ly)) return LF_PATH;
+  // Ventana del bosque
+  if (lx < f.fx0 - 32 || lx > f.fx1 + 32 || ly < f.fy0 - 32 || ly > f.fy1 + 32) return null;
+  // Dentro de la huella: callejón central de tierra (cols 9-10) y el resto suelo de bosque sin árboles
+  if (lx >= f.fx0 && lx <= f.fx1 && ly >= f.fy0 && ly <= f.fy1) {
+    if ((lx === 9 || lx === 10) && ly <= f.fy1) return LF_PATH;
+    return LF_FOREST;
+  }
+  // Delantal de tierra pisada frente a la puerta sur del pueblo
+  {
+    const dx = lx + 0.5 - LF_GATE_C, dy = (ly + 0.5 - LF_GATE_R) * 1.35;
+    if (dx * dx + dy * dy < 3.6) return LF_PATH;
+  }
+  if (tile && (tile.isRiver || tile.isLake || tile.elev <= 0 || tile.isAnomaly)) return null;
+  const d = lfDistToTown(f, lx + 0.5, ly + 0.5);
+  const edge = LF_R_EDGE + (lfFbm(lx * 0.13 + 2.3, ly * 0.13 + 7.1, 2) - 0.5) * LF_EDGE_VAR;
+  if (d >= edge) return null;
+  // Los nodos recolectables (piedritas, peñascos, veta, mina) quedan como están
+  if (tile && tile.feature && tile.feature !== 'none') return LF_FOREST;
+  // Umbral de puertas despejado
+  for (let i = 0; i < f.doors.length; i += 2) {
+    const dx = f.doors[i] - (lx + 0.5), dy = f.doors[i + 1] - (ly + 0.5);
+    if (dx * dx + dy * dy < 2.2) return LF_FOREST;
+  }
+  // Coordenadas de la escena de la propuesta (c, r): mismas semillas que la lámina aprobada
+  const c = lx + 10, r = ly + 5;
+  // Corredor del sendero siempre despejado en el centro
+  if (ly >= LF_PATH_R0 && Math.abs(lx + 0.5 - lfPathCx(ly)) < lfPathHalf(ly) + 0.42) return LF_FOREST;
+
+  const h0 = hash2(c * 3.17 + 1.3, r * 5.71 + 7.9);
+  const h1 = hash2(c * 1.93 + 9.1, r * 2.47 + 3.3);
+  const h2 = hash2(c * 7.31 + 4.7, r * 1.17 + 5.9);
+  const h3 = hash2(c * 2.71 + 6.1, r * 6.33 + 2.3);
+  // Escala y densidad según la distancia al pueblo: chicos/ralos lejos, grandes/tupidos pegados a las casas
+  let sc = lfClamp(1.52 - d * 0.086, 0.56, 1.52);
+  let p = lfClamp(1.02 - d * 0.060, 0.38, 1.0);
+  const clump = 0.68 + 0.68 * lfFbm(c * 0.17 + 3.9, r * 0.17 + 8.1, 2);
+  p *= clump;
+  // Acceso abierto: corredores más bajos y ralos
+  const k = lfSmooth(1.0, 5.2, lfAccessDist(f, lx, ly));
+  p *= 0.32 + 0.68 * k;
+  sc *= 0.70 + 0.30 * k;
+  // El lado sur queda algo más despejado para ver la ciudad al llegar
+  if (ly >= f.fy1 + 1 && d < 5) p *= 0.84 + 0.16 * lfSmooth(1.5, 5, d);
+  // Fundido con el terreno natural del claro
+  const kf = lfSmooth(edge, edge - LF_EDGE_FADE, d);
+  p *= kf;
+
+  const hb = hash2(c * 5.37 + 3.7, r * 2.91 + 1.1);
+  const hb2 = hash2(c * 1.41 + 8.3, r * 4.73 + 6.7);
+  let qb = (0.11 + 0.09 * lfFbm(c * 0.23 + 5.1, r * 0.23 + 9.3, 2)) * (0.45 + 0.55 * k) * kf;
+
+  if (h0 <= p) {
+    // Especies: roble (templado), haya fría, abedul
+    const key = h1 < 0.56 ? 'oak' : h1 < 0.74 ? 'beech' : 'birch';
+    const sTree = sc * (0.90 + 0.22 * h2);
+    const bx = lx + 0.25 + (h3 - 0.5) * 0.42;
+    const by = ly + 1.125 + (h2 - 0.5) * 0.30;
+    return { terrain: 'forest', tree: { key: key, sc: sTree, bx: bx, by: by, lx: lx, ly: ly, front: lfFrontOfRoof(f, bx, by, sTree) } };
+  }
+  if (hb < qb) {
+    // Arbusto decorativo (sin bayas: no se confunde con el arbusto de bayas cosechable)
+    const sB = (0.80 + 0.24 * hb2) * (0.72 + 0.28 * k);
+    const bx = lx + 0.25 + (hb2 - 0.5) * 0.5;
+    const by = ly + 1.04 + (h3 - 0.5) * 0.26;
+    return { terrain: 'forest', tree: { key: 'bush', sc: sB, bx: bx, by: by, lx: lx, ly: ly, front: false } };
+  }
+  return LF_FOREST;
+}
+
+/** Celda de bosque para un tile del mundo: null | { terrain, tree } */
+function lorienForestCell(forest, tx, ty, tile) {
+  if (!forest) return null;
+  const lx = tx - forest.ax, ly = ty - forest.ay;
+  const key = (lx + 128) * 512 + (ly + 128);
+  const hit = forest.cells.get(key);
+  if (hit !== undefined) return hit;
+  const cell = lfCompute(forest, lx, ly, tile);
+  forest.cells.set(key, cell);
+  return cell;
+}
+
+/** Terreno dibujado ('forest' | 'dirt') para un tile, o null si no aplica la capa */
+function lorienForestTerrain(forest, tx, ty, tile) {
+  const cell = lorienForestCell(forest, tx, ty, tile);
+  return cell ? cell.terrain : null;
+}
+
 // === localRenderer.js ===
+
+
 
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
@@ -20356,7 +20593,9 @@ function tgNeighborIds(grid, row, col) {
     for (let dx = -1; dx <= 1; dx++) {
       const r = Math.max(0, Math.min(maxR, row + 1 + dy));
       const c = Math.max(0, Math.min(maxC, col + 1 + dx));
-      ids.push(tgTerrainId(grid[r][c]));
+      // tgTerrainGrid: misma grilla que grid pero con el terreno ya resuelto
+      // (incluye el bosque de Lórien); se arma junto con el buffer de suelo.
+      ids.push(tgTerrainGrid ? tgTerrainGrid[r][c] : tgTerrainId(grid[r][c]));
     }
   }
   return ids;
@@ -20364,7 +20603,44 @@ function tgNeighborIds(grid, row, col) {
 
 let tgGroundKey = '';
 let tgGroundCanvas = null;
+let tgTerrainGrid = null;
 
+/* Árbol o arbusto decorativo del bosque de Lórien (lorienForest.js).
+   t.bx / t.by: base del tronco en tiles locales; lx / ly: tile de la celda.
+   Los sprites de vegetación del juego se dibujan con la base sobre el borde
+   inferior del tile (caja medida: x 0..0.97·s, y -0.22·s..1.0·s), así que la
+   base (X, Y) pide x0 = X - 0.25·S (tronco al centro) e y0 = Y - S. */
+function lorienTreeBox(screenX, screenY, tileSize, t) {
+  const S = tileSize * t.sc;
+  const X = screenX + (t.bx - t.lx) * tileSize;
+  const Y = screenY + (t.by - t.ly) * tileSize;
+  return { S: S, X: X, Y: Y, x0: X - 0.25 * S, x1: X + 0.72 * S, y0: Y - S };
+}
+/* Caja del personaje en pantalla (drawCharacterAppearance lo apoya en el
+   centro: x w/2 ± 0.5·tile, y de h/2 - 0.72·tile a h/2 + 0.28·tile). */
+function lorienPlayerBox(tileSize, w, h) {
+  return { x0: w / 2 - 0.5 * tileSize, x1: w / 2 + 0.5 * tileSize, y0: h / 2 - 0.72 * tileSize, y1: h / 2 + 0.28 * tileSize };
+}
+function lorienBoxesOverlap(a, b) {
+  return !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
+}
+function drawLorienTree(ctx, screenX, screenY, tileSize, t, w, h) {
+  const box = lorienTreeBox(screenX, screenY, tileSize, t);
+  const x0 = box.x0, y0 = box.y0;
+  // Revelado: si el árbol queda delante del jugador (su base más abajo que sus
+  // pies) y la copa lo tapa, se dibuja translúcido. Los arbustos son bajos y el
+  // jugador se dibuja encima, así que no hace falta.
+  let fade = 1;
+  if (t.key !== 'bush' && w && h) {
+    const pb = lorienPlayerBox(tileSize, w, h);
+    if (box.Y > pb.y1 && lorienBoxesOverlap({ x0: box.x0, x1: box.x1, y0: box.y0, y1: box.Y }, pb)) fade = 0.5;
+  }
+  if (fade < 1) { ctx.save(); ctx.globalAlpha *= fade; }
+  if (t.key === 'bush') drawBerryBush(ctx, x0, y0, box.S, true);
+  else if (t.key === 'birch') drawBirch(ctx, x0, y0, box.S);
+  else drawBigTree(ctx, x0, y0, box.S, t.key === 'beech');
+  if (fade < 1) ctx.restore();
+}
 /**
  * Renderiza el Sector Local reutilizando la grilla de tiles y el minimapa
  * cuando el jugador permanece en el mismo tile.
@@ -20410,6 +20686,9 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isUnderground = Boolean(townLayout && townLayout.isUnderground);
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
   const pierInfo = state.viewMode === 'local' ? getAnchoredPierTiles(state.anchoredShip, state.localOrigin) : null;
+  // Bosque de Lórien (sólo pueblo élfico en superficie): suelo de bosque, sendero
+  // y árboles decorativos alrededor. null en cualquier otro lugar.
+  const lorienForest = townLayout && !isUnderground ? getLorienForest(townLayout) : null;
 
   // Edificios visibles con su techo (se dibujan por edificio, no por tile, y
   // ordenados de norte a sur para que el alero de uno tape al de atrás)
@@ -20469,7 +20748,8 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pierKey = pierInfo ? `${pierInfo.shipTx},${pierInfo.shipTy}` : '';
   const townKey = townLayout ? `${townLayout.tiles.size}:${townLayout.isUnderground ? 1 : 0}:${state.player.subFloor || 0}` : 'wild';
-  const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${state.showFactions ? 1 : 0}`;
+  const lorKey = lorienForest ? `${lorienForest.ax},${lorienForest.ay}:${lorienForest.pts.length}:${lorienForest.fx1}` : '';
+  const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${lorKey}|${state.showFactions ? 1 : 0}`;
   const bw = (cols + 2) * tileSize, bh = (rows + 2) * tileSize;
   if (groundKey !== tgGroundKey || !tgGroundCanvas) {
     tgGroundKey = groundKey;
@@ -20478,6 +20758,26 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     const g = tgGroundCanvas.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, bw, bh);
+    // 1ª pasada: terreno resuelto de cada tile de la grilla (con el bosque de Lórien)
+    tgTerrainGrid = [];
+    for (let row = -1; row <= rows; row++) {
+      const ty = startTy + row;
+      const terrRow = [];
+      tgTerrainGrid.push(terrRow);
+      for (let col = -1; col <= cols; col++) {
+        const tx = startTx + col;
+        const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
+        const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
+        const tile = grid[row + 1][col + 1];
+        let terrainId = tgTerrainId(tile);
+        if (lorienForest && !tTile && !(pTile && pTile.isPier)) {
+          const ov = lorienForestTerrain(lorienForest, tx, ty, tile);
+          if (ov) terrainId = ov;
+        }
+        terrRow.push(terrainId);
+      }
+    }
+    // 2ª pasada: pintado del buffer
     for (let row = -1; row <= rows; row++) {
       const ty = startTy + row;
       for (let col = -1; col <= cols; col++) {
@@ -20485,6 +20785,8 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         const bx = (col + 1) * tileSize, by = (row + 1) * tileSize;
         const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
         const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
+        const tile = grid[row + 1][col + 1];
+        const terrainId = tgTerrainGrid[row + 1][col + 1];
         if (tTile) {
           drawTownFloor(g, bx, by, tileSize, tTile.floorType, tx, ty);
         } else if (pTile && pTile.isPier) {
@@ -20493,8 +20795,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           g.fillStyle = (tx + ty) % 2 === 0 ? '#181412' : '#1c1816';
           g.fillRect(bx, by, tileSize + 1, tileSize + 1);
         } else {
-          const tile = grid[row + 1][col + 1];
-          const entry = tgGetTile(tgTerrainId(tile), tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
+          const entry = tgGetTile(terrainId, tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
           g.drawImage(entry.cv, bx, by, tileSize, tileSize);
         }
       }
@@ -20541,6 +20842,9 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
   let playerDrawn = false;
+  // Árboles decorativos del bosque de Lórien que quedan delante del techo de un
+  // edificio (se dibujan después del pase de techos, en su orden de fila).
+  const lorienFrontTrees = [];
 
   // 1c. Sombra proyectada de los edificios sobre la calle (va antes de la gente
   // para que nadie quede tapado por la sombra)
@@ -20605,6 +20909,25 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             tileSize,
             tTile.npc
           );
+        }
+      }
+
+      // Bosque de Lórien: árbol/arbusto decorativo del tile (no es un nodo: no se
+      // puede talar ni cosechar). Se dibuja en el orden de la fila; los que quedan
+      // delante del techo de un edificio o delante del jugador pasan al pase 2c.
+      if (lorienForest && !tTile) {
+        const lorCell = lorienForestCell(lorienForest, tx, ty, tile);
+        const lorTree = lorCell ? lorCell.tree : null;
+        if (lorTree) {
+          const lorBox = lorienTreeBox(screenX, screenY, tileSize, lorTree);
+          const lorPb = lorienPlayerBox(tileSize, w, h);
+          const lorCoversPlayer = lorTree.key !== 'bush' && lorBox.Y > lorPb.y1 &&
+            lorienBoxesOverlap({ x0: lorBox.x0, x1: lorBox.x1, y0: lorBox.y0, y1: lorBox.Y }, lorPb);
+          if (lorTree.front || lorCoversPlayer) {
+            lorienFrontTrees.push({ sx: screenX, sy: screenY, t: lorTree, tx: tx, ty: ty, tile: tile });
+          } else {
+            drawLorienTree(ctx, screenX, screenY, tileSize, lorTree, w, h);
+          }
         }
       }
 
@@ -20748,6 +21071,24 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     drawTownBuildingRoof(ctx, r.bx, r.by, tileSize, r.b);
   }
 
+  // 2c. Bosque de Lórien: árboles que quedan delante del techo de un edificio
+  // (al costado este/oeste de las casas) o delante del jugador. Se dibujan tras
+  // los techos, ordenados por su base; si uno queda detrás del jugador, se lo
+  // redibuja encima para mantener el orden Y.
+  if (lorienFrontTrees.length) {
+    lorienFrontTrees.sort((a, b) => a.t.by - b.t.by);
+    const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
+    const lorPb = lorienPlayerBox(tileSize, w, h);
+    for (let i = 0; i < lorienFrontTrees.length; i++) {
+      const q = lorienFrontTrees[i];
+      drawLorienTree(ctx, q.sx, q.sy, tileSize, q.t, w, h);
+      const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
+      if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
+          lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
+        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, q.tile, isNight, activeAppearance);
+      }
+    }
+  }
   // 3. Iluminación Día/Noche + farol nocturno
   if (isUnderground) {
     ctx.fillStyle = 'rgba(10, 8, 6, 0.36)';
