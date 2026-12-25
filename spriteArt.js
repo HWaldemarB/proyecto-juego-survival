@@ -5,358 +5,797 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 
-// Dibuja un árbol frondoso grande (~1.7x la altura del personaje) con copa orgánica en capas
-export function drawBigTree(ctx, x, y, s, isCold = false) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.42;
-  const baseY = y + s * 0.85;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 2, baseY, u * 7, u * 3, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#3e2716';
-  ctx.fillRect(cx - u * 2, baseY - u * 9, u * 4, u * 9);
-  ctx.fillStyle = '#5c3a21';
-  ctx.fillRect(cx - u * 1.5, baseY - u * 9, u * 2, u * 8.5);
-  ctx.fillStyle = '#3e2716';
-  ctx.fillRect(cx - u * 3, baseY - u * 1.5, u * 6, u * 1.5);
-
-  const topY = baseY - u * 17;
-  const cDark = isCold ? '#1e4234' : '#144520';
-  const cMid = isCold ? '#2b614b' : '#1e6930';
-  const cLight = isCold ? '#478a6c' : '#349448';
-  const cHi = isCold ? '#a7d7c5' : '#5bbd62';
-
-  drawPixelCluster(ctx, cx, topY + u * 4, u, [
-    [-7, -2, 14, 7],
-    [-8, 0, 16, 4],
-    [-5, -4, 10, 3]
-  ], cDark);
-
-  drawPixelCluster(ctx, cx - u * 0.5, topY + u * 2.5, u, [
-    [-6, -2, 12, 6],
-    [-7, 0, 13, 3],
-    [-4, -4, 8, 3]
-  ], cMid);
-
-  drawPixelCluster(ctx, cx - u * 1.5, topY + u * 1, u, [
-    [-4, -2, 8, 4],
-    [-5, 0, 7, 2]
-  ], cLight);
-
-  ctx.fillStyle = cHi;
-  ctx.fillRect(cx - u * 4, topY - u * 0.5, u * 2, u * 1.5);
-  ctx.fillRect(cx - u * 1, topY - u * 1.5, u * 2.5, u * 1.5);
-  ctx.fillRect(cx + u * 2, topY + u * 1, u * 1.5, u * 1.5);
+/* ------------------------------------------------------------------ */
+/* Vegetación · sprites pixel art sobre grilla lógica de 32 px por tile */
+/* Motor de la propuesta de vegetación aprobada: buffer con máscara,   */
+/* follaje con luz/sombra, contorno oscuro y coordenadas relativas al  */
+/* tile (0,0 = esquina superior izquierda; el y negativo es copa que   */
+/* sobresale hacia arriba). Cada sprite se construye una vez y queda   */
+/* en caché; en pantalla se dibuja escalado por s/32.                  */
+/* ------------------------------------------------------------------ */
+const VG_SW = 48;
+const VG_SH = 72;
+const VG_AX = 8;
+const VG_AY = 36;
+const vgClamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
+function vgHash(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
 }
-
-// Abedul claro (~1.65x personaje) con corteza blanca/negra y follaje verde dorado
-export function drawBirch(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.44;
-  const baseY = y + s * 0.86;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 1.5, baseY, u * 6, u * 2.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(cx - u * 1.4, baseY - u * 10, u * 2.8, u * 10);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(cx + u * 0.4, baseY - u * 10, u * 1, u * 10);
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(cx - u * 1.2, baseY - u * 8, u * 1.4, u * 0.9);
-  ctx.fillRect(cx - u * 0.4, baseY - u * 5, u * 1.6, u * 0.9);
-  ctx.fillRect(cx - u * 1.1, baseY - u * 2.5, u * 1.2, u * 0.9);
-
-  const topY = baseY - u * 17;
-  drawPixelCluster(ctx, cx, topY + u * 3.5, u, [
-    [-6, -2, 12, 6],
-    [-7, 0, 14, 3.5]
-  ], '#3f6212');
-  drawPixelCluster(ctx, cx - u * 0.6, topY + u * 2, u, [
-    [-5, -2, 10, 5],
-    [-6, 0, 11, 2.5]
-  ], '#65a30d');
-  drawPixelCluster(ctx, cx - u * 1.2, topY + u * 0.5, u, [
-    [-3.5, -1.5, 7, 3]
-  ], '#a3e635');
+function vgVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = vgHash(ix, iy), b = vgHash(ix + 1, iy), c = vgHash(ix, iy + 1), d = vgHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
-
-// Sauce / Árbol de pantano (~1.7x personaje) con ramas colgantes y musgo
-export function drawSwampTree(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.44;
-  const baseY = y + s * 0.86;
-
-  ctx.fillStyle = 'rgba(12, 24, 16, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 1.5, baseY, u * 7, u * 2.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#2e2116';
-  ctx.fillRect(cx - u * 2, baseY - u * 9, u * 4, u * 9);
-  ctx.fillRect(cx - u * 3.5, baseY - u * 2, u * 7, u * 2);
-  ctx.fillStyle = '#4a3625';
-  ctx.fillRect(cx - u * 1.4, baseY - u * 9, u * 1.8, u * 8);
-
-  const topY = baseY - u * 16.5;
-  drawPixelCluster(ctx, cx, topY + u * 3.5, u, [
-    [-7, -2, 14, 6],
-    [-8, 0, 16, 4]
-  ], '#1a3a2a');
-  drawPixelCluster(ctx, cx - u * 0.5, topY + u * 1.8, u, [
-    [-6, -2, 12, 4.5],
-    [-4, -3.5, 8, 2]
-  ], '#2d5a3f');
-  drawPixelCluster(ctx, cx - u * 1, topY + u * 0.5, u, [
-    [-4, -1.5, 7, 2.5]
-  ], '#4d7c5b');
-
-  ctx.fillStyle = '#365e43';
-  ctx.fillRect(cx - u * 6.5, topY + u * 4, u * 1.2, u * 5.5);
-  ctx.fillRect(cx - u * 3.5, topY + u * 4.5, u * 1.2, u * 6);
-  ctx.fillRect(cx + u * 3, topY + u * 4.2, u * 1.2, u * 5.2);
-  ctx.fillRect(cx + u * 5.5, topY + u * 3.8, u * 1.2, u * 4.5);
+function vgRgb(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 }
-
-// Acacia de sabana/matorral con copa plana ancha
-export function drawAcacia(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.45;
-  const baseY = y + s * 0.87;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 2, baseY, u * 7.5, u * 2.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#4a321d';
-  ctx.fillRect(cx - u * 1.2, baseY - u * 10, u * 2.4, u * 10);
-  ctx.fillRect(cx - u * 3.2, baseY - u * 12.5, u * 2, u * 3);
-  ctx.fillRect(cx + u * 1, baseY - u * 12, u * 2, u * 2.5);
-
-  const topY = baseY - u * 14.5;
-  ctx.fillStyle = '#3f5222';
-  ctx.fillRect(cx - u * 8.5, topY, u * 17, u * 3);
-  ctx.fillStyle = '#5c752e';
-  ctx.fillRect(cx - u * 7.5, topY - u * 1.5, u * 14.5, u * 2.5);
-  ctx.fillStyle = '#84a33b';
-  ctx.fillRect(cx - u * 6, topY - u * 2.2, u * 10, u * 1.4);
+function vgRamp(hexes) { return hexes.map(vgRgb); }
+/* Paleta de la vegetación: azul noche / piedra / musgo / cobre */
+const VG_PAL = {
+  leaf: vgRamp(['#0b1712', '#11271c', '#183826', '#20492e', '#2a5c36', '#37713e', '#478747', '#5e9d52', '#7cb45e', '#9dcc74']),
+  leafCold: vgRamp(['#0a1618', '#0f2526', '#153434', '#1c4441', '#25564e', '#316b5e', '#408270', '#569a82', '#74b297', '#9ccbb4']),
+  birch: vgRamp(['#101a0e', '#1a2b15', '#27401b', '#365821', '#4a7227', '#618b2e', '#7ca43a', '#9bbd4b', '#bcd465']),
+  pine: vgRamp(['#081512', '#0d231d', '#133227', '#1a4433', '#225841', '#2d6e4f', '#3b855e', '#529c72', '#71b38a']),
+  acacia: vgRamp(['#121a0c', '#1e2a10', '#2c3d15', '#3f541c', '#556d23', '#6f872b', '#8da037', '#afbc4c']),
+  palm: vgRamp(['#0a1810', '#102d1c', '#174227', '#205830', '#2b703b', '#3b8947', '#55a356', '#76bd6b', '#9ed48d']),
+  swamp: vgRamp(['#091411', '#0e201a', '#152e23', '#1d3f2c', '#275235', '#356841', '#477f4e', '#5f965c']),
+  bark: vgRamp(['#1a110c', '#2a1a10', '#3d2516', '#52331c', '#6a4424', '#84582e', '#a06f3c', '#bd8c52']),
+  barkPalm: vgRamp(['#1c140e', '#2e2116', '#43301e', '#593f27', '#705232', '#886640', '#a17d50']),
+  barkBirch: vgRamp(['#232c2e', '#3a4748', '#5d6c6b', '#84938f', '#a9b6b0', '#c8d2cc', '#e4eae4', '#f4f7f2']),
+  barkSwamp: vgRamp(['#12110d', '#1e1c15', '#2c291e', '#3c3828', '#4d4834', '#615a42', '#766e52']),
+  stone: vgRamp(['#0f151d', '#182029', '#212b37', '#2b3644', '#364352', '#42505f', '#4e5d6e', '#5c6c7e', '#6b7c8f', '#7c8ea1', '#90a2b4', '#a9bac9', '#c4d1dc']),
+  snow: vgRamp(['#7c93ac', '#a2b7cc', '#c8d8e6', '#e6eef6', '#fbfdff']),
+  berry: vgRamp(['#3d0d12', '#6b1519', '#9c2020', '#c93028', '#e4503a', '#f57d5c']),
+  capRed: vgRamp(['#3d0c0d', '#651316', '#8f1d1c', '#b92b24', '#d94434', '#ef6a4d']),
+  stem: vgRamp(['#3a2e20', '#5a4832', '#7d6748', '#a08a63', '#c2ac82', '#ddcaa0']),
+  flowerP: vgRamp(['#6e2540', '#9c3659', '#cc5c7b', '#f095ac']),
+  flowerY: vgRamp(['#9c6c18', '#c9972c', '#eec24a', '#fde68a']),
+  moss: vgRamp(['#1c2f23', '#28412e', '#365739', '#476b44', '#5c8251', '#74986a']),
+  coco: vgRamp(['#241610', '#3a2418', '#553620', '#704a2c', '#8a6038']),
+  reed: vgRamp(['#1c2a14', '#2b3f1c', '#3d5624', '#52702c', '#6b8a36', '#8aa548', '#a9bf5f']),
+  cattail: vgRamp(['#2a1a0e', '#432a16', '#5e3c1f', '#7a502a', '#96663a']),
+  outline: vgRamp(['#0a100e', '#080c0b'])
+};
+function vgRampIdx(ramp, t) {
+  return ramp[vgClamp(Math.round(t * (ramp.length - 1)), 0, ramp.length - 1)];
 }
-
-// Pino alto (~1.8x personaje) con 3 niveles cónicos
-export function drawBigPine(ctx, x, y, s, snowy = false) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.44;
-  const baseY = y + s * 0.88;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 1.5, baseY, u * 6, u * 2.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#3b2313';
-  ctx.fillRect(cx - u * 1.5, baseY - u * 7, u * 3, u * 7);
-
-  const tiers = [
-    { dy: -11, w: 6.5, h: 5 },
-    { dy: -16, w: 5.0, h: 5 },
-    { dy: -21, w: 3.2, h: 5 }
+/* Buffer de píxeles con máscara (1 = pintado, 2 = contorno) */
+function vgBuf() {
+  return {
+    w: VG_SW, h: VG_SH,
+    d: new Uint8ClampedArray(VG_SW * VG_SH * 4),
+    m: new Uint8Array(VG_SW * VG_SH),
+    ox: VG_AX, oy: VG_AY
+  };
+}
+function vgSet(b, x, y, c) {
+  x = (x + b.ox) | 0; y = (y + b.oy) | 0;
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+  const i = y * b.w + x;
+  b.d[i * 4] = c[0]; b.d[i * 4 + 1] = c[1]; b.d[i * 4 + 2] = c[2]; b.d[i * 4 + 3] = 255; b.m[i] = 1;
+}
+/* Pinta sin tocar la máscara (hebras de musgo que cuelgan fuera del contorno) */
+function vgRaw(b, x, y, c) {
+  x = (x + b.ox) | 0; y = (y + b.oy) | 0;
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+  const i = y * b.w + x;
+  b.d[i * 4] = c[0]; b.d[i * 4 + 1] = c[1]; b.d[i * 4 + 2] = c[2]; b.d[i * 4 + 3] = 255;
+}
+/* Contorno: pinta de oscuro los píxeles vacíos que tocan la silueta */
+function vgOutline(b, col) {
+  const w = b.w, h = b.h, src = b.m.slice();
+  const at = (x, y) => ((x < 0 || y < 0 || x >= w || y >= h) ? 0 : src[y * w + x]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (src[y * w + x]) continue;
+    if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) {
+      const i = (y * w + x) * 4;
+      b.d[i] = col[0]; b.d[i + 1] = col[1]; b.d[i + 2] = col[2]; b.d[i + 3] = 255; b.m[y * w + x] = 2;
+    }
+  }
+}
+function vgCanvas(b) {
+  const cv = document.createElement('canvas');
+  cv.width = b.w; cv.height = b.h;
+  const c = cv.getContext('2d');
+  const img = c.createImageData(b.w, b.h);
+  img.data.set(b.d);
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+/* Bloque de follaje: elipse con luz arriba-izquierda, sombra abajo-derecha y ruido de hojas */
+function vgFoliage(b, cx, cy, rx, ry, ramp, seed, tone) {
+  const y0 = Math.max(-b.oy, Math.floor(cy - ry)), y1 = Math.min(b.h - 1 - b.oy, Math.ceil(cy + ry));
+  const x0 = Math.max(-b.ox, Math.floor(cx - rx)), x1 = Math.min(b.w - 1 - b.ox, Math.ceil(cx + rx));
+  const inside = (x, y) => { const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry; return u * u + v * v <= 1; };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!inside(x, y)) continue;
+    const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry;
+    const rad = Math.sqrt(u * u + v * v);
+    let t = tone + (-u * 0.52 - v * 0.70) * (0.26 + 0.24 * rad);
+    t += (vgVnoise(x * 0.52 + seed * 7.3, y * 0.52 + seed * 3.1) - 0.5) * 0.30;
+    t += (vgHash(Math.floor(x / 2) + seed * 13, Math.floor(y / 2) + seed * 5) - 0.5) * 0.11;
+    const inR = inside(x + 1, y) && inside(x, y + 1);
+    const inL = inside(x - 1, y) && inside(x, y - 1);
+    if (!inR) t -= 0.17; else if (!inL) t += 0.11;
+    vgSet(b, x, y, vgRampIdx(ramp, t));
+  }
+}
+/* Matita de luz: trazo corto en la punta de un grupo de follaje */
+function vgDab(b, x, y, w, ramp, i) {
+  const c = ramp[vgClamp(i, 0, ramp.length - 1)];
+  const c2 = ramp[vgClamp(i - 1, 0, ramp.length - 1)];
+  vgSet(b, x, y, c); vgSet(b, x + 1, y, c);
+  if (w > 2) { vgSet(b, x + 2, y, c); vgSet(b, x + 2, y + 1, c2); }
+  vgSet(b, x + 1, y + 1, c2);
+}
+/* Tronco con corteza, ensanche en la base y raíces */
+function vgTrunk(b, cx, yTop, yBase, hwTop, hwBase, ramp, seed, opt) {
+  opt = opt || {};
+  const len = Math.max(1, yBase - yTop);
+  for (let y = yTop; y <= yBase; y++) {
+    const t = (y - yTop) / len;
+    let hw = hwTop + (hwBase - hwTop) * Math.pow(t, 2.0);
+    if (opt.roots) { const tr = vgClamp((y - (yBase - 3)) / 3, 0, 1); hw += tr * tr * (opt.flare || 2.0); }
+    const cc = cx + (opt.curve ? opt.curve * Math.pow(t, 2) : 0);
+    const x0 = Math.round(cc - hw), x1 = Math.round(cc + hw);
+    for (let x = x0; x <= x1; x++) {
+      const u = (x - x0) / Math.max(1, x1 - x0);
+      let tt = (opt.tone || 0.56) - 0.42 * u + (vgVnoise(x * 0.85 + seed * 5, y * 0.32 + seed) - 0.5) * 0.22;
+      if (u > 0.86) tt -= 0.24; else if (u < 0.13) tt += 0.17;
+      if (vgHash(Math.floor(x * 0.7) + seed * 11, Math.floor(y * 0.45) + seed * 3) > 0.78) tt -= 0.13;
+      vgSet(b, x, y, vgRampIdx(ramp, tt));
+    }
+  }
+  if (opt.roots) {
+    const hwB = hwBase + (opt.flare || 2.0);
+    const sp = opt.spread || 4;
+    for (let k = 0; k < sp; k++) {
+      const yy = yBase - 1 + Math.floor(k * 0.55);
+      const wl = vgClamp(sp - k, 1, 3);
+      for (let j = 0; j < wl; j++) {
+        const xx = Math.round(cx - hwB - k + 1 - j * 0.5);
+        vgSet(b, xx, yy, ramp[vgClamp(2 - ((k + j) % 2), 0, 3)]);
+        vgSet(b, xx, yy + 1, ramp[1]);
+      }
+      const wr = vgClamp(sp - k, 1, 3);
+      for (let j = 0; j < wr; j++) {
+        const xx = Math.round(cx + hwB + k - 1 + j * 0.5);
+        vgSet(b, xx, yy, ramp[vgClamp(1 - ((k + j) % 2), 0, 2)]);
+        vgSet(b, xx, yy + 1, ramp[1]);
+      }
+    }
+  }
+}
+/* Rama fina */
+function vgBranch(b, x0, y0, x1, y1, w0, w1, ramp, seed) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    const hw = w0 + (w1 - w0) * t;
+    for (let k = -Math.ceil(hw); k <= Math.ceil(hw); k++) {
+      let tt = 0.56 - (k / Math.max(1, hw)) * 0.18 + (vgVnoise(x * 0.9 + seed, y * 0.9) - 0.5) * 0.18;
+      if (k >= Math.ceil(hw)) tt -= 0.2; else if (k <= -Math.ceil(hw)) tt += 0.14;
+      vgSet(b, Math.round(x), Math.round(y) + k, vgRampIdx(ramp, tt));
+    }
+  }
+}
+/* Copa: grupos de follaje pintados de atrás hacia adelante */
+function vgCanopy(b, blobs, ramp, seed) {
+  for (let i = 0; i < blobs.length; i++) {
+    const q = blobs[i];
+    vgFoliage(b, q[0], q[1], q[2], q[3], ramp, seed + i * 1.73, q[4]);
+  }
+}
+/* Helada tenue en el borde de arriba (haya fría) */
+function vgFrost(b, yMax, col, a) {
+  const w = b.w, h = b.h;
+  for (let y = 1; y < h - 1; y++) {
+    if (y - b.oy > yMax) continue;
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (b.m[i] !== 1) continue;
+      if (b.m[i - w] !== 0) continue;
+      const k = 0.45 + 0.5 * vgHash(x * 0.7, y * 0.9);
+      b.d[i * 4] = b.d[i * 4] * (1 - a * k) + col[0] * a * k;
+      b.d[i * 4 + 1] = b.d[i * 4 + 1] * (1 - a * k) + col[1] * a * k;
+      b.d[i * 4 + 2] = b.d[i * 4 + 2] * (1 - a * k) + col[2] * a * k;
+    }
+  }
+}
+/* ================= Roble (templado) ================= */
+function vgBuildOak() {
+  const b = vgBuf();
+  vgTrunk(b, 16, 14, 28, 2.2, 3.0, VG_PAL.bark, 1.7, { roots: true, flare: 2.2, spread: 4 });
+  const blobs = [
+    [16, 9.0, 14.0, 9.2, 0.44],
+    [7.5, 7.6, 6.4, 5.8, 0.47],
+    [24.5, 7.6, 6.4, 5.8, 0.41],
+    [16, 0.6, 10.5, 7.0, 0.53],
+    [8.6, 1.6, 6.2, 5.4, 0.58],
+    [23.4, 1.6, 6.2, 5.4, 0.51],
+    [13.2, -2.4, 4.9, 3.9, 0.64],
+    [19.6, -1.4, 4.5, 3.5, 0.57],
+    [11, 12.2, 6.2, 4.6, 0.43],
+    [21, 12.2, 6.2, 4.6, 0.37],
+    [16, 14.8, 6.0, 3.5, 0.35]
   ];
-
-  tiers.forEach(t => {
-    const ty = baseY + u * t.dy;
-    ctx.fillStyle = '#123828';
-    ctx.fillRect(cx - u * t.w, ty, u * t.w * 2, u * t.h);
-    ctx.fillStyle = '#1b543b';
-    ctx.fillRect(cx - u * (t.w - 0.8), ty - u * 1, u * (t.w * 1.5), u * (t.h - 0.5));
-    if (snowy) {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(cx - u * (t.w - 1), ty - u * 1, u * (t.w * 1.2), u * 1.4);
-    }
-  });
+  vgCanopy(b, blobs, VG_PAL.leaf, 2.3);
+  vgDab(b, 9, -2, 3, VG_PAL.leaf, 8); vgDab(b, 15, -5, 3, VG_PAL.leaf, 9); vgDab(b, 20, -3, 2, VG_PAL.leaf, 8);
+  vgDab(b, 4, 2, 2, VG_PAL.leaf, 7); vgDab(b, 25, 2, 2, VG_PAL.leaf, 7);
+  vgDab(b, 8, 11, 2, VG_PAL.leaf, 2); vgDab(b, 19, 15, 3, VG_PAL.leaf, 1); vgDab(b, 24, 11, 2, VG_PAL.leaf, 2);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
 }
-
-// Palmera costera curvada
-export function drawBigPalm(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.48;
-  const baseY = y + s * 0.88;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u * 2, baseY, u * 5, u * 2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (let i = 0; i < 9; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#6b4423' : '#855830';
-    ctx.fillRect(cx - u * (1 + i * 0.15), baseY - u * (i * 1.7 + 2), u * 2.2, u * 1.8);
+/* ================= Haya fría ================= */
+function vgBuildBeech() {
+  const b = vgBuf();
+  vgTrunk(b, 16, 13, 28, 2.1, 2.9, VG_PAL.bark, 2.9, { roots: true, flare: 2.0, spread: 4 });
+  const blobs = [
+    [16, 8.5, 13.2, 9.4, 0.44],
+    [8.0, 7.0, 6.0, 5.8, 0.47],
+    [24.0, 7.0, 6.0, 5.8, 0.41],
+    [16, -0.4, 10.2, 7.4, 0.53],
+    [9.2, 0.8, 6.0, 5.6, 0.58],
+    [22.8, 0.8, 6.0, 5.6, 0.51],
+    [13.6, -3.2, 4.6, 4.0, 0.63],
+    [19.2, -2.2, 4.2, 3.6, 0.56],
+    [11.4, 11.6, 5.8, 4.4, 0.42],
+    [20.8, 11.6, 5.8, 4.4, 0.37],
+    [16, 14.2, 5.6, 3.3, 0.34]
+  ];
+  vgCanopy(b, blobs, VG_PAL.leafCold, 5.1);
+  vgDab(b, 10, -2, 2, VG_PAL.leafCold, 8); vgDab(b, 15, -5, 3, VG_PAL.leafCold, 9);
+  vgDab(b, 19, 14, 3, VG_PAL.leafCold, 1);
+  vgFrost(b, -1, VG_PAL.snow[4], 0.5);
+  vgOutline(b, VG_PAL.outline[1]);
+  return vgCanvas(b);
+}
+/* ================= Abedul ================= */
+function vgBuildBirch() {
+  const b = vgBuf();
+  vgTrunk(b, 16, 13, 28, 1.7, 2.3, VG_PAL.barkBirch, 4.1, { roots: true, flare: 1.2, spread: 2, tone: 0.62 });
+  const marks = [[14, 25, 3], [16, 23, 2], [14, 20, 3], [17, 18, 2], [14, 16, 2], [16, 14, 3]];
+  for (let i = 0; i < marks.length; i++) {
+    const m = marks[i];
+    for (let k = 0; k < m[2]; k++) vgSet(b, m[0] + k, m[1], VG_PAL.barkBirch[k === 0 ? 0 : 1]);
   }
-
-  const topX = cx - u * 2.2;
-  const topY = baseY - u * 17;
-  ctx.fillStyle = '#2d7a31';
-  ctx.fillRect(topX - u * 6, topY, u * 12, u * 2);
-  ctx.fillRect(topX - u * 4, topY - u * 2, u * 8, u * 2);
-  ctx.fillStyle = '#4ade80';
-  ctx.fillRect(topX - u * 5, topY - u * 1, u * 5, u * 1.5);
-  ctx.fillRect(topX + u * 1, topY - u * 1, u * 4, u * 1.5);
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(topX - u, topY + u * 1.5, u * 1.5, u * 1.5);
-  ctx.fillRect(topX + u, topY + u * 1.5, u * 1.5, u * 1.5);
+  const blobs = [
+    [16, 8.0, 10.8, 7.6, 0.44],
+    [8.6, 6.6, 5.0, 4.6, 0.47],
+    [23.4, 6.6, 5.0, 4.6, 0.41],
+    [16, 1.4, 8.2, 5.8, 0.53],
+    [10.4, 2.2, 4.8, 4.2, 0.58],
+    [21.4, 2.6, 4.6, 4.0, 0.51],
+    [13.4, -1.8, 4.2, 3.4, 0.64],
+    [19.0, -0.8, 3.8, 3.0, 0.57],
+    [16, 11.4, 5.2, 3.2, 0.36]
+  ];
+  vgCanopy(b, blobs, VG_PAL.birch, 7.7);
+  vgDab(b, 11, -1, 2, VG_PAL.birch, 7); vgDab(b, 16, -4, 2, VG_PAL.birch, 8);
+  vgDab(b, 15, 12, 3, VG_PAL.birch, 2);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
 }
-
-// Cactus del desierto
-export function drawCactus(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.86;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u, baseY, u * 4, u * 1.6, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#166534';
-  ctx.fillRect(cx - u * 1.5, baseY - u * 11, u * 3, u * 11);
-  ctx.fillRect(cx - u * 4.5, baseY - u * 7.5, u * 3, u * 2);
-  ctx.fillRect(cx - u * 4.5, baseY - u * 9.5, u * 1.8, u * 3.5);
-  ctx.fillRect(cx + u * 1.5, baseY - u * 6.5, u * 3, u * 2);
-  ctx.fillRect(cx + u * 2.7, baseY - u * 9, u * 1.8, u * 3.5);
-
-  ctx.fillStyle = '#4ade80';
-  ctx.fillRect(cx - u * 1, baseY - u * 10.5, u * 1, u * 9.5);
-}
-
-// Juncos de pantano / costa fluvial
-export function drawReeds(ctx, x, y, s) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.85;
-
-  const stalks = [-4, -1.5, 1.2, 3.8];
-  stalks.forEach((dx, idx) => {
-    const h = u * (6 + (idx % 2) * 2.5);
-    ctx.fillStyle = '#3f6212';
-    ctx.fillRect(cx + dx * u, baseY - h, u * 1.1, h);
-    ctx.fillStyle = '#84cc16';
-    ctx.fillRect(cx + dx * u, baseY - h, u * 0.6, h * 0.7);
-    if (idx % 2 === 0) {
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(cx + dx * u - u * 0.3, baseY - h - u * 1.2, u * 1.7, u * 2.2);
+/* ================= Pino (con nieve opcional) ================= */
+function vgPineTier(b, cx, yApex, yBot, hw, ramp, seed, snow) {
+  const y0 = Math.floor(yApex), y1 = Math.ceil(yBot) + 3;
+  const x0 = Math.ceil(cx - hw), x1 = Math.floor(cx + hw);
+  for (let x = x0; x <= x1; x++) {
+    const fx = Math.abs(x - cx) / hw;
+    const top = Math.round(yApex + fx * fx * 0.55 * (yBot - yApex) + fx * (yBot - yApex) * 0.42);
+    let bot = Math.round(yBot - fx * 3.2 + (vgHash(Math.floor(x / 2) + seed * 3.1, 7.1) - 0.5) * 3.4);
+    if (x === x0 || x === x1) bot -= 2;
+    for (let y = top; y <= bot; y++) {
+      const span = Math.max(1, bot - top);
+      const v = (y - top) / span;
+      let t = 0.52 - fx * 0.30 - v * 0.16 + (vgVnoise(x * 0.75 + seed * 5, y * 0.7 + seed) - 0.5) * 0.26;
+      t += (vgHash(Math.floor(x * 0.8) + seed * 9, Math.floor(y * 0.5)) - 0.5) * 0.10;
+      if (y >= bot - 0) t -= 0.20;
+      if (y >= bot - 1 && v > 0.7) t -= 0.08;
+      let col;
+      if (snow) {
+        const sd = 2.2 + Math.round(vgVnoise(x * 0.42 + seed * 3, yApex * 0.5 + seed) * 3.4) + Math.round(fx * 1.5);
+        const d = y - top;
+        if (d < sd) {
+          let st = 0.82 - d / Math.max(1, sd) * 0.62 + (vgHash(x, seed) - 0.5) * 0.14;
+          col = vgRampIdx(VG_PAL.snow, st);
+          if (d === sd - 1 && vgHash(x * 1.3, seed) > 0.45) col = VG_PAL.snow[1];
+        } else {
+          if (d === sd) t -= 0.14;
+          col = vgRampIdx(ramp, t);
+        }
+      } else col = vgRampIdx(ramp, t);
+      vgSet(b, x, y, col);
     }
-  });
+  }
 }
-
-// Arbusto de bayas silvestres (oculta los frutos si está agotado)
-export function drawBerryBush(ctx, x, y, s, depleted = false) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.82;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u, baseY, u * 5, u * 2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  drawPixelCluster(ctx, cx, baseY - u * 3, u, [
-    [-4.5, -2, 9, 4.5],
-    [-3, -3.5, 6, 3]
-  ], '#166534');
-  drawPixelCluster(ctx, cx - u * 0.5, baseY - u * 3.5, u, [
-    [-3.5, -1.5, 6.5, 3]
-  ], '#22c55e');
-
+function vgBuildPine(snow) {
+  const b = vgBuf();
+  vgTrunk(b, 16, 15, 28, 2.0, 2.4, VG_PAL.bark, 3.3, { roots: true, flare: 1.4, spread: 3 });
+  const ramp = VG_PAL.pine;
+  vgPineTier(b, 16, 2.6, 18.4, 14.6, ramp, 1.1, snow);
+  vgPineTier(b, 16, -3.2, 10.2, 11.4, ramp, 2.7, snow);
+  vgPineTier(b, 16, -8.6, 2.4, 8.2, ramp, 4.3, snow);
+  vgPineTier(b, 16, -14.2, -5.4, 5.2, ramp, 6.1, snow);
+  vgOutline(b, VG_PAL.outline[snow ? 1 : 0]);
+  return vgCanvas(b);
+}
+/* ================= Acacia ================= */
+function vgBuildAcacia() {
+  const b = vgBuf();
+  vgTrunk(b, 16, 12, 28, 1.4, 1.9, VG_PAL.bark, 5.9, { roots: true, flare: 1.6, spread: 3 });
+  vgBranch(b, 16, 15, 9, 6, 1.3, 0.8, VG_PAL.bark, 2.1);
+  vgBranch(b, 16, 14, 23, 6, 1.3, 0.8, VG_PAL.bark, 3.7);
+  vgBranch(b, 16, 12, 16, 4, 1.1, 0.7, VG_PAL.bark, 4.9);
+  const blobs = [
+    [16, 4.6, 14.4, 4.8, 0.44],
+    [4.8, 5.0, 5.4, 3.8, 0.48],
+    [27.2, 5.0, 5.4, 3.8, 0.41],
+    [10, 1.8, 6.0, 3.6, 0.56],
+    [22, 1.8, 6.0, 3.6, 0.49],
+    [16, 0.2, 6.4, 3.4, 0.62],
+    [16, 7.4, 11.2, 3.0, 0.34]
+  ];
+  vgCanopy(b, blobs, VG_PAL.acacia, 3.1);
+  vgDab(b, 13, -1, 3, VG_PAL.acacia, 7); vgDab(b, 19, 0, 2, VG_PAL.acacia, 7); vgDab(b, 7, 3, 2, VG_PAL.acacia, 6);
+  vgDab(b, 12, 7, 3, VG_PAL.acacia, 1); vgDab(b, 21, 7, 2, VG_PAL.acacia, 1);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Palmera ================= */
+function vgFrond(b, x0, y0, cx, cy, tx, ty, ramp, seed, tone) {
+  const N = 26;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * tx;
+    const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * ty;
+    const th = 2.6 * (1 - t) + 1.2;
+    for (let k = -Math.round(th * 0.55); k <= Math.round(th * 0.75); k++) {
+      let tt = tone - (k / Math.max(1, th)) * 0.22 + (vgVnoise(x * 0.8 + seed, y * 0.8 + seed) - 0.5) * 0.16;
+      if (k >= Math.round(th * 0.75)) tt -= 0.16;
+      vgSet(b, Math.round(x), Math.round(y) + k, vgRampIdx(ramp, tt));
+    }
+    if (i % 2 === 0 && t > 0.12 && t < 0.95) {
+      const up = Math.round(th * 0.75) + 1;
+      vgSet(b, Math.round(x), Math.round(y) - up, vgRampIdx(ramp, tone + 0.12));
+      if (t > 0.3 && i % 4 === 0) vgSet(b, Math.round(x), Math.round(y) + up, vgRampIdx(ramp, tone - 0.2));
+    }
+  }
+}
+function vgBuildPalm() {
+  const b = vgBuf();
+  const yBase = 28, yTop = 6;
+  for (let y = yTop; y <= yBase; y++) {
+    const t = (yBase - y) / (yBase - yTop);
+    const cx = 16.5 - 7.2 * Math.pow(t, 1.7);
+    const hw = 2.4 - 0.7 * t;
+    const x0 = Math.round(cx - hw), x1 = Math.round(cx + hw);
+    for (let x = x0; x <= x1; x++) {
+      const u = (x - x0) / Math.max(1, x1 - x0);
+      let tt = 0.58 - 0.40 * u + (vgVnoise(x * 0.9 + 1.3, y * 0.4 + 2.7) - 0.5) * 0.16;
+      if (u > 0.85) tt -= 0.22; else if (u < 0.14) tt += 0.15;
+      const ring = Math.floor(y / 3) % 2;
+      if (ring === 0 && y % 3 === 0) tt -= 0.10;
+      if (y % 3 === 1 && ring === 0) tt += 0.06;
+      vgSet(b, x, y, vgRampIdx(VG_PAL.barkPalm, tt));
+    }
+  }
+  const kx = 9.6, ky = 5.6;
+  const fr = [
+    [-13, -6, -9, -3], [-14, 1, -11, 6], [-11, 7, -6, 10],
+    [5, -9, 12, -6], [10, -5, 16, 0], [11, 1, 14, 7], [8, 6, 5, 11],
+    [-3, -9, 3, -8], [1, 8, 0, 12], [-6, 8, -8, 11]
+  ];
+  const order = [0, 1, 2, 7, 8, 9, 3, 4, 5, 6];
+  for (let i = 0; i < order.length; i++) {
+    const f = fr[order[i]];
+    vgFrond(b, kx, ky, kx + f[0] * 0.62, ky + f[1] * 0.35, kx + f[0], ky + f[1], VG_PAL.palm, i * 1.31, 0.56 - (i % 2) * 0.06);
+  }
+  const cocos = [[7.6, 7.6], [11.2, 8.4], [9.4, 9.8]];
+  for (let i = 0; i < cocos.length; i++) {
+    const c = cocos[i];
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+      const d = x * x + y * y; if (d > 3.6) continue;
+      let tt = 0.58 - (x * 0.16 + y * 0.2) + (vgHash(x + i, y + i) - 0.5) * 0.1;
+      vgSet(b, Math.round(c[0] + x), Math.round(c[1] + y), vgRampIdx(VG_PAL.coco, tt));
+    }
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Árbol de pantano ================= */
+function vgBuildSwamp() {
+  const b = vgBuf();
+  vgTrunk(b, 16, 11, 28, 3.2, 4.4, VG_PAL.barkSwamp, 6.7, { roots: true, flare: 3.2, spread: 5, tone: 0.52 });
+  const blobs = [
+    [16, 7.6, 14.8, 8.2, 0.42],
+    [5.6, 8.6, 5.8, 5.4, 0.45],
+    [26.4, 8.6, 5.8, 5.4, 0.39],
+    [16, 1.2, 11.0, 6.2, 0.52],
+    [9.2, 2.2, 5.8, 4.8, 0.56],
+    [22.8, 2.2, 5.8, 4.8, 0.48],
+    [16, 12.4, 8.6, 3.4, 0.33]
+  ];
+  vgCanopy(b, blobs, VG_PAL.swamp, 8.9);
+  vgDab(b, 11, -1, 2, VG_PAL.swamp, 7); vgDab(b, 17, -4, 2, VG_PAL.swamp, 7);
+  vgOutline(b, VG_PAL.outline[0]);
+  /* barbas de musgo colgando de la copa (fuera del contorno, para que queden finas) */
+  const strands = [[6, 12, 7], [9, 13, 9], [12, 14, 6], [14.5, 15, 10], [18, 15, 8], [21, 14, 11], [24, 13, 7], [26.5, 11, 6]];
+  for (let i = 0; i < strands.length; i++) {
+    const st = strands[i];
+    for (let k = 0; k < st[2]; k++) {
+      const yy = st[1] + k;
+      const c = k < st[2] - 2 ? VG_PAL.moss[k < 2 ? 3 : 2] : (k < st[2] - 1 ? VG_PAL.moss[2] : VG_PAL.moss[1]);
+      vgRaw(b, Math.round(st[0] + Math.sin(k * 0.8 + i) * 0.6), yy, c);
+    }
+  }
+  return vgCanvas(b);
+}
+/* ================= Arbusto de bayas ================= */
+function vgBuildBush(depleted) {
+  const b = vgBuf();
+  const ramp = VG_PAL.leaf;
+  const o = depleted ? -0.17 : 0;
+  const blobs = [
+    [16, 22.4, 10.2, 6.4, 0.44 + o],
+    [8.2, 23.4, 5.4, 4.4, 0.47 + o],
+    [23.8, 23.4, 5.4, 4.4, 0.40 + o],
+    [12, 18.4, 6.2, 4.4, 0.56 + o],
+    [20, 18.4, 6.2, 4.4, 0.49 + o],
+    [16, 16.6, 4.8, 3.6, 0.61 + o],
+    [16, 25.8, 8.2, 2.8, 0.34 + o]
+  ];
+  vgCanopy(b, blobs, ramp, 3.7);
   if (!depleted) {
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(cx - u * 2.5, baseY - u * 4, u * 1.2, u * 1.2);
-    ctx.fillRect(cx + u * 0.8, baseY - u * 3.2, u * 1.2, u * 1.2);
-    ctx.fillRect(cx - u * 0.5, baseY - u * 5.2, u * 1.2, u * 1.2);
+    vgDab(b, 12, 14, 2, ramp, 8); vgDab(b, 18, 15, 2, ramp, 8); vgDab(b, 6, 21, 2, ramp, 6);
+    const berries = [[10, 21.5], [15.5, 19.5], [21, 21], [13, 25], [22.5, 24.5], [18, 23.5]];
+    for (let i = 0; i < berries.length; i++) {
+      const q = berries[i], bx = Math.round(q[0]), by = Math.round(q[1]);
+      vgSet(b, bx, by, VG_PAL.berry[4]); vgSet(b, bx + 1, by, VG_PAL.berry[3]);
+      vgSet(b, bx, by + 1, VG_PAL.berry[3]); vgSet(b, bx + 1, by + 1, VG_PAL.berry[2]);
+      vgSet(b, bx, by, VG_PAL.berry[5]);
+    }
+  } else {
+    /* ramitas peladas que salen de la copa */
+    const tw = [[9, 19, 5, -0.55], [14, 15, 7, 0.15], [19, 15, 6, 0.5], [24, 19, 5, 0.8], [6, 24, 4, -0.7], [27, 24, 4, 0.6]];
+    for (let i = 0; i < tw.length; i++) {
+      const q = tw[i];
+      for (let k = 0; k < q[2]; k++) {
+        const bx = Math.round(q[0] + q[3] * k), by = q[1] - k;
+        vgSet(b, bx, by, VG_PAL.bark[k >= q[2] - 2 ? 6 : 5]);
+        vgSet(b, bx + 1, by, VG_PAL.bark[k >= q[2] - 2 ? 4 : 3]);
+        if (k === Math.floor(q[2] * 0.6)) {
+          vgSet(b, bx + (q[3] < 0 ? -1 : 1), by - 1, VG_PAL.bark[5]);
+          vgSet(b, bx + (q[3] < 0 ? -2 : 2), by - 2, VG_PAL.bark[6]);
+        }
+      }
+    }
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Cañas / juncos ================= */
+function vgBuildReeds() {
+  const b = vgBuf();
+  const stalks = [[7, 28, 8, -1.5, 0], [10.5, 28, 6, 1.6, 1], [14, 28, 10, -1.0, 0], [17.5, 28, 7, 1.2, 1], [21, 28, 11, 2.4, 0], [24.5, 28, 8, 3.4, 1]];
+  for (let i = 0; i < stalks.length; i++) {
+    const st = stalks[i], x0 = st[0], y0 = st[1], h = st[2], bend = st[3];
+    for (let k = 0; k <= h; k++) {
+      const t = k / h;
+      const x = Math.round(x0 + bend * t * t * 4);
+      const y = y0 - k;
+      const c = vgRampIdx(VG_PAL.reed, 0.46 + (i % 2) * 0.08 + (t > 0.6 ? 0.06 : 0));
+      vgSet(b, x, y, c);
+      if (k > h * 0.45) vgSet(b, x + 1, y, vgRampIdx(VG_PAL.reed, 0.32 + (i % 2) * 0.06));
+    }
+    if (st[4] === 1) {
+      const tipX = Math.round(x0 + bend * 4), tipY = y0 - h;
+      for (let k = 0; k < 5; k++) {
+        vgSet(b, tipX, tipY + k, VG_PAL.cattail[k < 2 ? 4 : 3]);
+        vgSet(b, tipX + 1, tipY + k, VG_PAL.cattail[k < 2 ? 3 : 2]);
+      }
+      vgSet(b, tipX, tipY - 1, VG_PAL.cattail[3]); vgSet(b, tipX, tipY - 2, VG_PAL.cattail[2]);
+    } else {
+      const tipX = Math.round(x0 + bend * 4), tipY = y0 - h;
+      vgSet(b, tipX, tipY - 1, VG_PAL.reed[6]); vgSet(b, tipX + 1, tipY - 2, VG_PAL.reed[5]);
+    }
+  }
+  /* hojas en la base */
+  const blades = [[4, 27, 7, -3], [11, 28, 6, 4], [19, 28, 7, 5], [26, 27, 6, -3]];
+  for (let i = 0; i < blades.length; i++) {
+    const q = blades[i];
+    for (let k = 0; k < q[2]; k++) {
+      const t = k / q[2];
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k, vgRampIdx(VG_PAL.reed, t > 0.5 ? 0.62 : 0.42));
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k + 1, vgRampIdx(VG_PAL.reed, 0.28));
+    }
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Cactus ================= */
+function vgCactusBar(b, x0, y0, x1, y1, hw, ramp, seed) {
+  const vertical = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
+  if (vertical) {
+    const a = Math.min(y0, y1), c = Math.max(y0, y1);
+    for (let y = a - hw; y <= c + hw; y++) {
+      let h = hw;
+      if (y < a) h = Math.sqrt(Math.max(0, hw * hw - (a - y) * (a - y)));
+      else if (y > c) h = Math.sqrt(Math.max(0, hw * hw - (y - c) * (y - c)));
+      for (let x = Math.round(x0 - h); x <= Math.round(x0 + h); x++) {
+        const u = (x - (x0 - h)) / Math.max(1, 2 * h);
+        let t = 0.58 - 0.36 * (u - 0.5) * 2 + (vgVnoise(x * 0.9 + seed, y * 0.4 + seed) - 0.5) * 0.12;
+        if (Math.abs(u - 0.34) < 0.07 || Math.abs(u - 0.66) < 0.07) t -= 0.12;
+        if (u > 0.86) t -= 0.2; else if (u < 0.12) t += 0.14;
+        vgSet(b, x, y, vgRampIdx(ramp, t));
+      }
+    }
+  } else {
+    const a = Math.min(x0, x1), c = Math.max(x0, x1);
+    for (let x = a - hw; x <= c + hw; x++) {
+      let h = hw;
+      if (x < a) h = Math.sqrt(Math.max(0, hw * hw - (a - x) * (a - x)));
+      else if (x > c) h = Math.sqrt(Math.max(0, hw * hw - (x - c) * (x - c)));
+      for (let y = Math.round(y0 - h); y <= Math.round(y0 + h); y++) {
+        const u = (y - (y0 - h)) / Math.max(1, 2 * h);
+        let t = 0.58 - 0.34 * (u - 0.5) * 2 + (vgVnoise(x * 0.4 + seed, y * 0.9 + seed) - 0.5) * 0.12;
+        if (u > 0.86) t -= 0.2; else if (u < 0.12) t += 0.14;
+        vgSet(b, x, y, vgRampIdx(ramp, t));
+      }
+    }
   }
 }
-
-// Ramita caída en el suelo (visible para recolectar)
-export function drawTwig(ctx, x, y, s) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.72;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.20)';
-  ctx.fillRect(cx - u * 3.5, baseY + u * 0.6, u * 7, u * 1.2);
-
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(cx - u * 3.5, baseY - u * 0.5, u * 6.5, u * 1.2);
-  ctx.fillRect(cx - u * 0.5, baseY - u * 2.2, u * 1.1, u * 2);
-  ctx.fillStyle = '#a16207';
-  ctx.fillRect(cx - u * 2.5, baseY - u * 0.5, u * 4, u * 0.7);
-
-  // Hoja verde en la punta
-  ctx.fillStyle = '#4ade80';
-  ctx.fillRect(cx + u * 2.2, baseY - u * 1.2, u * 1.6, u * 1.2);
-  ctx.fillRect(cx - u * 1.2, baseY - u * 2.8, u * 1.4, u * 1.1);
+function vgBuildCactus() {
+  const b = vgBuf();
+  const ramp = VG_PAL.pine;
+  vgCactusBar(b, 8.4, 19.6, 8.4, 12.4, 2.4, ramp, 2.1);
+  vgCactusBar(b, 10.2, 19.6, 14, 19.6, 2.2, ramp, 3.3);
+  vgCactusBar(b, 23.6, 22.6, 23.6, 15.6, 2.3, ramp, 4.7);
+  vgCactusBar(b, 22, 22.6, 18, 22.6, 2.1, ramp, 5.9);
+  vgCactusBar(b, 16, 9.2, 16, 27.2, 3.4, ramp, 7.1);
+  for (let i = 0; i < 14; i++) {
+    const y = 10 + Math.floor(vgHash(i * 3.1, 1.7) * 16), x = (i % 2 === 0) ? 12 : 20;
+    vgSet(b, x, y, VG_PAL.leaf[9]);
+  }
+  const fx = 16, fy = 7;
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * 6.283;
+    vgSet(b, Math.round(fx + Math.cos(a) * 2), Math.round(fy + Math.sin(a) * 1.6), VG_PAL.flowerP[3]);
+  }
+  vgSet(b, fx, fy - 1, VG_PAL.flowerP[2]); vgSet(b, fx, fy, VG_PAL.flowerY[3]); vgSet(b, fx, fy + 1, VG_PAL.flowerP[2]);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Hongo ================= */
+function vgBuildMushroom() {
+  const b = vgBuf();
+  const cx = 13, cy = 21;
+  for (let y = cy; y <= 27; y++) {
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      const u = (x - (cx - 2)) / 4;
+      let t = 0.62 - 0.3 * u + (vgVnoise(x * 0.9, y * 0.9) - 0.5) * 0.12;
+      if (u > 0.82) t -= 0.2;
+      vgSet(b, x, y, vgRampIdx(VG_PAL.stem, t));
+    }
+  }
+  for (let y = cy - 6; y <= cy; y++) for (let x = cx - 7; x <= cx + 7; x++) {
+    const u = (x + 0.5 - cx) / 7, v = (y + 0.5 - cy) / 6;
+    if (u * u + v * v > 1) continue;
+    let t = 0.56 - u * 0.3 - v * 0.42 + (vgVnoise(x * 0.8 + 3, y * 0.8) - 0.5) * 0.16;
+    if (y === cy) t -= 0.3;
+    if (v > 0.55) t -= 0.16;
+    vgSet(b, x, y, vgRampIdx(VG_PAL.capRed, t));
+  }
+  const spots = [[10, 18], [15, 17], [12, 20], [17, 20]];
+  for (let i = 0; i < spots.length; i++) {
+    const q = spots[i];
+    vgSet(b, q[0], q[1], VG_PAL.stem[5]); vgSet(b, q[0] + 1, q[1], VG_PAL.stem[4]);
+  }
+  const cx2 = 22, cy2 = 25;
+  for (let y = cy2; y <= 28; y++) for (let x = cx2 - 1; x <= cx2 + 1; x++) vgSet(b, x, y, vgRampIdx(VG_PAL.stem, 0.52 - 0.2 * (x - cx2 + 1) / 2));
+  for (let y = cy2 - 4; y <= cy2; y++) for (let x = cx2 - 4; x <= cx2 + 4; x++) {
+    const u = (x + 0.5 - cx2) / 4, v = (y + 0.5 - cy2) / 4;
+    if (u * u + v * v > 1) continue;
+    let t = 0.54 - u * 0.28 - v * 0.4 + (vgVnoise(x * 0.8 + 7, y * 0.8) - 0.5) * 0.14;
+    if (y === cy2) t -= 0.28;
+    vgSet(b, x, y, vgRampIdx(VG_PAL.capRed, t));
+  }
+  vgSet(b, 22, 23, VG_PAL.stem[5]);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Ramita ================= */
+function vgBuildTwig() {
+  const b = vgBuf();
+  for (let x = 6; x <= 25; x++) {
+    const y = Math.round(24.6 - x * 0.06 + Math.sin(x * 0.5) * 0.5);
+    vgSet(b, x, y, VG_PAL.bark[5]); vgSet(b, x, y + 1, VG_PAL.bark[3]);
+    if (x % 5 === 0) vgSet(b, x, y - 1, VG_PAL.bark[6]);
+  }
+  for (let k = 0; k < 6; k++) {
+    const x = 15 + Math.floor(k * 0.7), y = 22 - k;
+    vgSet(b, x, y, VG_PAL.bark[5]); vgSet(b, x + 1, y, VG_PAL.bark[3]);
+  }
+  const leaves = [[21, 20], [24, 22], [12, 22], [8, 23]];
+  for (let i = 0; i < leaves.length; i++) {
+    const q = leaves[i];
+    vgSet(b, q[0], q[1], VG_PAL.leaf[7]); vgSet(b, q[0] + 1, q[1], VG_PAL.leaf[6]);
+    vgSet(b, q[0], q[1] + 1, VG_PAL.leaf[5]); vgSet(b, q[0] + 1, q[1] + 1, VG_PAL.leaf[4]);
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Piedrita ================= */
+function vgStoneBlob(b, cx, cy, rx, ry, seed) {
+  const inside = (x, y) => { const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry; return u * u + v * v <= 1; };
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    if (!inside(x, y)) continue;
+    const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry;
+    let t = 0.56 - u * 0.34 - v * 0.44 + (vgVnoise(x * 0.9 + seed, y * 0.9 + seed) - 0.5) * 0.2;
+    if (!inside(x + 1, y) || !inside(x, y + 1)) t -= 0.14;
+    if (!inside(x - 1, y) || !inside(x, y - 1)) t += 0.12;
+    vgSet(b, x, y, vgRampIdx(VG_PAL.stone, t));
+  }
+}
+function vgBuildPebble() {
+  const b = vgBuf();
+  vgStoneBlob(b, 11, 24.4, 4.6, 3.0, 1.3);
+  vgStoneBlob(b, 19.6, 25.2, 3.2, 2.4, 2.9);
+  vgStoneBlob(b, 15, 21.6, 2.2, 1.7, 4.1);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Tocón ================= */
+function vgBuildStump() {
+  const b = vgBuf();
+  const cx = 16, yTop = 21.4, yBase = 27.4, hw = 6.4;
+  for (let y = Math.round(yTop); y <= yBase; y++) {
+    const t = (y - yTop) / (yBase - yTop);
+    const w = hw + (t > 0.75 ? (t - 0.75) * 6 : 0);
+    for (let x = Math.round(cx - w); x <= Math.round(cx + w); x++) {
+      const u = (x - (cx - w)) / Math.max(1, 2 * w);
+      let tt = 0.54 - 0.4 * u + (vgVnoise(x * 0.8 + 3, y * 0.5 + 1.3) - 0.5) * 0.2;
+      if (u > 0.85) tt -= 0.24; else if (u < 0.14) tt += 0.16;
+      if (vgHash(Math.floor(x * 0.7) + 2, Math.floor(y * 0.6)) > 0.74) tt -= 0.12;
+      vgSet(b, x, y, vgRampIdx(VG_PAL.bark, tt));
+    }
+  }
+  for (let y = Math.round(yTop - 2.8); y <= Math.round(yTop + 2.8); y++) for (let x = Math.round(cx - hw - 0.5); x <= Math.round(cx + hw + 0.5); x++) {
+    const u = (x + 0.5 - cx) / hw, v = (y + 0.5 - yTop) / 2.8;
+    const d = u * u + v * v;
+    if (d > 1) continue;
+    let tt = 0.62 - u * 0.16 - v * 0.2;
+    const ring = Math.sqrt(d);
+    if (ring > 0.86) tt -= 0.2; else if (ring < 0.3) tt += 0.12; else if (Math.abs(ring - 0.55) < 0.06) tt -= 0.1;
+    vgSet(b, x, y, vgRampIdx(VG_PAL.bark, tt + 0.06));
+  }
+  vgSet(b, 11, 26, VG_PAL.moss[3]); vgSet(b, 12, 26, VG_PAL.moss[4]); vgSet(b, 12, 27, VG_PAL.moss[2]); vgSet(b, 10, 27, VG_PAL.moss[2]);
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* Sombra de contacto por pieza: [dx, cy, rx, ry, alfa] relativo a la esquina del tile */
+const VG_SHADOW = {
+  oak: [0, 29.5, 12, 3.4, 0.30], beech: [0, 29.5, 12, 3.4, 0.30], birch: [0, 29.5, 9, 2.8, 0.28],
+  pine: [0, 29.5, 11, 3.2, 0.30], pineSnow: [0, 29.5, 11, 3.2, 0.30], swamp: [0, 30, 13, 3.4, 0.32],
+  acacia: [0, 29.5, 12, 3.0, 0.28], palm: [0, 29.5, 10, 2.8, 0.28],
+  bush: [0, 28, 10.5, 2.6, 0.26], bushDep: [0, 28, 10.5, 2.6, 0.26], reeds: [0, 29, 10, 2.2, 0.22],
+  cactus: [0, 29.5, 7, 2.2, 0.26], mushroom: [0, 28.5, 8.5, 2.2, 0.24], twig: [0, 26.5, 8, 1.6, 0.20],
+  pebble: [0, 27.5, 7.5, 1.8, 0.22], stump: [0, 28, 8, 2.2, 0.24]
+};
+/* Caché de sprites: se construyen una sola vez (48×72 lógicos) y se reutilizan */
+const VG_CACHE = new Map();
+const VG_BUILDERS = {
+  oak: () => vgBuildOak(),
+  beech: () => vgBuildBeech(),
+  birch: () => vgBuildBirch(),
+  pine: () => vgBuildPine(false),
+  pineSnow: () => vgBuildPine(true),
+  swamp: () => vgBuildSwamp(),
+  acacia: () => vgBuildAcacia(),
+  palm: () => vgBuildPalm(),
+  bush: () => vgBuildBush(false),
+  bushDep: () => vgBuildBush(true),
+  reeds: () => vgBuildReeds(),
+  cactus: () => vgBuildCactus(),
+  mushroom: () => vgBuildMushroom(),
+  twig: () => vgBuildTwig(),
+  pebble: () => vgBuildPebble(),
+  stump: () => vgBuildStump()
+};
+function vgSprite(key) {
+  let cv = VG_CACHE.get(key);
+  if (!cv) {
+    cv = VG_BUILDERS[key]();
+    VG_CACHE.set(key, cv);
+  }
+  return cv;
+}
+/* Dibuja la pieza en el tile (x, y) de tamaño s: sombra de contacto + sprite escalado */
+function vgDrawSprite(ctx, x, y, s, key) {
+  const sc = s / 32;
+  const sh = VG_SHADOW[key];
+  if (sh) {
+    ctx.fillStyle = `rgba(6,12,10,${sh[4]})`;
+    ctx.beginPath();
+    ctx.ellipse(x + (16 + sh[0]) * sc, y + sh[1] * sc, sh[2] * sc, sh[3] * sc, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const cv = vgSprite(key);
+  const dx = Math.round(x - VG_AX * sc);
+  const dy = Math.round(y - VG_AY * sc);
+  const dw = Math.max(1, Math.round(x + (VG_SW - VG_AX) * sc) - dx);
+  const dh = Math.max(1, Math.round(y + (VG_SH - VG_AY) * sc) - dy);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, 0, 0, VG_SW, VG_SH, dx, dy, dw, dh);
+  ctx.imageSmoothingEnabled = prevSmooth;
+}
+// Árbol frondoso de bosque templado (roble) o de clima frío (haya con paleta fría y helada)
+export function drawBigTree(ctx, x, y, s, isCold = false) {
+  vgDrawSprite(ctx, x, y, s, isCold ? 'beech' : 'oak');
 }
 
-// Piedritas sueltas en el suelo (visibles para recolectar)
+// Abedul de corteza blanca y copa liviana
+export function drawBirch(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'birch');
+}
+
+// Árbol de pantano con raíces contrafuerte y barbas de musgo
+export function drawSwampTree(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'swamp');
+}
+
+// Acacia de sabana/matorral con copa ancha y chata
+export function drawAcacia(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'acacia');
+}
+
+// Pino de pisos irregulares (variante nevada para clima frío)
+export function drawBigPine(ctx, x, y, s, snowy = false) {
+  vgDrawSprite(ctx, x, y, s, snowy ? 'pineSnow' : 'pine');
+}
+
+// Palmera costera de tronco curvado con anillos, hojas en arco y cocos
+export function drawBigPalm(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'palm');
+}
+
+// Cactus del desierto con dos brazos, espinas y flor
+export function drawCactus(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'cactus');
+}
+
+// Juncos / cañas de pantano y costa fluvial
+export function drawReeds(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'reeds');
+}
+
+// Arbusto de bayas (variante agotada: sin frutos y con ramitas peladas)
+export function drawBerryBush(ctx, x, y, s, depleted = false) {
+  vgDrawSprite(ctx, x, y, s, depleted ? 'bushDep' : 'bush');
+}
+
+// Ramita caída en el suelo
+export function drawTwig(ctx, x, y, s) {
+  vgDrawSprite(ctx, x, y, s, 'twig');
+}
+
+// Piedritas sueltas en el suelo
 export function drawPebble(ctx, x, y, s) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.74;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(cx - u * 3.2, baseY + u * 0.5, u * 6.4, u * 1.1);
-
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(cx - u * 3, baseY - u * 1.4, u * 2.8, u * 2);
-  ctx.fillRect(cx + u * 0.4, baseY - u * 1.1, u * 2.4, u * 1.7);
-  ctx.fillRect(cx - u * 1, baseY - u * 2.3, u * 2, u * 1.5);
-
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(cx - u * 2.6, baseY - u * 1.4, u * 1.4, u * 0.8);
-  ctx.fillRect(cx + u * 0.7, baseY - u * 1.1, u * 1.1, u * 0.7);
-  ctx.fillRect(cx - u * 0.7, baseY - u * 2.3, u * 1, u * 0.6);
+  vgDrawSprite(ctx, x, y, s, 'pebble');
 }
 
 // Tocón de árbol talado
 export function drawStump(ctx, x, y, s) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.45;
-  const baseY = y + s * 0.85;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  ctx.beginPath();
-  ctx.ellipse(cx + u, baseY, u * 4.5, u * 1.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(cx - u * 2.2, baseY - u * 3.2, u * 4.4, u * 3.2);
-  ctx.fillStyle = '#d97706';
-  ctx.fillRect(cx - u * 1.8, baseY - u * 3.6, u * 3.6, u * 1.2);
+  vgDrawSprite(ctx, x, y, s, 'stump');
 }
 
 // Hongos de bosque/pantano
 export function drawMushroom(ctx, x, y, s) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.82;
-
-  const caps = [
-    { dx: -2, dy: 0, w: 3.4, h: 2.4, c: '#dc2626' },
-    { dx: 2.2, dy: 0.6, w: 2.4, h: 1.8, c: '#ea580c' }
-  ];
-  caps.forEach(m => {
-    const mx = cx + m.dx * u;
-    const my = baseY + m.dy * u;
-    ctx.fillStyle = '#fef3c7';
-    ctx.fillRect(mx - u * 0.7, my - u * 2.6, u * 1.4, u * 2.6);
-    ctx.fillStyle = m.c;
-    ctx.fillRect(mx - (m.w * u) / 2, my - u * 4.2, m.w * u, m.h * u);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(mx - u * 0.7, my - u * 3.8, u * 0.9, u * 0.9);
-  });
+  vgDrawSprite(ctx, x, y, s, 'mushroom');
 }
 
 // Roca / Peñasco: sprite pixel art 32×32 (ver bloque de montañas al final)
