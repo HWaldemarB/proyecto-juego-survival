@@ -359,20 +359,9 @@ export function drawMushroom(ctx, x, y, s) {
   });
 }
 
-// Roca / Peñasco 2.5D con facetas
+// Roca / Peñasco: sprite pixel art 32×32 (ver bloque de montañas al final)
 export function drawBoulder(ctx, x, y, s) {
-  const u = Math.max(2, s / 16);
-  const cx = x + s * 0.5;
-  const baseY = y + s * 0.82;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fillRect(cx - u * 4.5, baseY - u * 1.5, u * 9, u * 2);
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(cx - u * 4.5, baseY - u * 6.5, u * 8.5, u * 5.5);
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(cx - u * 4, baseY - u * 7.5, u * 6.5, u * 4.5);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(cx - u * 3.5, baseY - u * 7.5, u * 4, u * 1.8);
+  drawMountainBoulderSprite(ctx, x, y, s);
 }
 
 const FAUNA_PIXEL_OUTLINE = '#17120d';
@@ -4866,7 +4855,7 @@ export function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0) 
   ctx.imageSmoothingEnabled = prev;
 }
 
-export function drawTownProp(ctx, x, y, s, prop) {
+export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10) {
   const u = Math.max(1.5, s / 16);
   const cx = x + s * 0.5;
   const by = y + s * 0.85;
@@ -5045,6 +5034,9 @@ export function drawTownProp(ctx, x, y, s, prop) {
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(cx - u * 2, by - u * 10, u * 1.5, u * 1.5);
     ctx.fillRect(cx + u * 0.5, by - u * 10, u * 1.5, u * 1.5);
+  } else if (prop === 'mountain_wall') {
+    // Macizo de roca de montaña (tiles '%' de Forja Alta): masa rocosa continua, no baldosas.
+    drawMountainWallBlock(ctx, x, y, s, tx, ty, nb, tempC);
   }
 }
 
@@ -7337,75 +7329,656 @@ export function drawTownRoof(ctx, x, y, s, roofColor, isTopEdge) {
   }
 }
 
-export function drawCliffWall(ctx, x, y, s, tempC = 10) {
-  const u = Math.max(1.8, s / 16);
-  // Sombra proyectada en el suelo
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
-  ctx.fillRect(x + u, y + s - u * 1.8, s - u, u * 2.2);
-  // Cara frontal de roca 2.5D contenida en su propio tile
-  ctx.fillStyle = '#44403c';
-  ctx.fillRect(x, y - u * 1.2, s + 1, s + u * 0.6);
-  ctx.fillStyle = '#57534e';
-  ctx.fillRect(x + u, y - u * 0.5, s - u * 2, s * 0.52);
-  // Grietas verticales estilo Tibia
-  ctx.fillStyle = '#292524';
-  ctx.fillRect(x + u * 3.5, y + u * 0.5, u * 1.1, s * 0.68);
-  ctx.fillRect(x + u * 10.5, y + u * 1.5, u * 1.1, s * 0.56);
-  // Borde superior iluminado (nieve si hace frío)
-  ctx.fillStyle = tempC <= 2 ? '#e2e8f0' : '#78716c';
-  ctx.fillRect(x, y - u * 1.2, s + 1, u * 2.4);
+/* =====================================================================
+   Montañas y minas pixel art (32×32 lógicos).
+   Porta la propuesta aprobada: suelo de roca con lajas y nieve en polvo,
+   barrancos y escalones de roca partida, veta de hierro con óxido y
+   brillo, minas derrumbadas (sin boca abierta), cantera y peñasco.
+   Cada pieza se dibuja una vez a 32×32 y se cachea; el frame solo copia.
+   ===================================================================== */
+function mtHex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function mtBuild(hexes) {
+  const rgb = hexes.map(mtHex);
+  return { rgb: rgb, css: rgb.map(function (c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }) };
+}
+const MT = {
+  rock: mtBuild(['#0f151d', '#182029', '#212b37', '#2b3644', '#364352', '#42505f', '#4e5d6e', '#5c6c7e', '#6b7c8f', '#7c8ea1', '#90a2b4', '#a9bac9', '#c4d1dc']),
+  snow: mtBuild(['#7c93ac', '#a2b7cc', '#c8d8e6', '#e6eef6', '#fbfdff']),
+  moss: mtBuild(['#1c2f23', '#28412e', '#365739', '#476b44', '#5c8251']),
+  wood: mtBuild(['#22140d', '#33200f', '#472c17', '#5d3b20', '#76502c', '#8f653a', '#ab7d4d']),
+  oldwood: mtBuild(['#211e1a', '#302c27', '#423d36', '#555047', '#6b6458', '#827a6c']),
+  ore: mtBuild(['#3d160b', '#5e240d', '#843211', '#a84514', '#cf5f1b', '#ee861f', '#fbbf24', '#fde68a']),
+  iron: mtBuild(['#0b1016', '#111821', '#18212c', '#202b37', '#293643', '#334252', '#405162', '#4f6274']),
+  ice: mtBuild(['#1f6f97', '#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe']),
+  tundra: mtBuild(['#343a33', '#40473c', '#4c5445', '#59624f', '#67705a', '#767f67', '#879074'])
+};
+
+function mtHash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return n - Math.floor(n); }
+function mtVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = mtHash(ix, iy), b = mtHash(ix + 1, iy), c = mtHash(ix, iy + 1), d = mtHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function mtFbm(x, y, oct) {
+  oct = oct || 3; let v = 0, a = 0.5, f = 1, s = 0;
+  for (let i = 0; i < oct; i++) { v += a * mtVnoise(x * f, y * f); s += a; f *= 2.03; a *= 0.5; }
+  return v / s;
+}
+function mtClamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function mtPx(ctx, x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); }
+
+/* --- Relleno de polígono por scanline, en píxeles lógicos --- */
+function mtFillPoly(ctx, pts, col) {
+  let minY = 1e9, maxY = -1e9;
+  for (let i = 0; i < pts.length; i++) { const y = pts[i][1]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  for (let y = Math.floor(minY); y <= Math.ceil(maxY); y++) {
+    const ys = y + 0.5, xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a[1] <= ys && b[1] > ys) || (b[1] <= ys && a[1] > ys)) xs.push(a[0] + (ys - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+    }
+    xs.sort(function (p, q) { return p - q; });
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      if (x1 > x0) mtPx(ctx, x0, y, x1 - x0, 1, col);
+    }
+  }
+}
+function mtGrowPoly(pts, cx, cy, sx, sy) {
+  return pts.map(function (p) { return [cx + (p[0] - cx) * sx, cy + (p[1] - cy) * sy]; });
+}
+function mtLine(ctx, x0, y0, x1, y1, col) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (let g = 0; g < 220; g++) {
+    mtPx(ctx, x0, y0, 1, 1, col);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+function mtPath(ctx, pts, col) {
+  for (let i = 0; i < pts.length - 1; i++) mtLine(ctx, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], col);
+}
+function mtInPoly(pts, px_, py_) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if (((a[1] > py_) !== (b[1] > py_)) && (px_ < (b[0] - a[0]) * (py_ - a[1]) / (b[1] - a[1]) + a[0])) c = !c;
+  }
+  return c;
+}
+const MT_LIGHT = [-0.5, -0.62, 0.6];
+function mtDomeFill(ctx, pts, cx, cy, rx, ry, pal, amp, seed) {
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    if (!mtInPoly(pts, x + 0.5, y + 0.5)) continue;
+    const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry;
+    const rr = u * u + v * v;
+    const z = Math.sqrt(Math.max(0, 1 - Math.min(1, rr)));
+    let d = u * MT_LIGHT[0] + v * MT_LIGHT[1] + z * MT_LIGHT[2];
+    d += (mtVnoise(x * 0.33 + seed, y * 0.33 + seed * 1.7) - 0.5) * amp;
+    d += (mtHash(Math.floor((x + 2) / 6) + seed * 3.1, Math.floor((y + 3) / 6) * 1.7 + seed) - 0.5) * 0.45;
+    const k = Math.round((d * 0.5 + 0.5) * (pal.length - 1));
+    mtPx(ctx, x, y, 1, 1, pal[mtClamp(k, 0, pal.length - 1)]);
+  }
+}
+function mtShadow(ctx, cx, cy, rx, ry, a) {
+  ctx.fillStyle = 'rgba(6,10,16,' + a + ')';
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+function mtStonePx(ctx, cx, cy, w, h, tone) {
+  const x0 = Math.round(cx - w / 2), y0 = Math.round(cy - h / 2);
+  const b = mtClamp(tone, 1, 9);
+  mtPx(ctx, x0 + 1, y0, w - 2, h, MT.rock.css[b]);
+  mtPx(ctx, x0, y0 + 1, w, h - 2, MT.rock.css[b]);
+  mtPx(ctx, x0 + 1, y0, w - 2, 1, MT.rock.css[mtClamp(b + 3, 0, 11)]);
+  mtPx(ctx, x0 + 1, y0 + 1, w - 3, 1, MT.rock.css[mtClamp(b + 1, 0, 11)]);
+  mtPx(ctx, x0, y0 + 1, 1, h - 2, MT.rock.css[mtClamp(b + 1, 0, 11)]);
+  mtPx(ctx, x0 + 1, y0 + h - 1, w - 2, 1, MT.rock.css[mtClamp(b - 2, 0, 11)]);
+  mtPx(ctx, x0 + w - 1, y0 + 1, 1, h - 2, MT.rock.css[mtClamp(b - 2, 0, 11)]);
+}
+function mtStoneRow(ctx, ax0, ax1, ayc, h, tone, seed) {
+  let cx = ax0, i = 0;
+  while (cx < ax1 - 1) {
+    const w = 4 + Math.floor(mtHash(seed + i * 3.1, 2.7) * 3);
+    const hh = h + Math.floor(mtHash(seed + i * 1.7, 5.1) * 2) - 1;
+    const dy = Math.floor(mtHash(seed + i * 2.3, 7.9) * 3) - 1;
+    const tn = tone + Math.floor(mtHash(seed + i * 4.1, 9.3) * 3) - 1;
+    const ccx = Math.min(cx + Math.floor(w / 2), ax1 - 2);
+    mtStonePx(ctx, ccx, ayc + dy, w, hh, tn);
+    cx += w - 1; i++;
+  }
+}
+function mtPost(ctx, ax, ay, h, seed) {
+  mtPx(ctx, ax, ay, 1, h, MT.wood.css[5]);
+  mtPx(ctx, ax + 1, ay, 1, h, MT.wood.css[4]);
+  mtPx(ctx, ax + 2, ay, 1, h, MT.wood.css[1]);
+  for (let i = 0; i < Math.max(1, Math.floor(h / 6)); i++) {
+    const gy = ay + 2 + Math.floor(mtHash(seed + i * 2.3, 5.1) * (h - 4));
+    mtPx(ctx, ax + 1, gy, 1, 2, MT.wood.css[2]);
+  }
 }
 
-export function drawQuarryRock(ctx, x, y, s) {
-  const u = Math.max(1.8, s / 16);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(x + s / 2, y + s * 0.84, u * 5.8, u * 2.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#57534e';
-  ctx.fillRect(x + u * 2.5, y + u * 4.5, u * 11, u * 8);
-  ctx.fillStyle = '#78716c';
-  ctx.fillRect(x + u * 3.5, y + u * 3.5, u * 8.5, u * 5);
-  // Vetas claras de cantera
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(x + u * 5, y + u * 5.5, u * 3, u * 1.2);
-  ctx.fillRect(x + u * 9, y + u * 7, u * 2.5, u * 1.2);
+/* --- Suelo de montaña: lajas angulares con luz arriba-izquierda --- */
+function mtVoronoi(wx, wy, cell) {
+  const ix = Math.floor(wx / cell), iy = Math.floor(wy / cell);
+  let f1 = 1e9, f2 = 1e9, id = 0, cx = 0, cy = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const ax = ix + dx, ay = iy + dy;
+    const h1 = mtHash(ax * 3.17 + 9.1, ay * 5.31 + 2.7), h2 = mtHash(ax * 7.91 + 1.3, ay * 2.33 + 8.4);
+    const qx = (ax + 0.12 + 0.76 * h1) * cell, qy = (ay + 0.12 + 0.76 * h2) * cell;
+    const d = Math.sqrt((wx - qx) * (wx - qx) + (wy - qy) * (wy - qy));
+    if (d < f1) { f2 = f1; f1 = d; id = ax * 57.3 + ay * 13.7; cx = qx; cy = qy; }
+    else if (d < f2) f2 = d;
+  }
+  return { f1: f1, f2: f2, id: id, dx: wx - cx, dy: wy - cy };
+}
+const MT_PLATE = 20;
+function mtRockPlate(gx, gy) {
+  const ix = Math.floor(gx / MT_PLATE), iy = Math.floor(gy / MT_PLATE);
+  let f1 = 1e9, f2 = 1e9, id = 0, cx = 0, cy = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const ax = ix + dx, ay = iy + dy;
+    const h1 = mtHash(ax * 3.17 + 9.1, ay * 5.31 + 2.7), h2 = mtHash(ax * 7.91 + 1.3, ay * 2.33 + 8.4);
+    const qx = (ax + 0.2 + 0.6 * h1) * MT_PLATE, qy = (ay + 0.2 + 0.6 * h2) * MT_PLATE;
+    const d = Math.sqrt((gx - qx) * (gx - qx) + (gy - qy) * (gy - qy));
+    if (d < f1) { f2 = f1; f1 = d; id = ax * 57.3 + ay * 13.7; cx = qx; cy = qy; }
+    else if (d < f2) f2 = d;
+  }
+  return { f1: f1, f2: f2, id: id, dx: gx - cx, dy: gy - cy };
+}
+export function mtnRockColor(gx, gy, tempC) {
+  const p = mtRockPlate(gx, gy);
+  const edge = p.f2 - p.f1;
+  const l = (p.dx * 0.8 + p.dy * 0.6) / 8.5;
+  const big = mtFbm(gx * 0.032 + 1.3, gy * 0.032 + 5.5, 2);
+  let k = Math.round(4.4 + mtHash(p.id, 3.3) * 1.6 + (big - 0.5) * 2.8);
+  if (l < -0.45) k++; else if (l > 0.5) k--;
+  const n = mtVnoise(gx * 0.28 + 5.1, gy * 0.28 + 2.7);
+  if (n > 0.76) k++; else if (n < 0.25) k--;
+  const crk = mtHash(gx * 0.9 + 3.7, gy * 0.9 + 1.3);
+  if (edge < 0.75 && crk > 0.3) {
+    if (crk > 0.965) return MT.moss.rgb[1];
+    return MT.rock.rgb[2];
+  }
+  k = mtClamp(k, 1, 11);
+  let col = MT.rock.rgb[k];
+  if (tempC !== undefined && tempC <= -2) {
+    const sn = mtFbm(gx * 0.15 + 4.3, gy * 0.15 + 8.1, 2);
+    const th = 0.69 + (mtVnoise(gx * 0.5 + 2.2, gy * 0.5 + 6.6) - 0.5) * 0.1;
+    if (sn > th) {
+      const sk = mtClamp(1 + Math.round((sn - th) * 10 + (n - 0.5) * 0.6), 1, 2);
+      col = MT.snow.rgb[sk];
+    }
+  }
+  return col;
+}
+export function mtnTundraColor(gx, gy) {
+  const v = mtFbm(gx * 0.045 + 11.3, gy * 0.045 + 3.7, 3);
+  let k = 2 + Math.round(mtClamp((v - 0.25) / 0.5, 0, 1) * 4);
+  const n = mtVnoise(gx * 0.42 + 1.7, gy * 0.42 + 9.1);
+  if (n > 0.7) k++; else if (n < 0.3) k--;
+  const h = mtHash(Math.floor(gx / 3) * 1.7 + 2.3, Math.floor(gy / 2) * 2.3 + 5.1);
+  if (h > 0.95) k -= 2; else if (h < 0.04) k++;
+  return MT.tundra.rgb[mtClamp(k, 0, 6)];
+}
+export function mtnRockDetail(ctx, x0, y0, tx, ty, tempC) {
+  const r = mtHash(tx * 3.7 + 1.1, ty * 5.3 + 2.9);
+  if (r > 0.58) {
+    const sx = x0 + 4 + Math.floor(mtHash(tx * 1.7 + 2, ty * 8.3) * 22), sy = y0 + 6 + Math.floor(mtHash(tx * 7.1, ty * 2.9 + 4) * 20);
+    mtPx(ctx, sx + 1, sy + 2, 4, 1, 'rgba(8,12,18,.45)');
+    mtPx(ctx, sx, sy, 3, 2, MT.rock.css[6]); mtPx(ctx, sx, sy, 2, 1, MT.rock.css[9]); mtPx(ctx, sx + 2, sy + 1, 1, 1, MT.rock.css[3]);
+  }
+  if (r < 0.26 && (tempC === undefined || tempC > 2)) {
+    const sx = x0 + 6 + Math.floor(mtHash(tx * 4.1 + 3, ty * 2.7) * 18), sy = y0 + 10 + Math.floor(mtHash(tx * 6.3, ty * 1.9 + 2) * 16);
+    mtPx(ctx, sx + 1, sy + 2, 5, 1, 'rgba(8,12,10,.32)');
+    mtPx(ctx, sx, sy, 4, 1, MT.moss.css[1]); mtPx(ctx, sx + 1, sy, 2, 1, MT.moss.css[2]); mtPx(ctx, sx + 2, sy - 1, 1, 1, MT.moss.css[3]);
+  }
+}
+export function mtnTundraDetail(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = mtHash(tx * 5.3 + i * 2.7, ty * 3.9 + i * 4.3), ry = mtHash(tx * 1.9 + i * 6.7, ty * 8.1 + i * 1.3);
+    if (rx < 0.62) {
+      const sx = x0 + 4 + Math.floor(rx * 22), sy = y0 + 8 + Math.floor(ry * 18);
+      mtPx(ctx, sx + 1, sy + 3, 4, 1, 'rgba(8,12,10,.35)');
+      mtPx(ctx, sx, sy + 1, 1, 3, '#6e7359'); mtPx(ctx, sx + 1, sy, 1, 4, '#8f9476'); mtPx(ctx, sx + 2, sy + 1, 1, 3, '#5f644c'); mtPx(ctx, sx + 3, sy + 2, 1, 2, '#7e8366');
+    }
+  }
+  const h = mtHash(tx * 7.7, ty * 2.1);
+  if (h > 0.8) {
+    const sx = x0 + 6 + Math.floor(mtHash(tx * 3.1, ty * 5.7) * 16), sy = y0 + 10 + Math.floor(mtHash(tx * 4.9, ty * 1.3) * 12);
+    mtPx(ctx, sx + 1, sy + 2, 4, 1, 'rgba(8,12,10,.4)'); mtPx(ctx, sx, sy, 3, 2, '#6b7280'); mtPx(ctx, sx, sy, 2, 1, '#98a2b3'); mtPx(ctx, sx + 2, sy + 1, 1, 1, '#3d4552');
+  }
 }
 
+/* --- Caras de roca: barrancos y escalones de elevación --- */
+function mtFace(c, top, yBot, tempC, gx0) {
+  const snow = tempC <= 2;
+  for (let lx = 0; lx < 32; lx++) {
+    const gx = gx0 + lx, t = top[lx];
+    const snv = mtFbm(gx * 0.085 + 3.1, 1.7, 2);
+    const snowD = snow ? Math.round(1 + Math.max(0, snv - 0.3) * 12) : 0;
+    for (let yy = t; yy < yBot; yy++) {
+      const d = yy - t;
+      let col;
+      if (snow && d < snowD) {
+        const k = mtClamp(Math.round(4 - d * 0.85 + (mtVnoise(gx * 0.45 + 1.3, yy * 0.6 + 4.1) - 0.5) * 1.4), 0, 4);
+        col = MT.snow.css[k];
+      } else {
+        const u = gx + (yy - t) * 0.62 + (mtVnoise(gx * 0.08 + 3.3, yy * 0.08 + 8.1) - 0.5) * 8;
+        const v = yy + (mtVnoise(gx * 0.08 + 7.7, yy * 0.08 + 2.9) - 0.5) * 8;
+        const f = mtVoronoi(u, v, 16);
+        const edge = f.f2 - f.f1;
+        let k = 3 + Math.floor(mtHash(f.id, 4.1) * 3);
+        const tilt = mtHash(f.id, 9.3);
+        if (tilt > 0.68) k++; else if (tilt < 0.3) k--;
+        if (d < 4) k++; else if (d > 15) k--;
+        if (edge < 0.8) {
+          if (mtHash(gx * 0.9 + 1.7, yy * 0.9 + 3.1) > 0.6) k -= 4;
+        } else if (edge < 1.7) {
+          if ((f.dx * 0.7 + f.dy * 0.5) < 0) k += 1;
+        }
+        if (snow && d <= snowD + 1) k -= 1;
+        if (mtHash(gx * 1.7 + 2.3, yy * 1.7 + 5.1) > 0.93) k++;
+        col = MT.rock.css[mtClamp(k, 0, 12)];
+      }
+      mtPx(c, lx, yy, 1, 1, col);
+    }
+  }
+}
+function mtDrawCliff(c, tempC, tx) {
+  const top = [];
+  for (let lx = 0; lx < 32; lx++) {
+    const gx = tx * 32 + lx;
+    const big = mtFbm(gx * 0.065 + 13.7, 4.2, 2);
+    const mid = mtVnoise(gx * 0.29 + 5.1, 8.8);
+    top[lx] = Math.round(2 + (big - 0.5) * 7.6 + (mid - 0.5) * 3.6);
+  }
+  mtFace(c, top, 32, tempC, tx * 32);
+  mtPx(c, 0, 32, 32, 2, 'rgba(6,10,16,.45)');
+  mtPx(c, 0, 34, 32, 2, 'rgba(6,10,16,.2)');
+}
+function mtDrawRelief(c, tempC, tx, levels) {
+  const H = mtClamp(9 + 3 * levels, 10, 17);
+  const top = [];
+  for (let lx = 0; lx < 32; lx++) {
+    const gx = tx * 32 + lx;
+    top[lx] = Math.round(32 - H + (mtVnoise(gx * 0.23 + 2.1, 7.7) - 0.5) * 2.6);
+  }
+  mtFace(c, top, 32, tempC, tx * 32);
+  mtPx(c, 0, 32, 32, 2, 'rgba(6,10,16,.4)');
+  mtPx(c, 0, 34, 32, 2, 'rgba(6,10,16,.18)');
+}
+function mtDrawEdge(c, kind, tx, ty) {
+  for (let i = 0; i < 32; i++) {
+    if (kind === 'east') {
+      const gy = ty * 32 + i;
+      const w = 2 + Math.round(mtVnoise(gy * 0.33 + 2.1, tx * 3.7) * 2.4);
+      mtPx(c, 32 - w, i, w, 1, 'rgba(8,12,18,.34)');
+      mtPx(c, 31, i, 1, 1, 'rgba(8,12,18,.62)');
+    } else if (kind === 'west') {
+      const gy = ty * 32 + i;
+      const w = 1 + Math.round(mtVnoise(gy * 0.4 + 7.7, tx * 2.3) * 2);
+      mtPx(c, 0, i, w, 1, 'rgba(196,209,220,.22)');
+      if (mtVnoise(gy * 0.55 + 1.3, tx * 5.1) > 0.28) mtPx(c, 0, i, 1, 1, 'rgba(214,226,236,.5)');
+    } else {
+      const gx = tx * 32 + i;
+      const w = 1 + Math.round(mtVnoise(gx * 0.4 + 3.3, ty * 2.9) * 2);
+      mtPx(c, i, 0, w, 1, 'rgba(6,10,16,.3)');
+      if (mtVnoise(gx * 0.55 + 8.1, ty * 4.3) > 0.5) mtPx(c, i, 0, 1, 1, 'rgba(6,10,16,.42)');
+    }
+  }
+}
+
+/* --- Caché de sprites de montaña (32×32 lógicos, o 32×36 con sombra) --- */
+const mtSpriteCache = new Map();
+function mtSprite(key, drawFn, h) {
+  const hit = mtSpriteCache.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = h || 32;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  drawFn(c);
+  mtSpriteCache.set(key, cv);
+  if (mtSpriteCache.size > 600) mtSpriteCache.delete(mtSpriteCache.keys().next().value);
+  return cv;
+}
+
+export function drawMountainReliefFace(ctx, x, y, s, tempC, tx, levels) {
+  const lv = mtClamp(levels | 0, 1, 3);
+  const cold = tempC <= 2 ? 1 : 0;
+  const cv = mtSprite('relief:' + tx + ':' + cold + ':' + lv, function (c) { mtDrawRelief(c, tempC, tx, lv); }, 36);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, Math.round(s * 36 / 32));
+}
+export function drawMountainEdge(ctx, x, y, s, kind, tx, ty) {
+  const cv = mtSprite('edge:' + kind + ':' + tx + ':' + ty, function (c) { mtDrawEdge(c, kind, tx, ty); }, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
+}
+
+/* --- Barranco: pared de roca partida, con nieve despareja si hace frío --- */
+export function drawCliffWall(ctx, x, y, s, tempC = 10, tx = 0) {
+  const cold = tempC <= 2 ? 1 : 0;
+  const cv = mtSprite('cliff:' + tx + ':' + cold, function (c) { mtDrawCliff(c, tempC, tx); }, 36);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, Math.round(s * 36 / 32));
+}
+
+/* --- Macizo rocoso de pueblo (tiles '%' de Forja Alta): pared de montaña natural ---
+   Se dibuja como masa continua: la roca usa coordenadas globales (tx/ty) para que las
+   lajas y grietas sigan de un tile al otro. El macizo lleva contorno oscuro y facetas
+   iluminadas como los peñascos del juego; solo los bordes exteriores tienen cresta,
+   sombra y nieve rala si hace frío. Cada tile lleva 12 px lógicos de alero superior. */
+function mtDrawTownMass(c, tx, ty, mask, cold) {
+  const gx0 = tx * 32, gy0 = ty * 32 - 12;
+  // Silueta dentada del borde norte: cada columna empieza a distinta altura dentro del alero
+  const topStart = new Array(32);
+  for (let lx = 0; lx < 32; lx++) {
+    if (mask & 1) { topStart[lx] = 0; continue; }
+    const gx = gx0 + lx;
+    const n1 = mtVnoise(gx * 0.17 + 2.3, 11.7), n2 = mtVnoise(gx * 0.55 + 7.1, 3.9);
+    const jag = 4 + Math.round(n1 * 5.2 + n2 * 2.4);
+    topStart[lx] = mtClamp(12 - jag, 0, 8);
+  }
+  for (let iy = 0; iy < 44; iy++) {
+    for (let lx = 0; lx < 32; lx++) {
+      if (iy < topStart[lx]) continue;
+      const gx = gx0 + lx, gy = gy0 + iy;
+      const u = gx + gy * 0.62 + (mtVnoise(gx * 0.08 + 3.3, gy * 0.08 + 8.1) - 0.5) * 8;
+      const v = gy + (mtVnoise(gx * 0.08 + 7.7, gy * 0.08 + 2.9) - 0.5) * 8;
+      const f = mtVoronoi(u, v, 15);
+      const edge = f.f2 - f.f1;
+      const l = (f.dx * 0.7 + f.dy * 0.5) / 8;
+      let k = 5 + Math.floor(mtHash(f.id, 4.1) * 2);
+      const tilt = mtHash(f.id, 9.3);
+      if (tilt > 0.66) k++; else if (tilt < 0.3) k--;
+      if (l < -0.3) k++; else if (l > 0.35) k--;
+      if (edge < 0.9) {
+        if (mtHash(gx * 0.9 + 1.7, gy * 0.9 + 3.1) > 0.45) k = 1 + (mtHash(gx * 1.3 + 2.9, gy * 1.3 + 6.1) > 0.6 ? 1 : 0);
+      } else if (edge < 2.2) {
+        k += l < 0 ? 2 : -1;
+      }
+      if (mtHash(gx * 1.7 + 2.3, gy * 1.7 + 5.1) > 0.93) k++;
+      let col = MT.rock.css[mtClamp(k, 1, 11)];
+      if (edge < 0.9 && mtHash(gx * 1.3 + 5.1, gy * 1.3 + 2.9) > 0.9) {
+        col = MT.moss.css[1 + (mtHash(f.id, 7.7) > 0.5 ? 1 : 0)];
+      }
+      c.fillStyle = col;
+      c.fillRect(lx, iy, 1, 1);
+    }
+  }
+  // Cresta superior: contorno oscuro y filo de roca iluminado (solo borde norte del macizo)
+  if (!(mask & 1)) {
+    for (let lx = 0; lx < 32; lx++) {
+      const gx = gx0 + lx, ts = topStart[lx];
+      const ridge = 2 + Math.round(mtVnoise(gx * 0.31 + 5.7, 2.9) * 2.4);
+      c.fillStyle = MT.rock.css[0];
+      c.fillRect(lx, ts, 1, 1);
+      for (let yy = ts + 1; yy < Math.min(ts + ridge, 44); yy++) {
+        const t = (yy - ts - 1) / Math.max(1, ridge - 2);
+        const kk = t < 0.4 ? 9 : (t < 0.8 ? 8 : 7);
+        c.fillStyle = MT.rock.css[kk + (mtHash(gx * 0.7, yy * 1.3) > 0.72 ? 1 : 0)];
+        c.fillRect(lx, yy, 1, 1);
+      }
+      if (cold) {
+        const sn = mtFbm(gx * 0.15 + 4.3, 8.1, 2);
+        if (sn > 0.55) {
+          const lim = Math.max(1, Math.min(1 + Math.round((sn - 0.55) * 12), ridge - 1));
+          for (let yy = ts + 1; yy <= Math.min(ts + lim, 43); yy++) {
+            c.fillStyle = MT.snow.css[mtClamp(2 + (mtHash(gx * 1.1, yy * 1.7) > 0.6 ? 1 : 0), 0, 4)];
+            c.fillRect(lx, yy, 1, 1);
+          }
+        }
+      }
+      const yb = Math.min(ts + ridge, 43);
+      c.fillStyle = MT.rock.css[1];
+      c.fillRect(lx, yb, 1, 1);
+      if (yb + 1 < 44 && mtHash(gx * 1.9 + 3.3, 5.1) > 0.55) { c.fillStyle = MT.rock.css[2]; c.fillRect(lx, yb + 1, 1, 1); }
+    }
+  }
+  // Borde oeste: contorno oscuro y filo iluminado
+  if (!(mask & 8)) {
+    for (let iy = topStart[0]; iy < 44; iy++) {
+      const gy = gy0 + iy;
+      const w = 1 + Math.round(mtVnoise(gy * 0.27 + 5.1, 3.3) * 1.7);
+      c.fillStyle = MT.rock.css[0];
+      c.fillRect(0, iy, 1, 1);
+      for (let xx = 1; xx <= w; xx++) {
+        c.fillStyle = MT.rock.css[8 + (mtHash(gy * 0.8, xx * 1.7) > 0.68 ? 1 : 0)];
+        c.fillRect(xx, iy, 1, 1);
+      }
+    }
+  }
+  // Borde este: contorno oscuro y sombra interior
+  if (!(mask & 4)) {
+    for (let iy = topStart[31]; iy < 44; iy++) {
+      const gy = gy0 + iy;
+      const w = 2 + Math.round(mtVnoise(gy * 0.31 + 2.1, 7.7) * 2.6);
+      c.fillStyle = MT.rock.css[0];
+      c.fillRect(31, iy, 1, 1);
+      for (let i = 1; i <= w; i++) {
+        c.fillStyle = 'rgba(6,10,16,' + (i === 1 ? 0.42 : (i === 2 ? 0.26 : 0.14)) + ')';
+        c.fillRect(31 - i, iy, 1, 1);
+      }
+    }
+  }
+  // Base sur: contorno oscuro y sombra de apoyo
+  if (!(mask & 2)) {
+    for (let lx = 0; lx < 32; lx++) {
+      const gx = gx0 + lx;
+      const w = 3 + Math.round(mtVnoise(gx * 0.23 + 1.3, 4.9) * 2.4);
+      c.fillStyle = MT.rock.css[0];
+      c.fillRect(lx, 43, 1, 1);
+      for (let i = 1; i <= w; i++) {
+        c.fillStyle = 'rgba(6,10,16,' + (i < 3 ? 0.34 : 0.18) + ')';
+        c.fillRect(lx, 43 - i, 1, 1);
+      }
+    }
+  }
+}
+export function drawMountainWallBlock(ctx, x, y, s, tx = 0, ty = 0, nb = null, tempC = 10) {
+  const cold = tempC <= 2 ? 1 : 0;
+  const m = nb === null || nb === undefined ? 15 : (nb[0] ? 1 : 0) | (nb[1] ? 2 : 0) | (nb[2] ? 4 : 0) | (nb[3] ? 8 : 0);
+  const cv = mtSprite('townmass:' + tx + ':' + ty + ':' + m + ':' + cold, function (c) { mtDrawTownMass(c, tx, ty, m, cold); }, 44);
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, Math.round(x), Math.round(y - s * 0.375), s + 1, Math.round(s * 44 / 32) + 1);
+  ctx.imageSmoothingEnabled = prev;
+}
+
+/* --- Veta de hierro: peñasco oscuro con óxido y brillo; agotada, roca apagada --- */
+function mtDrawIronVein(c, depleted) {
+  mtShadow(c, 16, 29.5, 13.5, 3.4, 0.42);
+  const sil = [[2, 30], [3, 23], [6, 19], [7, 13], [10, 9], [12, 4], [15, 7], [17, 3], [20, 6], [23, 9], [24, 14], [27, 17], [29, 23], [30, 30]];
+  if (depleted) {
+    // Veta agotada: misma roca, sin mineral ni brillos; queda la piedra partida.
+    mtFillPoly(c, mtGrowPoly(sil, 16, 30, 1.05, 1.04), MT.rock.css[0]);
+    mtDomeFill(c, sil, 15, 19, 15, 17, MT.rock.css.slice(1, 9), 0.3, 2.7);
+    mtLine(c, 3, 23, 6, 19, MT.rock.css[6]); mtLine(c, 6, 19, 7, 13, MT.rock.css[7]); mtLine(c, 7, 13, 10, 9, MT.rock.css[6]);
+    mtLine(c, 10, 9, 12, 5, MT.rock.css[7]); mtLine(c, 12, 5, 15, 8, MT.rock.css[6]);
+    mtLine(c, 17, 4, 20, 7, MT.rock.css[7]); mtLine(c, 20, 7, 23, 10, MT.rock.css[5]);
+    mtLine(c, 15, 8, 14, 13, MT.rock.css[1]); mtLine(c, 17, 4, 16, 9, MT.rock.css[1]);
+    mtLine(c, 20, 7, 21, 14, MT.rock.css[2]); mtLine(c, 23, 10, 24, 15, MT.rock.css[1]);
+    // grietas y una mancha de óxido apagada, sin chispas
+    mtPath(c, [[12, 11], [14, 15], [13, 19], [16, 22], [15, 27]], MT.rock.css[2]);
+    mtPath(c, [[20, 13], [19, 17], [21, 21]], MT.rock.css[2]);
+    mtPx(c, 13, 16, 2, 1, MT.ore.css[1]); mtPx(c, 15, 23, 2, 1, MT.ore.css[1]); mtPx(c, 10, 21, 1, 1, MT.ore.css[1]);
+    mtPx(c, 5, 28, 4, 2, MT.rock.css[4]); mtPx(c, 24, 27, 4, 2, MT.rock.css[3]);
+    return;
+  }
+  mtFillPoly(c, mtGrowPoly(sil, 16, 30, 1.05, 1.04), MT.iron.css[0]);
+  mtDomeFill(c, sil, 15, 19, 15, 17, MT.iron.css, 0.34, 2.7);
+  // aristas de luz en las puntas
+  mtLine(c, 3, 23, 6, 19, MT.iron.css[6]); mtLine(c, 6, 19, 7, 13, MT.iron.css[7]); mtLine(c, 7, 13, 10, 9, MT.iron.css[6]);
+  mtLine(c, 10, 9, 12, 5, MT.iron.css[7]); mtLine(c, 12, 5, 15, 8, MT.iron.css[6]);
+  mtLine(c, 17, 4, 20, 7, MT.iron.css[7]); mtLine(c, 20, 7, 23, 10, MT.iron.css[5]);
+  // sombra de las caras derechas
+  mtLine(c, 15, 8, 14, 13, MT.iron.css[1]); mtLine(c, 17, 4, 16, 9, MT.iron.css[1]);
+  mtLine(c, 20, 7, 21, 14, MT.iron.css[2]); mtLine(c, 23, 10, 24, 15, MT.iron.css[1]);
+  // vetas de óxido
+  mtPath(c, [[5, 25], [7, 21], [8, 17], [11, 15], [13, 11], [15, 9]], MT.ore.css[2]);
+  mtPx(c, 8, 17, 1, 1, MT.ore.css[4]); mtPx(c, 9, 16, 1, 1, MT.ore.css[4]); mtPx(c, 12, 13, 1, 1, MT.ore.css[5]);
+  mtPath(c, [[12, 26], [15, 22], [18, 20], [21, 17], [23, 13]], MT.ore.css[3]);
+  mtPx(c, 16, 21, 1, 1, MT.ore.css[5]); mtPx(c, 20, 18, 1, 1, MT.ore.css[6]); mtPx(c, 22, 15, 1, 1, MT.ore.css[5]);
+  mtPath(c, [[19, 27], [23, 25], [25, 21], [26, 18]], MT.ore.css[2]);
+  mtPx(c, 24, 24, 1, 1, MT.ore.css[4]); mtPx(c, 25, 22, 1, 1, MT.ore.css[4]);
+  mtPath(c, [[9, 11], [11, 8]], MT.ore.css[3]); mtPx(c, 10, 10, 1, 1, MT.ore.css[5]);
+  // brillos metálicos y chispa celeste
+  mtPx(c, 13, 11, 1, 1, MT.ore.css[7]); mtPx(c, 14, 12, 1, 1, MT.ore.css[6]); mtPx(c, 15, 9, 1, 1, MT.ore.css[6]);
+  mtPx(c, 21, 17, 1, 1, MT.ore.css[7]); mtPx(c, 16, 22, 1, 1, MT.ore.css[6]); mtPx(c, 9, 16, 1, 1, MT.ore.css[6]);
+  mtPx(c, 17, 13, 1, 1, MT.ice.css[1]); mtPx(c, 18, 13, 1, 1, MT.ice.css[3]); mtPx(c, 24, 22, 1, 1, MT.ice.css[2]);
+  // pepitas al pie
+  mtPx(c, 5, 28, 4, 2, MT.ore.css[2]); mtPx(c, 5, 28, 3, 1, MT.ore.css[4]); mtPx(c, 6, 28, 1, 1, MT.ore.css[6]);
+  mtPx(c, 24, 27, 4, 2, MT.ore.css[1]); mtPx(c, 24, 27, 3, 1, MT.ore.css[3]); mtPx(c, 25, 27, 1, 1, MT.ore.css[5]);
+  mtPx(c, 15, 29, 3, 1, MT.ore.css[2]); mtPx(c, 15, 29, 1, 1, MT.ore.css[5]);
+}
+export function drawIronVein(ctx, x, y, s, depleted = false) {
+  const cv = mtSprite(depleted ? 'iron_vein_off' : 'iron_vein', function (c) { mtDrawIronVein(c, Boolean(depleted)); }, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
+}
+
+/* --- Mina enana: peñasco de mineral oscuro con la boca derrumbada --- */
+function mtDrawHighMine(c) {
+  mtShadow(c, 16, 30, 15, 3.4, 0.46);
+  // peñasco de mineral oscuro, más alto que un peñasco común
+  const sil = [[1, 30], [2, 24], [4, 18], [7, 12], [10, 6], [14, 3], [18, 4], [21, 2], [24, 8], [27, 12], [29, 18], [31, 24], [31, 30]];
+  mtFillPoly(c, mtGrowPoly(sil, 16, 30, 1.05, 1.04), MT.iron.css[0]);
+  mtDomeFill(c, sil, 15, 19, 16, 18, MT.iron.css, 0.3, 5.3);
+  // aristas iluminadas y caras en sombra
+  mtLine(c, 2, 24, 4, 18, MT.iron.css[6]); mtLine(c, 4, 18, 7, 12, MT.iron.css[7]); mtLine(c, 7, 12, 10, 7, MT.iron.css[7]);
+  mtLine(c, 10, 7, 14, 4, MT.iron.css[6]); mtLine(c, 14, 4, 18, 5, MT.iron.css[5]);
+  mtLine(c, 21, 3, 24, 9, MT.iron.css[7]); mtLine(c, 24, 9, 27, 13, MT.iron.css[6]);
+  mtLine(c, 18, 5, 17, 10, MT.iron.css[1]); mtLine(c, 21, 3, 20, 9, MT.iron.css[1]);
+  mtLine(c, 27, 13, 29, 19, MT.iron.css[1]); mtLine(c, 29, 19, 30, 26, MT.iron.css[1]);
+  // vetas de mineral
+  mtPath(c, [[3, 22], [6, 19], [8, 17]], MT.ore.css[2]); mtPx(c, 5, 20, 1, 1, MT.ore.css[4]); mtPx(c, 7, 18, 1, 1, MT.ore.css[4]);
+  mtPath(c, [[9, 11], [12, 8]], MT.ore.css[3]); mtPx(c, 10, 10, 1, 1, MT.ore.css[5]);
+  mtPath(c, [[24, 13], [26, 17], [28, 21]], MT.ore.css[2]); mtPx(c, 25, 15, 1, 1, MT.ore.css[4]); mtPx(c, 27, 19, 1, 1, MT.ore.css[4]);
+  // chispas
+  mtPx(c, 17, 12, 1, 1, MT.ice.css[2]); mtPx(c, 18, 12, 1, 1, MT.ice.css[3]); mtPx(c, 27, 23, 1, 1, MT.ice.css[1]);
+  // nieve en la cumbre
+  mtPx(c, 12, 6, 5, 1, MT.snow.css[2]); mtPx(c, 13, 5, 3, 1, MT.snow.css[3]); mtPx(c, 21, 3, 3, 1, MT.snow.css[2]);
+  // boca rehundida: el hueco existe, pero está tapado por escombros
+  mtFillPoly(c, [[10, 30], [10, 22], [11, 19], [13, 17], [16, 15], [19, 17], [21, 19], [22, 22], [22, 30]], '#060a10');
+  mtStoneRow(c, 13, 19, 18.5, 3, 5, 3.1);
+  mtStoneRow(c, 11, 21, 21.5, 4, 5, 7.3);
+  mtStoneRow(c, 10, 22, 24.5, 4, 6, 11.7);
+  mtStoneRow(c, 10, 22, 27.5, 4, 5, 15.1);
+  mtStoneRow(c, 9, 23, 30, 3, 6, 19.3);
+  mtPx(c, 13, 20, 3, 1, 'rgba(6,10,16,.6)'); mtPx(c, 17, 23, 3, 1, 'rgba(6,10,16,.6)');
+  mtPx(c, 12, 26, 3, 1, 'rgba(6,10,16,.55)'); mtPx(c, 18, 29, 3, 1, 'rgba(6,10,16,.55)');
+  // marco de madera partido: postes a los costados y tirante quebrado al medio
+  mtPost(c, 7, 16, 14, 1.1);
+  mtPost(c, 22, 17, 13, 3.7);
+  mtFillPoly(c, [[4, 14], [14, 12], [14, 16], [5, 18]], MT.wood.css[4]);
+  mtLine(c, 4, 14, 14, 12, MT.wood.css[6]); mtLine(c, 5, 18, 14, 16, MT.wood.css[1]);
+  mtFillPoly(c, [[18, 12], [28, 15], [27, 19], [18, 16]], MT.wood.css[3]);
+  mtLine(c, 18, 12, 28, 15, MT.wood.css[5]); mtLine(c, 18, 16, 27, 19, MT.wood.css[1]);
+  // puntas astilladas del tirante
+  mtPx(c, 14, 13, 1, 3, MT.wood.css[6]); mtPx(c, 15, 15, 1, 1, MT.wood.css[5]); mtPx(c, 16, 16, 1, 1, MT.wood.css[2]);
+  mtPx(c, 18, 13, 1, 3, MT.wood.css[2]); mtPx(c, 17, 14, 1, 1, MT.wood.css[1]);
+  // escombros que desbordan el marco
+  mtStoneRow(c, 3, 8, 30, 3, 5, 23.1);
+  mtStoneRow(c, 24, 30, 30, 3, 5, 27.3);
+  mtStoneRow(c, 12, 22, 32, 3, 5, 29.7);
+  // tabla caída al pie
+  mtFillPoly(c, [[14, 31], [25, 27], [26, 28.5], [15, 32.5]], MT.wood.css[3]);
+  mtLine(c, 14, 31, 25, 27, MT.wood.css[5]); mtLine(c, 15, 32, 26, 28, MT.wood.css[1]);
+  // musgo al pie
+  mtPx(c, 3, 28, 3, 1, MT.moss.css[2]); mtPx(c, 28, 27, 3, 1, MT.moss.css[2]);
+}
+export function drawHighMine(ctx, x, y, s) {
+  const cv = mtSprite('high_mine', mtDrawHighMine, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
+}
+
+/* --- Mina vieja: boca cegada con piedra seca y dintel vencido --- */
+function mtDrawMineShaft(c) {
+  mtShadow(c, 16, 29.5, 13, 3.2, 0.42);
+  const sil = [[3, 30], [3, 23], [6, 16], [10, 11], [16, 9], [22, 11], [26, 16], [28, 23], [29, 30]];
+  mtFillPoly(c, mtGrowPoly(sil, 16, 30, 1.05, 1.04), MT.rock.css[0]);
+  mtDomeFill(c, sil, 16, 22, 14, 15, MT.rock.css.slice(1, 8), 0.28, 8.1);
+  mtLine(c, 3, 23, 6, 16, MT.rock.css[9]); mtLine(c, 6, 16, 10, 12, MT.rock.css[10]); mtLine(c, 10, 12, 16, 10, MT.rock.css[8]);
+  mtLine(c, 22, 12, 26, 16, MT.rock.css[5]); mtLine(c, 26, 16, 28, 23, MT.rock.css[2]);
+  // muro de piedra seca que tapa la boca (sin hueco negro)
+  mtFillPoly(c, [[9, 31], [9, 23], [10, 20], [12, 18], [16, 17], [20, 18], [22, 20], [23, 23], [23, 31]], '#0a1017');
+  mtStoneRow(c, 13, 19, 19.5, 3, 6, 21.7);
+  mtStoneRow(c, 11, 21, 22.5, 4, 6, 25.1);
+  mtStoneRow(c, 10, 22, 25.5, 4, 7, 29.3);
+  mtStoneRow(c, 10, 22, 28.5, 4, 6, 33.7);
+  mtStoneRow(c, 9, 23, 31, 3, 7, 37.1);
+  mtPx(c, 12, 21, 2, 1, 'rgba(6,10,16,.55)'); mtPx(c, 17, 24, 3, 1, 'rgba(6,10,16,.55)');
+  mtPx(c, 11, 27, 2, 1, 'rgba(6,10,16,.5)'); mtPx(c, 18, 30, 3, 1, 'rgba(6,10,16,.5)');
+  // dintel viejo y vencido, partido en dos
+  mtFillPoly(c, [[6, 15], [15, 13], [15, 16], [7, 18]], MT.oldwood.css[3]);
+  mtLine(c, 6, 15, 15, 13, MT.oldwood.css[5]); mtLine(c, 7, 18, 15, 16, MT.oldwood.css[1]);
+  mtFillPoly(c, [[17, 14], [27, 17], [26, 20], [17, 17]], MT.oldwood.css[2]);
+  mtLine(c, 17, 14, 27, 17, MT.oldwood.css[4]); mtLine(c, 17, 17, 26, 20, MT.oldwood.css[0]);
+  mtPx(c, 15, 14, 2, 2, MT.oldwood.css[4]); mtPx(c, 17, 15, 1, 1, MT.oldwood.css[1]);
+  // musgo en las juntas y en la cima
+  mtPx(c, 11, 11, 6, 1, MT.moss.css[2]); mtPx(c, 12, 10, 4, 1, MT.moss.css[3]);
+  mtPx(c, 10, 21, 1, 1, MT.moss.css[2]); mtPx(c, 21, 24, 1, 1, MT.moss.css[2]); mtPx(c, 9, 27, 1, 1, MT.moss.css[1]);
+  mtPx(c, 15, 18, 1, 1, MT.moss.css[3]); mtPx(c, 22, 20, 1, 1, MT.moss.css[2]);
+  // pasto al pie
+  mtPx(c, 4, 28, 3, 1, MT.moss.css[2]); mtPx(c, 5, 27, 2, 1, MT.moss.css[3]);
+  mtPx(c, 25, 28, 3, 1, MT.moss.css[2]); mtPx(c, 26, 27, 2, 1, MT.moss.css[3]);
+}
 export function drawMineShaft(ctx, x, y, s) {
-  const u = Math.max(1.8, s / 16);
-  // Arco de piedra
-  ctx.fillStyle = '#44403c';
-  ctx.fillRect(x + u * 1.5, y + u * 1.5, s - u * 3, s - u * 2);
-  // Interior oscuro de bocamina
-  ctx.fillStyle = '#09090b';
-  ctx.fillRect(x + u * 3.8, y + u * 4.2, s - u * 7.6, s - u * 5.2);
-  // Vigas de madera
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(x + u * 3.2, y + u * 3.8, u * 1.6, s - u * 4.8);
-  ctx.fillRect(x + s - u * 4.8, y + u * 3.8, u * 1.6, s - u * 4.8);
-  ctx.fillRect(x + u * 2.8, y + u * 3.4, s - u * 5.6, u * 1.6);
-  // Farol cálido
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(x + u * 5.2, y + u * 5.4, u * 1.5, u * 1.8);
+  const cv = mtSprite('mine_shaft', mtDrawMineShaft, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
 }
 
-export function drawIronVein(ctx, x, y, s) {
-  const u = Math.max(1.8, s / 16);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(x + s / 2, y + s * 0.84, u * 5.6, u * 2.0, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#3f3f46';
-  ctx.fillRect(x + u * 2.5, y + u * 4.5, u * 11, u * 8);
-  ctx.fillStyle = '#52525b';
-  ctx.fillRect(x + u * 3.5, y + u * 3.5, u * 8.5, u * 5);
-  // Vetas metálicas doradas/óxido
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(x + u * 4.5, y + u * 5, u * 2.6, u * 1.4);
-  ctx.fillRect(x + u * 8.5, y + u * 7.2, u * 2.8, u * 1.4);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(x + u * 7, y + u * 4.2, u * 1.6, u * 1.2);
+/* --- Roca de cantera: bloque cortado --- */
+function mtDrawQuarryRock(c) {
+  mtShadow(c, 16, 28.5, 12.5, 3.2, 0.36);
+  mtFillPoly(c, [[3, 28], [4, 15], [8, 10], [24, 10], [29, 15], [29, 26], [24, 30], [7, 30]], MT.rock.css[0]);
+  const top = [[5, 15], [9, 11], [23, 11], [27, 15], [22, 18], [9, 18]];
+  const front = [[5, 15], [9, 18], [22, 18], [22, 29], [8, 29], [4, 27]];
+  const side = [[22, 18], [27, 15], [28, 25], [23, 29], [22, 29]];
+  mtFillPoly(c, front, MT.rock.css[4]);
+  mtFillPoly(c, side, MT.rock.css[2]);
+  mtFillPoly(c, top, MT.rock.css[8]);
+  // canto iluminado
+  mtLine(c, 9, 11, 23, 11, MT.rock.css[11]); mtLine(c, 5, 15, 9, 11, MT.rock.css[10]);
+  mtLine(c, 23, 11, 27, 15, MT.rock.css[9]);
+  mtLine(c, 9, 18, 22, 18, MT.rock.css[2]);
+  mtLine(c, 22, 18, 27, 15, MT.rock.css[7]);
+  // vetas claras de cantera
+  mtPath(c, [[7, 22], [13, 21], [19, 23], [26, 21]], MT.rock.css[7]);
+  mtPath(c, [[8, 21], [13, 20], [19, 22]], MT.rock.css[9]);
+  mtPath(c, [[10, 26], [17, 26], [21, 25]], MT.rock.css[7]);
+  mtPath(c, [[24, 19], [26, 23]], MT.rock.css[4]);
+  // marcas de cincel
+  mtPx(c, 11, 19, 1, 4, MT.rock.css[3]); mtPx(c, 14, 19, 1, 3, MT.rock.css[3]); mtPx(c, 18, 19, 1, 5, MT.rock.css[4]);
+  mtPx(c, 20, 19, 1, 2, MT.rock.css[2]); mtPx(c, 7, 23, 1, 3, MT.rock.css[2]);
+  // esquina rota
+  mtPx(c, 26, 25, 2, 2, MT.rock.css[4]); mtPx(c, 27, 27, 1, 1, MT.rock.css[3]);
+  // musgo en la base
+  mtPx(c, 6, 29, 3, 1, MT.moss.css[2]); mtPx(c, 19, 29, 3, 1, MT.moss.css[2]);
+}
+export function drawQuarryRock(ctx, x, y, s) {
+  const cv = mtSprite('quarry_rock', mtDrawQuarryRock, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
+}
+
+/* --- Peñasco común --- */
+function mtDrawBoulder(c) {
+  mtShadow(c, 16, 28, 11.5, 3, 0.36);
+  const sil = [[4, 29], [5, 20], [8, 14], [13, 10], [19, 11], [24, 15], [27, 21], [28, 29]];
+  mtFillPoly(c, mtGrowPoly(sil, 16, 29, 1.06, 1.05), MT.rock.css[0]);
+  mtDomeFill(c, sil, 15, 22, 13, 13, MT.rock.css.slice(1, 8), 0.26, 4.9);
+  mtLine(c, 5, 20, 8, 15, MT.rock.css[8]); mtLine(c, 8, 15, 13, 11, MT.rock.css[9]); mtLine(c, 13, 11, 19, 12, MT.rock.css[8]);
+  mtLine(c, 24, 16, 27, 21, MT.rock.css[3]);
+  // musgo
+  mtPx(c, 10, 12, 6, 1, MT.moss.css[2]); mtPx(c, 11, 11, 4, 1, MT.moss.css[3]); mtPx(c, 9, 13, 5, 1, MT.moss.css[1]);
+  // grieta
+  mtLine(c, 16, 16, 15, 20, MT.rock.css[2]); mtLine(c, 15, 20, 17, 23, MT.rock.css[1]);
+}
+export function drawMountainBoulderSprite(ctx, x, y, s) {
+  const cv = mtSprite('boulder', mtDrawBoulder, 32);
+  ctx.drawImage(cv, Math.round(x), Math.round(y), s, s);
 }
 
 export function drawSpiceBush(ctx, x, y, s) {
@@ -7419,19 +7992,4 @@ export function drawSpiceBush(ctx, x, y, s) {
   ctx.fillRect(x + u * 9, y + u * 6.5, u * 1.5, u * 1.5);
   ctx.fillStyle = '#facc15';
   ctx.fillRect(x + u * 7.2, y + u * 8.8, u * 1.4, u * 1.4);
-}
-
-export function drawHighMine(ctx, x, y, s) {
-  const u = Math.max(1.8, s / 16);
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(x + u * 1.2, y + u * 1.2, s - u * 2.4, s - u * 2);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(x + u * 1.2, y + u * 1.2, s - u * 2.4, u * 1.8);
-  ctx.fillStyle = '#09090b';
-  ctx.fillRect(x + u * 3.8, y + u * 4.5, s - u * 7.6, s - u * 5.5);
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(x + u * 3.2, y + u * 4, u * 1.5, s - u * 5);
-  ctx.fillRect(x + s - u * 4.7, y + u * 4, u * 1.5, s - u * 5);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(x + u * 5.4, y + u * 5.8, u * 1.8, u * 1.8);
 }

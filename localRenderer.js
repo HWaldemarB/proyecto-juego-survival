@@ -21,9 +21,15 @@ import {
   drawCliffWall,
   drawHighMine,
   drawIronVein,
+  drawMountainEdge,
+  drawMountainReliefFace,
   drawSpiceBush,
   drawMineShaft,
   drawQuarryRock,
+  mtnRockColor,
+  mtnRockDetail,
+  mtnTundraColor,
+  mtnTundraDetail,
   drawCactus,
   drawFaunaSprite,
   drawMushroom,
@@ -138,7 +144,8 @@ function tgTerrainId(tile) {
     case 'Bosque Templado': case 'Bosque Húmedo': case 'Bosque Estacional': case 'Selva Tropical': return 'forest';
     case 'Sabana': case 'Matorral Seco': case 'Estepa Templada': return 'savanna';
     case 'Desierto Árido': return 'desert';
-    case 'Cumbres Nevadas': case 'Casquete Glacial': return 'snow';
+    case 'Cumbres Nevadas': return 'rock';
+    case 'Casquete Glacial': return 'snow';
     case 'Pantano / Humedal': return 'marsh';
     case 'Taiga Boreal': return 'taiga';
     case 'Tundra': case 'Estepa Fría': return 'tundra';
@@ -147,7 +154,9 @@ function tgTerrainId(tile) {
   }
 }
 
-function tgTerrainColor(id, x, y) {
+function tgTerrainColor(id, x, y, tempC) {
+  if (id === 'rock') return mtnRockColor(x, y, tempC === undefined ? 10 : tempC);
+  if (id === 'tundra') return mtnTundraColor(x, y);
   const t = TER[id], ramp = t.ramp, n = ramp.length;
   const v = tgFbm(x * 0.03 + t.seed * 7.1, y * 0.03 + t.seed * 3.3, 3);
   const lo = t.lo || 0, sp = t.spread === undefined ? (n - 1) : t.spread;
@@ -491,8 +500,10 @@ function tgRiverFlow(nb) {
 
 const tgTileCache = new Map();
 const TG_TILE_MAX = 700;
-function tgGetTile(id, tx, ty, nb) {
-  const key = id + ':' + tx + ':' + ty + ':' + nb.join('');
+function tgGetTile(id, tx, ty, nb, tempC) {
+  const tC = tempC === undefined ? 10 : tempC;
+  const cold = (id === 'rock' && tC <= -2) ? 1 : 0;
+  const key = id + ':' + tx + ':' + ty + ':' + cold + ':' + nb.join('');
   const hit = tgTileCache.get(key);
   if (hit) {
     tgTileCache.delete(key);
@@ -521,7 +532,7 @@ function tgGetTile(id, tx, ty, nb) {
         sdArr[i] = sd;
         let col;
         if (TER[idA].kind !== 'water') {
-          col = tgTerrainColor(idA, gx, gy);
+          col = tgTerrainColor(idA, gx, gy, tC);
           if (sd < 2.2) { const k = sd < 1.0 ? 0.84 : 0.92; col = [col[0] * k * 0.94, col[1] * k * 0.99, col[2] * k * 1.1]; }
           wt[i] = 0;
         } else {
@@ -555,12 +566,12 @@ function tgGetTile(id, tx, ty, nb) {
           const sd = tgShoreDistance(lx, ly, nb);
           col = tgWaterColor(TER[idA], sd, gx, gy);
         } else {
-          col = tgTerrainColor(idA, gx, gy);
+          col = tgTerrainColor(idA, gx, gy, tC);
           const tB = TER[nid];
           if (nid !== idA && tB.kind !== 'water' && dE < 12) {
             const wA = tgClamp((12 - dE) / 5, 0, 1);
             const dW = dE + ((tgVnoise(gx * 0.17 + 11.3, gy * 0.17 + 7.9) - 0.5) * 13 + (tgVnoise(gx * 0.5 + 3.1, gy * 0.5 + 9.4) - 0.5) * 3) * wA;
-            if (dW < 0) col = tgTerrainColor(nid, gx, gy);
+            if (dW < 0) col = tgTerrainColor(nid, gx, gy, tC);
           }
           if (dE < 2.2 && TER[nid].kind === 'water') {
             const dR = dE + (tgVnoise(gx * 0.3 + 21.1, gy * 0.3 + 4.4) - 0.5) * 3.4;
@@ -572,8 +583,14 @@ function tgGetTile(id, tx, ty, nb) {
       }
     }
     c.putImageData(img, 0, 0);
-    const det = T.det ? TG_DETAIL[T.det] : null;
-    if (det) det(c, 0, 0, tx, ty);
+    if (id === 'rock') {
+      mtnRockDetail(c, 0, 0, tx, ty, tC);
+    } else if (id === 'tundra') {
+      mtnTundraDetail(c, 0, 0, tx, ty);
+    } else {
+      const det = T.det ? TG_DETAIL[T.det] : null;
+      if (det) det(c, 0, 0, tx, ty);
+    }
   }
   tgTileCache.set(key, entry);
   if (tgTileCache.size > TG_TILE_MAX) tgTileCache.delete(tgTileCache.keys().next().value);
@@ -710,7 +727,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           g.fillRect(bx, by, tileSize + 1, tileSize + 1);
         } else {
           const tile = grid[row + 1][col + 1];
-          const entry = tgGetTile(tgTerrainId(tile), tx, ty, tgNeighborIds(grid, row, col));
+          const entry = tgGetTile(tgTerrainId(tile), tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
           g.drawImage(entry.cv, bx, by, tileSize, tileSize);
         }
       }
@@ -733,7 +750,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       if (!tTile && !(pTile && pTile.isPier) && !isUnderground) {
         const id = tgTerrainId(tile);
         if (TER[id].kind === 'water') {
-          const entry = tgGetTile(id, tx, ty, tgNeighborIds(grid, row, col));
+          const entry = tgGetTile(id, tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
           if (entry.frames) ctx.drawImage(entry.frames[waterFrame], screenX, screenY, tileSize, tileSize);
         }
       }
@@ -756,7 +773,6 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   }
 
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
-  const cliffH = Math.max(7, Math.floor(tileSize * 0.36));
   let playerDrawn = false;
 
   for (let row = 0; row < rows; row++) {
@@ -774,28 +790,11 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
       if (!isUnderground && tile.elev > 0) {
         if (tile.z < south.z) {
-          ctx.fillStyle = 'rgba(0,0,0,0.28)';
-          ctx.fillRect(screenX, screenY + tileSize, tileSize + 1, Math.max(4, Math.floor(cliffH * 0.45)));
-          ctx.fillStyle = '#44403c';
-          ctx.fillRect(screenX, screenY + tileSize - cliffH, tileSize + 1, cliffH);
-          ctx.fillStyle = '#67615b';
-          ctx.fillRect(screenX, screenY + tileSize - cliffH, tileSize + 1, Math.max(2, Math.floor(cliffH * 0.28)));
-          ctx.fillStyle = '#292524';
-          ctx.fillRect(screenX, screenY + tileSize - 2, tileSize + 1, 2);
+          drawMountainReliefFace(ctx, screenX, screenY, tileSize, tile.tempC, tx, south.z - tile.z);
         }
-        const bevel = Math.max(2, Math.floor(tileSize * 0.1));
-        if (tile.z < east.z) {
-          ctx.fillStyle = 'rgba(28, 25, 23, 0.55)';
-          ctx.fillRect(screenX + tileSize - bevel, screenY, bevel, tileSize + 1);
-        }
-        if (tile.z < west.z) {
-          ctx.fillStyle = 'rgba(214, 211, 209, 0.35)';
-          ctx.fillRect(screenX, screenY, bevel, tileSize + 1);
-        }
-        if (tile.z < north.z) {
-          ctx.fillStyle = 'rgba(214, 211, 209, 0.42)';
-          ctx.fillRect(screenX, screenY, tileSize + 1, bevel);
-        }
+        if (tile.z < east.z) drawMountainEdge(ctx, screenX, screenY, tileSize, 'east', tx, ty);
+        if (tile.z < west.z) drawMountainEdge(ctx, screenX, screenY, tileSize, 'west', tx, ty);
+        if (tile.z < north.z) drawMountainEdge(ctx, screenX, screenY, tileSize, 'north', tx, ty);
       }
 
       const struct = structMap.get(`${tx},${ty}`);
@@ -811,7 +810,17 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx);
         }
         if (tTile.prop) {
-          drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
+          if (tTile.prop === 'mountain_wall') {
+            const esMacizo = (nx, ny) => {
+              const q = townLayout.tiles.get(`${nx},${ny}`);
+              return !!(q && q.prop === 'mountain_wall');
+            };
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
+              [esMacizo(tx, ty - 1), esMacizo(tx, ty + 1), esMacizo(tx + 1, ty), esMacizo(tx - 1, ty)],
+              tile.tempC);
+          } else {
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
+          }
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -873,7 +882,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             if (!nodeState.depleted) drawBoulder(ctx, screenX, screenY, tileSize);
             break;
           case 'cliff_wall':
-            drawCliffWall(ctx, screenX, screenY, tileSize, tile.tempC);
+            drawCliffWall(ctx, screenX, screenY, tileSize, tile.tempC, tx);
             break;
           case 'quarry_rock':
             if (!nodeState.depleted) drawQuarryRock(ctx, screenX, screenY, tileSize);
@@ -886,7 +895,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             else drawMineShaft(ctx, screenX, screenY, tileSize);
             break;
           case 'iron_vein':
-            if (!nodeState.depleted) drawIronVein(ctx, screenX, screenY, tileSize);
+            drawIronVein(ctx, screenX, screenY, tileSize, nodeState.depleted);
             break;
           case 'spice_bush':
             if (!nodeState.depleted) drawSpiceBush(ctx, screenX, screenY, tileSize);
