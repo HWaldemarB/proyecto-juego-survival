@@ -4425,92 +4425,427 @@ export function drawVillagerSprite(ctx, x, y, s, npc) {
   ctx.restore();
 }
 
-// --- Arquitectura multi-tile de ciudades estilo Tibia ---
-export function drawTownFloor(ctx, x, y, s, floorType) {
-  const u = Math.max(1.5, s / 16);
-  if (floorType === 'pier') {
-    // Dejar ver el agua entre tablones y pilotes laterales del muelle
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(x, y + u * 1.5, s + 1, s - u * 3);
-    ctx.fillStyle = '#92400e';
-    for (let i = 0; i < 4; i++) {
-      ctx.fillRect(x + i * (s / 4) + 1, y + u * 2, s / 4 - 2, s - u * 4);
-    }
-    ctx.fillStyle = '#b45309';
-    ctx.fillRect(x + 1, y + u * 2, s - 2, u * 1.2);
-    return;
+/* =====================================================================
+   Terrenos pixel art de pueblo (32×32 lógicos): 9 pisos y 4 paredes.
+   Patrones y muros de la propuesta aprobada, cacheados por tile para
+   no recalcular píxeles en cada frame.
+   ===================================================================== */
+function tsHash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return n - Math.floor(n); }
+function tsVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = tsHash(ix, iy), b = tsHash(ix + 1, iy), c = tsHash(ix, iy + 1), d = tsHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tsFbm(x, y, oct = 3) {
+  let v = 0, a = 0.5, f = 1, s = 0;
+  for (let i = 0; i < oct; i++) { v += a * tsVnoise(x * f, y * f); s += a; f *= 2.03; a *= 0.5; }
+  return v / s;
+}
+function tsClamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function tsC(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function tsR() { const o = []; for (let i = 0; i < arguments.length; i++) o.push(tsC(arguments[i])); return o; }
+const TS_RAMP = {
+  stone: tsR('#222c39', '#2e3947', '#3b4756', '#4a5766', '#5b6979', '#6f7d8d', '#8694a3'),
+  copper: tsR('#3a2418', '#52301c', '#6e3f22', '#8c5129', '#a96633', '#c47d44', '#dda15f'),
+  wood: tsR('#2a1a12', '#3d2718', '#523521', '#6a462b', '#845a37', '#9e7046'),
+  marble: tsR('#5c6878', '#7c8898', '#9aa6b4', '#b8c2cd', '#d3dae1', '#e9edf0'),
+  basalt: tsR('#10161f', '#1a222d', '#252f3c', '#323d4c', '#414d5d', '#525f70'),
+  dirt: tsR('#33251a', '#443121', '#563f2a', '#6a4e34', '#7f5f40', '#94734f'),
+  depot: tsR('#1c2634', '#263244', '#334256', '#42546c', '#54677f'),
+  elfwood: tsR('#3a2a14', '#523a1a', '#6d4d22', '#8a632c', '#a87b38', '#c49448'),
+  elfmoss: tsR('#12261c', '#1a3325', '#23422e', '#2e5337', '#3a6542')
+};
+const TS_K = {
+  seam: tsC('#131b25'), mortar: tsC('#111923'), dark: tsC('#0b1119'),
+  moss: tsC('#2f4a35'), moss2: tsC('#3e5f3f'),
+  copper: tsC('#c98452'), copperL: tsC('#dda15f'), copperD: tsC('#8c5129')
+};
+
+/* --- Patrones de piso (coordenadas globales: continuidad entre tiles) --- */
+function tsPCobble(x, y) {
+  const rowH = 11, row = Math.floor(y / rowH);
+  const wob = Math.sin(row * 1.9) * 1.6;
+  const off = (row & 1) ? 6 : 0;
+  const col = Math.floor((x + off + wob) / 12);
+  const sx = (x + off + wob) - col * 12, sy = y - row * rowH;
+  const ax = Math.min(sx, 11 - sx), ay = Math.min(sy, 10 - sy);
+  let rim = Math.min(ax, ay), inside = true;
+  if (ax < 3 && ay < 3) { const cd = Math.hypot(3 - ax, 3 - ay); inside = cd <= 3.2; rim = 3.2 - cd; }
+  const r = tsHash(col * 1.7 + row * 3.1, row * 2.3 + 1.1);
+  if (!inside || rim < 0.6) {
+    if (r > 0.84 && ay < 1.4 && tsHash(x * 0.9, y * 1.3) > 0.42) return TS_K.moss;
+    if (r > 0.9 && ay < 1.6 && rim < 1.1 && tsHash(x * 1.1 + 3, y * 0.9 + 1) > 0.45) return TS_K.copperD;
+    const n = Math.floor(tsHash(x, y) * 6);
+    return [17 + n, 25 + n, 35 + n];
   }
-  if (floorType === 'depot') {
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(x + 1, y + 1, s / 2 - 2, s / 2 - 2);
-    ctx.fillRect(x + s / 2 + 1, y + s / 2 + 1, s / 2 - 2, s / 2 - 2);
-    return;
+  let k = 1 + Math.floor(r * 3);
+  if (r > 0.93) k = 0;
+  const g = tsHash(x * 1.3 + 7, y * 1.7 + 3);
+  if (g > 0.9) k++; else if (g < 0.1) k--;
+  if (rim < 1.6) {
+    if (sy <= 1) k += 1;
+    else if (sx <= 1) k += 0.5;
+    else if (sy >= 9) k -= 1;
+    else k -= 0.5;
   }
-  if (floorType === 'wood') {
-    ctx.fillStyle = '#5c3a21';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#71492a';
-    ctx.fillRect(x + 1, y + 1, s - 2, s / 2 - 2);
-    ctx.fillRect(x + 1, y + s / 2 + 1, s - 2, s / 2 - 2);
-    return;
+  if (sy === 1 && sx > 2 && sx < 9) k++;
+  k = tsClamp(Math.round(k), 0, 6);
+  return TS_RAMP.stone[k];
+}
+function tsPWood(x, y) {
+  const rowH = 8, row = Math.floor(y / rowH), sy = y - row * rowH;
+  const off = Math.floor(tsHash(row * 3.7, row * 1.3) * 29);
+  const segLen = 26 + Math.floor(tsHash(row * 1.1, row * 7.7) * 12);
+  const seg = Math.floor((x + off) / segLen);
+  const sx = (x + off) - seg * segLen;
+  if (sy === 0 || sx === 0) return TS_K.seam;
+  if (sy === 7) return tsC('#22140d');
+  const r = tsHash(seg * 2.1 + row * 5.3, row * 1.9 + 2.2);
+  let k = 1 + Math.floor(r * 2.6);
+  const grain = tsVnoise(x * 0.28 + row * 13.1, y * 0.85 + row * 3.3);
+  if (grain > 0.62) k++; else if (grain < 0.3) k--;
+  if (sx === 1 || sy === 1) k++;
+  if (sy === 6) k--;
+  if (r > 0.84) {
+    const kx = 4 + Math.floor(tsHash(seg + row * 3, 1.7) * (segLen - 10));
+    const d = Math.hypot((sx - kx) * 0.6, sy - 3);
+    if (d < 1.5) k -= 2; else if (d < 2.6) k--;
   }
-  if (floorType === 'marble') {
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(x + 1, y + 1, s / 2 - 1, s / 2 - 1);
-    ctx.fillRect(x + s / 2, y + s / 2, s / 2 - 1, s / 2 - 1);
-    ctx.fillStyle = 'rgba(234,179,8,0.22)';
-    ctx.fillRect(x + s / 2 - 1, y, 2, s);
-    return;
+  k = tsClamp(Math.round(k), 0, 5);
+  return TS_RAMP.wood[k];
+}
+function tsPMarble(x, y) {
+  const rowH = 16, row = Math.floor(y / rowH), sy = y - row * rowH;
+  const off = (row & 1) ? 16 : 0;
+  const col = Math.floor((x + off) / 32), sx = (x + off) - col * 32;
+  if (sx === 0 || sy === 0) return (sx === 0 && tsHash(y * 0.9, row * 3.3) > 0.72) ? TS_K.copper : tsC('#3c4857');
+  let k = ((row + col) & 1) ? 2 : 4;
+  const v = tsFbm(x * 0.045 + col * 5.7, y * 0.07 + row * 3.1, 3);
+  const vv = Math.abs(v - 0.5);
+  if (vv < 0.016) k = 1; else if (vv < 0.03) k = Math.max(0, k - 1);
+  const sh = (x * 0.6 + y * 0.9 + col * 17 + row * 31) % 46;
+  if (sh < 7) k++;
+  if (sx === 1 || sy === 1) k++;
+  if (sy === 15 || sx === 31) k--;
+  k = tsClamp(Math.round(k), 0, 5);
+  return TS_RAMP.marble[k];
+}
+function tsPBasalt(x, y) {
+  const rowH = 12, row = Math.floor(y / rowH), sy = y - row * rowH;
+  const wob = Math.sin(row * 2.3) * 1.2;
+  const off = (row & 1) ? 8 : 0;
+  const col = Math.floor((x + off + wob) / 17), sx = (x + off + wob) - col * 17;
+  const ax = Math.min(sx, 16 - sx), ay = Math.min(sy, 11 - sy);
+  let rim = Math.min(ax, ay), inside = true;
+  if (ax < 2 && ay < 2) { const cd = Math.hypot(2 - ax, 2 - ay); inside = cd <= 2.2; rim = 2.2 - cd; }
+  const r = tsHash(col * 1.9 + row * 2.7, row * 3.1 + 0.7);
+  if (!inside || rim < 0.6) {
+    if (r > 0.86) return TS_K.moss;
+    return TS_K.dark;
   }
-  if (floorType === 'basalt') {
-    ctx.fillStyle = '#292524';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#44403c';
-    ctx.fillRect(x + 1, y + 1, s / 2 - 2, s / 2 - 2);
-    ctx.fillRect(x + s / 2 + 1, y + s / 2 + 1, s / 2 - 2, s / 2 - 2);
-    return;
+  let k = 1 + Math.floor(r * 2.4);
+  const g = tsHash(x * 1.7 + 3, y * 1.3 + 9);
+  if (g > 0.92) k++; else if (g < 0.08) k--;
+  if (rim < 1.5) {
+    if (sy <= 1) k += 1;
+    else if (sy >= 10) k -= 1;
+    else if (sx >= 15) k -= 1;
   }
-  if (floorType === 'dirt_plaza') {
-    ctx.fillStyle = '#573b26';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#6b472d';
-    ctx.fillRect(x + u * 2, y + u * 2, u * 5, u * 4);
-    ctx.fillRect(x + u * 8, y + u * 9, u * 5, u * 4);
-    return;
+  k = tsClamp(Math.round(k), 0, 5);
+  if (r > 0.9 && rim > 1.5 && rim < 3.2 && tsHash(x * 2.3, y * 2.9) > 0.55) return TS_K.copper;
+  return TS_RAMP.basalt[k];
+}
+function tsPPlaza(x, y) {
+  const v = tsFbm(x * 0.035 + 4.1, y * 0.035 + 8.3, 3);
+  let k = Math.round(tsClamp((v - 0.28) / 0.44, 0, 1) * 5);
+  const g = tsHash(x * 1.9 + 1, y * 1.3 + 5);
+  if (g > 0.9) k++; else if (g < 0.1) k--;
+  const m = tsFbm(x * 0.07 + 21, y * 0.07 + 13, 2);
+  if (m > 0.62) k--;
+  k = tsClamp(k, 0, 5);
+  return TS_RAMP.dirt[k];
+}
+function tsPPier(x, y) {
+  const col = Math.floor(x / 11), sx = x - col * 11;
+  const jy = (y + Math.floor(tsHash(col * 1.7, col * 3.1) * 40)) % 40;
+  if (sx === 0 || sx === 10) return tsC('#0c1a29');
+  if (jy === 0) return tsC('#0c1a29');
+  if (jy === 4 && (sx === 3 || sx === 7)) return TS_K.copperL;
+  if (sx === 1) return TS_RAMP.wood[5];
+  let k = 2;
+  const g = tsVnoise(x * 0.7 + col * 9.1, y * 0.22);
+  if (g > 0.6) k++; else if (g < 0.3) k--;
+  if (sx === 9) k--;
+  if (jy === 1) k++;
+  k = tsClamp(Math.round(k), 0, 5);
+  return TS_RAMP.wood[k];
+}
+function tsPDepot(x, y) {
+  const cx = Math.floor(x / 16), cy = Math.floor(y / 16), sx = x - cx * 16, sy = y - cy * 16;
+  if (sx === 0 || sy === 0) return tsC('#141d29');
+  if ((sx === 3 && sy === 3) || (sx === 12 && sy === 12)) return TS_K.copper;
+  let k = ((cx + cy) & 1) ? 2 : 3;
+  const g = tsHash(x * 1.1 + 3, y * 1.3 + 7);
+  if (g > 0.9) k++; else if (g < 0.1) k--;
+  if (sy === 1 || sx === 1) k++;
+  if (sy === 15 || sx === 15) k--;
+  k = tsClamp(k, 0, 4);
+  return TS_RAMP.depot[k];
+}
+function tsPElfWood(x, y) {
+  const rowH = 8, row = Math.floor(y / rowH), sy = y - row * rowH;
+  const off = Math.floor(tsHash(row * 2.3, row * 1.7) * 24);
+  const segLen = 30, seg = Math.floor((x + off) / segLen), sx = (x + off) - seg * segLen;
+  if (sy === 0 || sx === 0) return tsC('#20170d');
+  if (sy === 7) return tsC('#3a2a14');
+  let k = 1 + Math.floor(tsHash(seg * 1.3 + row * 3.7, row * 1.1) * 2.5);
+  const grain = tsVnoise(x * 0.3 + row * 7.7, y * 0.9);
+  if (grain > 0.6) k++; else if (grain < 0.3) k--;
+  if (sy === 1) k++;
+  if (tsHash(seg * 3.1 + row * 5, row * 2.3) > 0.8) {
+    const lx = 5 + Math.floor(tsHash(seg + row * 3, 9.1) * 18);
+    const d = Math.abs(sx - lx) + Math.abs(sy - 4);
+    if (d < 1) return tsC('#88a45f');
+    if (d < 2) k--;
   }
-  if (floorType === 'elf_wood') {
-    ctx.fillStyle = '#854d0e';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#a16207';
-    ctx.fillRect(x + 1, y + 1, s - 2, s / 2 - 2);
-    ctx.fillRect(x + 1, y + s / 2 + 1, s - 2, s / 2 - 2);
-    return;
+  k = tsClamp(Math.round(k), 0, 5);
+  return TS_RAMP.elfwood[k];
+}
+function tsPElfMoss(x, y) {
+  const v = tsFbm(x * 0.04 + 7.1, y * 0.04 + 2.3, 3);
+  let k = Math.round(tsClamp((v - 0.28) / 0.44, 0, 1) * 4);
+  const g = tsHash(x * 1.7 + 9, y * 1.9 + 3);
+  if (g > 0.9) k++; else if (g < 0.1) k--;
+  k = tsClamp(k, 0, 4);
+  return TS_RAMP.elfmoss[k];
+}
+const TS_FLOOR_PATTERNS = {
+  cobble: tsPCobble, wood: tsPWood, marble: tsPMarble, basalt: tsPBasalt,
+  plaza: tsPPlaza, pier: tsPPier, depot: tsPDepot, elf_wood: tsPElfWood, elf_moss: tsPElfMoss
+};
+
+/* --- Detalles de piso (piedritas, flores, rajaduras) --- */
+function tsPx(ctx, x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); }
+function tsTuft(ctx, x, y, seed) {
+  const v = Math.floor(seed * 97) % 3, h = 2 + Math.floor(seed * 2);
+  tsPx(ctx, x + 1, y + h + 1, 3, 1, 'rgba(10,18,14,.20)');
+  if (v === 0) {
+    tsPx(ctx, x, y + 2, 1, h - 1, '#456e44'); tsPx(ctx, x + 1, y + 1, 1, h, '#4e7848'); tsPx(ctx, x + 2, y + 2, 1, h - 1, '#3f6a41');
+    tsPx(ctx, x, y + 2, 1, 1, '#94bd6c'); tsPx(ctx, x + 1, y + 1, 1, 1, '#9cc776'); tsPx(ctx, x + 2, y + 2, 1, 1, '#84ad62');
+  } else if (v === 1) {
+    tsPx(ctx, x + 1, y, 1, h + 1, '#4e7848'); tsPx(ctx, x + 1, y, 1, 2, '#9cc776');
+    tsPx(ctx, x, y + 3, 1, h - 1, '#3f6a41'); tsPx(ctx, x + 2, y + 3, 1, h - 1, '#3f6a41');
+  } else {
+    tsPx(ctx, x, y + 1, 1, h, '#456e44'); tsPx(ctx, x, y + 1, 1, 1, '#94bd6c');
+    tsPx(ctx, x + 1, y + 2, 1, h, '#4e7848'); tsPx(ctx, x + 1, y + 2, 1, 1, '#84ad62');
+    tsPx(ctx, x + 2, y + 3, 1, h - 1, '#3a6040');
   }
-  if (floorType === 'elf_moss') {
-    ctx.fillStyle = '#14532d';
-    ctx.fillRect(x, y, s + 1, s + 1);
-    ctx.fillStyle = '#166534';
-    ctx.fillRect(x + u * 2, y + u * 2, u * 6, u * 5);
-    ctx.fillRect(x + u * 8, y + u * 8, u * 6, u * 5);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(x + u * 4, y + u * 11, u * 1.4, u * 1.4);
-    return;
+}
+function tsDPlaza(ctx, x0, y0, tx, ty) {
+  const r = tsHash(tx * 3.9, ty * 6.3);
+  if (r > 0.5) {
+    const sx = x0 + 8 + Math.floor(tsHash(tx * 1.3, ty * 7.1) * 14), sy = y0 + 8 + Math.floor(tsHash(tx * 5.7, ty * 2.3) * 12);
+    tsPx(ctx, sx, sy, 2, 3, 'rgba(18,14,12,.38)'); tsPx(ctx, sx + 4, sy + 4, 2, 3, 'rgba(18,14,12,.38)');
   }
-  // Calle empedrada (cobble)
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(x, y, s + 1, s + 1);
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(x + u, y + u, u * 6, u * 5);
-  ctx.fillRect(x + u * 8, y + u * 2, u * 6, u * 4);
-  ctx.fillRect(x + u * 2, y + u * 8, u * 5, u * 6);
-  ctx.fillRect(x + u * 8, y + u * 7, u * 6, u * 7);
+  if (r < 0.45) {
+    const sx = x0 + 5 + Math.floor(tsHash(tx * 7.7, ty * 3.1) * 20), sy = y0 + 7 + Math.floor(tsHash(tx * 2.1, ty * 8.9) * 18);
+    tsPx(ctx, sx + 1, sy + 1, 3, 1, 'rgba(12,10,8,.4)'); tsPx(ctx, sx, sy, 2, 1, '#8b99a6'); tsPx(ctx, sx, sy + 1, 2, 1, '#5b6979');
+  }
+  if (tsHash(tx * 6.7, ty * 1.9) > 0.8) tsTuft(ctx, x0 + 10 + Math.floor(tsHash(tx * 4.3, ty * 2.7) * 12), y0 + 14, 0.3);
+}
+function tsDElfMoss(ctx, x0, y0, tx, ty) {
+  if (tsHash(tx * 4.1, ty * 7.3) > 0.62) {
+    const sx = x0 + 5 + Math.floor(tsHash(tx * 2.9, ty * 1.7) * 20), sy = y0 + 8 + Math.floor(tsHash(tx * 8.3, ty * 5.1) * 16);
+    tsPx(ctx, sx, sy, 1, 1, '#d8e89a'); tsPx(ctx, sx - 1, sy + 1, 3, 1, '#9fbf6a'); tsPx(ctx, sx, sy + 2, 1, 1, '#5b7f4c'); tsPx(ctx, sx, sy + 1, 1, 1, '#f2ffc8');
+  }
+  tsTuft(ctx, x0 + 6 + Math.floor(tsHash(tx * 3.3, ty * 5.9) * 18), y0 + 10 + Math.floor(tsHash(tx * 7.7, ty * 2.1) * 14), 0.35);
+}
+function tsDBasalt(ctx, x0, y0, tx, ty) {
+  if (tsHash(tx * 5.3, ty * 2.9) > 0.6) {
+    const sx = x0 + 7 + Math.floor(tsHash(tx * 1.9, ty * 6.1) * 14), sy = y0 + 8 + Math.floor(tsHash(tx * 8.3, ty * 3.7) * 12);
+    tsPx(ctx, sx, sy, 1, 3, '#0b1119'); tsPx(ctx, sx + 1, sy + 2, 2, 1, '#0b1119'); tsPx(ctx, sx + 1, sy, 1, 1, '#525f70');
+  }
+}
+const TS_FLOOR_DET = { plaza: tsDPlaza, elf_moss: tsDElfMoss, basalt: tsDBasalt };
+
+/* --- Paredes (tira de 32×40: 8 px de remate + 32 del tile) --- */
+function tsWStone(x, y) {
+  const S = TS_RAMP.stone;
+  if (y < 8) {
+    if (y === 0) return S[6];
+    if (y >= 6) return y === 6 ? tsC('#1a2330') : tsC('#131b26');
+    const bx = Math.floor(x / 18), lx = x - bx * 18;
+    let k = 4 + ((tsHash(bx * 1.7, 2.1) > 0.5) ? 1 : 0);
+    if (lx === 0) k = 2;
+    if (y === 1) k++;
+    if (y === 5) k--;
+    if (tsHash(x * 0.9 + bx * 3, y * 1.7) > 0.9) k--;
+    return S[tsClamp(k, 0, 6)];
+  }
+  const fy = y - 8;
+  const rowH = 9, row = Math.floor(fy / rowH), ly = fy - row * rowH;
+  const off = (row & 1) ? 7 : 0;
+  const bx = Math.floor((x + off) / 15), lx = (x + off) - bx * 15;
+  if (ly === 0 || lx === 0) {
+    if (tsFbm(x * 0.09 + 3, y * 0.09 + 7, 2) > 0.62) return TS_K.moss;
+    return tsC('#141c28');
+  }
+  const r = tsHash(bx * 2.1 + row * 3.3, row * 1.7 + 4);
+  let k = 3 + (r > 0.5 ? 1 : 0) + (r > 0.86 ? 1 : 0);
+  k += (fy < 8 ? 1 : 0) - (fy > 22 ? 1 : 0);
+  if (ly === 1) k++;
+  if (ly === rowH - 1) k--;
+  if (lx === 1) k += 0.5;
+  if (lx === 14) k -= 1;
+  if (r > 0.8 && lx > 4 && lx < 10 && ly > 2 && ly < 7 && ((lx + ly) % 4 === 0)) k -= 2;
+  if (fy > 24 && tsFbm(x * 0.08 + 11, y * 0.11 + 5, 2) > 0.56) return tsHash(x, y) > 0.5 ? TS_K.moss : TS_K.moss2;
+  if (r > 0.72 && ly === 3 && (lx === 4 || lx === 10)) return TS_K.copper;
+  k = tsClamp(Math.round(k), 0, 6);
+  return S[k];
+}
+function tsWDwarf(x, y) {
+  const S = TS_RAMP.basalt;
+  if (y < 8) {
+    if (y === 0) return tsC('#525f70');
+    if (y >= 6) return y === 6 ? tsC('#0d131c') : tsC('#080c12');
+    const bx = Math.floor(x / 16), lx = x - bx * 16;
+    let k = 3 + ((tsHash(bx * 2.3, 5.1) > 0.5) ? 1 : 0);
+    if (lx === 0) k = 1;
+    if (y === 1) k++;
+    if (y === 5) k--;
+    return S[tsClamp(k, 0, 5)];
+  }
+  const fy = y - 8;
+  if (fy >= 11 && fy <= 13) {
+    if (fy === 12) return tsC('#e3a56e');
+    if (fy === 11) return tsC('#c47d44');
+    return tsC('#8c5129');
+  }
+  const rowH = 13, row = Math.floor(fy / rowH), ly = fy - row * rowH;
+  const off = (row & 1) ? 10 : 0;
+  const bx = Math.floor((x + off) / 21), lx = (x + off) - bx * 21;
+  if (ly === 0 || lx === 0) return tsC('#0a0f16');
+  const r = tsHash(bx * 1.9 + row * 2.7, row * 3.1 + 0.7);
+  let k = 2 + (r > 0.5 ? 1 : 0);
+  k += (fy < 10 ? 1 : 0) - (fy > 28 ? 1 : 0);
+  if (ly === 1) k++;
+  if (ly === rowH - 1) k--;
+  if (lx === 1) k++;
+  if (lx === 20) k -= 1;
+  if (r > 0.82 && ly === 4 && (lx === 5 || lx === 15)) return TS_K.copperL;
+  if (fy > 26 && tsFbm(x * 0.09 + 31, y * 0.12 + 2, 2) > 0.6) return TS_K.moss;
+  k = tsClamp(Math.round(k), 0, 5);
+  return S[k];
+}
+function tsWPalisade(x, y) {
+  const W = TS_RAMP.wood;
+  const col = Math.floor(x / 11), lx = x - col * 11;
+  const topY = 2 + Math.floor(tsHash(col * 1.3, 7.7) * 3);
+  if (lx === 0 || lx === 10) return tsC('#1a120c');
+  if (y < topY) return null;
+  const dx = Math.abs(lx - 5);
+  if (y === topY && dx > 3) return null;
+  if (y === topY + 1 && dx > 4) return null;
+  if (y >= 38) return tsC('#1a120c');
+  if (y === 20) return (lx === 3 || lx === 7) ? TS_K.copperL : tsC('#c47d44');
+  if (y === 21) return tsC('#8c5129');
+  let k = 2;
+  const grain = tsVnoise(x * 0.75 + col * 5.3, y * 0.16);
+  if (grain > 0.6) k++; else if (grain < 0.32) k--;
+  if (lx === 1) k++;
+  if (lx === 9) k--;
+  if (y === topY || y === topY + 1) k++;
+  if (y === 22) k--;
+  k = tsClamp(Math.round(k), 0, 5);
+  return W[k];
+}
+function tsWElf(x, y) {
+  const W = TS_RAMP.wood, M = TS_RAMP.elfmoss;
+  if (y < 9) {
+    const v = tsFbm(x * 0.09 + 5, y * 0.14 + 2, 2);
+    let k = Math.round(tsClamp((v - 0.2) / 0.6, 0, 1) * 4);
+    if (y === 0) k = 4;
+    if (y === 8) k = Math.max(0, k - 1);
+    return [M[k][0], M[k][1] + 8, M[k][2] + 4];
+  }
+  const fy = y - 9;
+  const g = Math.sin(x * 0.55 + Math.sin(y * 0.11) * 1.6) * 0.5 + 0.5;
+  let k = 2 + Math.round(g * 1.6);
+  const v = tsVnoise(x * 0.5 + 7, y * 0.12 + 3);
+  if (v > 0.62) k++; else if (v < 0.3) k--;
+  if (y === 9) k = 0;
+  if (fy > 24 && tsFbm(x * 0.1 + 13, y * 0.1 + 8, 2) > 0.55) return TS_K.moss;
+  if (tsHash(Math.floor(x / 6) * 1.7, 3.3) > 0.86 && (y % 13) === 6) return tsC('#2a1a12');
+  k = tsClamp(Math.round(k), 0, 5);
+  return W[k];
 }
 
-export function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone') {
+/* --- Cachés de tiles lógicos --- */
+const tsFloorCache = new Map();
+const TS_FLOOR_CACHE_MAX = 900;
+function tsGetFloorTile(type, tx, ty) {
+  const key = `${type}:${tx},${ty}`;
+  const hit = tsFloorCache.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 32;
+  const c = cv.getContext('2d');
+  const img = c.createImageData(32, 32), d = img.data;
+  const pat = TS_FLOOR_PATTERNS[type] || tsPCobble;
+  const gx0 = tx * 32, gy0 = ty * 32;
+  for (let ly = 0; ly < 32; ly++) {
+    for (let lx = 0; lx < 32; lx++) {
+      const col = pat(gx0 + lx, gy0 + ly);
+      const i = (ly * 32 + lx) * 4;
+      d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+    }
+  }
+  c.putImageData(img, 0, 0);
+  const det = TS_FLOOR_DET[type];
+  if (det) det(c, 0, 0, tx, ty);
+  tsFloorCache.delete(key);
+  tsFloorCache.set(key, cv);
+  if (tsFloorCache.size > TS_FLOOR_CACHE_MAX) tsFloorCache.delete(tsFloorCache.keys().next().value);
+  return cv;
+}
+const tsWallCache = new Map();
+const TS_WALL_CACHE_MAX = 220;
+function tsGetWallStrip(style, tx) {
+  const key = `${style}:${tx}`;
+  const hit = tsWallCache.get(key);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 40;
+  const c = cv.getContext('2d');
+  const img = c.createImageData(32, 40), d = img.data;
+  const fn = style === 'dwarf' ? tsWDwarf : style === 'palisade' ? tsWPalisade : style === 'elf' ? tsWElf : tsWStone;
+  const gx0 = tx * 32;
+  for (let y = 0; y < 40; y++) {
+    for (let lx = 0; lx < 32; lx++) {
+      const col = fn(gx0 + lx, y);
+      if (!col) continue;
+      const i = (y * 32 + lx) * 4;
+      d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+    }
+  }
+  c.putImageData(img, 0, 0);
+  tsWallCache.delete(key);
+  tsWallCache.set(key, cv);
+  if (tsWallCache.size > TS_WALL_CACHE_MAX) tsWallCache.delete(tsWallCache.keys().next().value);
+  return cv;
+}
+
+export function drawTownFloor(ctx, x, y, s, floorType, tx = 0, ty = 0) {
+  const type = floorType === 'dirt_plaza' ? 'plaza' : (TS_FLOOR_PATTERNS[floorType] ? floorType : 'cobble');
+  const cv = tsGetFloorTile(type, tx, ty);
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, x, y, s + 1, s + 1);
+  ctx.imageSmoothingEnabled = prev;
+}
+
+export function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0) {
   const u = Math.max(1.8, s / 16);
   if (isDoor) {
     // Marco de puerta abierta estilo Tibia
@@ -4523,44 +4858,12 @@ export function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone') {
     ctx.fillRect(x + u * 2.5, y, u * 2, s * 0.7);
     return;
   }
-  if (wallStyle === 'palisade') {
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(x, y - u * 4, s + 1, s + u * 4);
-    ctx.fillStyle = '#78350f';
-    for (let i = 0; i < 3; i++) {
-      ctx.fillRect(x + i * (s / 3) + 1, y - u * 6, s / 3 - 2, s + u * 5);
-    }
-    ctx.fillStyle = '#292524';
-    ctx.fillRect(x, y + u * 2, s + 1, u * 2);
-    return;
-  }
-  if (wallStyle === 'dwarf_stone') {
-    ctx.fillStyle = '#1c1917';
-    ctx.fillRect(x, y - u * 4, s + 1, s + u * 4);
-    ctx.fillStyle = '#44403c';
-    ctx.fillRect(x, y - u * 5, s + 1, u * 6);
-    ctx.fillStyle = '#ca8a04';
-    ctx.fillRect(x + u, y - u * 3, s - u * 2, u * 1.4);
-    return;
-  }
-  if (wallStyle === 'elf_trunk') {
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(x, y - u * 4, s + 1, s + u * 4);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(x + u * 1.5, y - u * 4, s - u * 3, s + u * 3);
-    ctx.fillStyle = '#15803d';
-    ctx.fillRect(x, y - u * 5.5, s + 1, u * 4.5);
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(x + u * 2, y - u * 4.5, s - u * 4, u * 2);
-    return;
-  }
-  // Muro de piedra 2.5D con cara superior
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(x, y - u * 4, s + 1, s + u * 4);
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(x, y - u * 5, s + 1, u * 6);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(x + u, y - u * 4, s - u * 2, u * 2);
+  const style = wallStyle === 'dwarf_stone' ? 'dwarf' : wallStyle === 'elf_trunk' ? 'elf' : (wallStyle === 'palisade' ? 'palisade' : 'stone');
+  const cv = tsGetWallStrip(style, tx);
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, x, y - s * 0.25, s + 1, s * 1.25);
+  ctx.imageSmoothingEnabled = prev;
 }
 
 export function drawTownProp(ctx, x, y, s, prop) {

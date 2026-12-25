@@ -73,6 +73,529 @@ export function screenToLocalTile(canvas, state, sx, sy) {
   };
 }
 
+/* =====================================================================
+   Terrenos pixel art del mundo (32×32 lógicos).
+   Porta la propuesta aprobada: suelos de biomas con volumen y detalles,
+   bordes orgánicos entre materiales, agua con profundidad, espuma de
+   orilla, olas de 3 fotogramas y corriente en el río.
+   Cada tile se dibuja una vez a 32×32 y se cachea; el frame solo copia.
+   ===================================================================== */
+const TG_RAMP = {
+  grass: [[42, 74, 47], [53, 89, 47], [65, 106, 58], [79, 124, 64], [95, 142, 72], [116, 162, 84], [136, 180, 95]],
+  dirt: [[59, 42, 30], [75, 54, 38], [93, 68, 47], [112, 83, 58], [133, 101, 70], [154, 120, 84]],
+  sand: [[140, 116, 72], [163, 136, 90], [183, 155, 106], [203, 175, 124], [220, 194, 144], [234, 211, 164]],
+  forest: [[24, 44, 34], [32, 58, 43], [42, 73, 52], [53, 89, 61], [66, 107, 72], [81, 125, 83]],
+  savanna: [[107, 106, 52], [125, 122, 60], [144, 140, 70], [163, 158, 80], [182, 176, 92], [201, 195, 106]],
+  desert: [[126, 96, 56], [146, 113, 70], [166, 131, 84], [185, 149, 98], [203, 168, 114], [220, 186, 134]],
+  snow: [[139, 157, 177], [163, 180, 196], [188, 203, 216], [211, 222, 231], [232, 239, 244], [247, 251, 253]],
+  marsh: [[29, 44, 34], [38, 58, 42], [48, 73, 50], [59, 88, 59], [71, 103, 69]],
+  taiga: [[21, 38, 32], [29, 51, 43], [38, 66, 56], [48, 82, 69], [60, 99, 82]],
+  tundra: [[74, 77, 60], [90, 94, 74], [108, 112, 89], [127, 131, 106], [147, 151, 125]],
+  rock: [[44, 53, 64], [58, 69, 82], [74, 86, 101], [92, 105, 121], [112, 126, 142], [134, 148, 164]],
+  shallow: [[31, 79, 102], [39, 96, 121], [47, 115, 141], [57, 135, 161], [71, 156, 180]],
+  deep: [[28, 74, 101], [24, 62, 86], [20, 51, 74], [16, 42, 62], [13, 34, 52]],
+  river: [[29, 74, 100], [36, 90, 118], [44, 108, 138], [53, 128, 159], [65, 149, 180]]
+};
+const TER = {
+  grass: { ramp: TG_RAMP.grass, kind: 'ground', det: 'grass', seed: 1.7, lo: 3, spread: 1.3, gr: 0.035 },
+  dirt: { ramp: TG_RAMP.dirt, kind: 'ground', det: 'dirt', seed: 5.2, lo: 2, spread: 1.2 },
+  sand: { ramp: TG_RAMP.sand, kind: 'ground', det: 'sand', seed: 9.4, lo: 2, spread: 1.5, gr: 0.07 },
+  forest: { ramp: TG_RAMP.forest, kind: 'ground', det: 'forest', seed: 3.3, lo: 2, spread: 1.3 },
+  savanna: { ramp: TG_RAMP.savanna, kind: 'ground', det: 'savanna', seed: 12.1, lo: 2, spread: 1.3 },
+  desert: { ramp: TG_RAMP.desert, kind: 'ground', det: 'desert', seed: 15.8, lo: 2, spread: 1.5, gr: 0.07 },
+  snow: { ramp: TG_RAMP.snow, kind: 'ground', det: 'snow', seed: 18.2, lo: 3, spread: 1.2, gr: 0.04 },
+  marsh: { ramp: TG_RAMP.marsh, kind: 'ground', det: 'marsh', seed: 21.5, lo: 2, spread: 1.3 },
+  taiga: { ramp: TG_RAMP.taiga, kind: 'ground', det: 'taiga', seed: 24.9, lo: 1, spread: 1.3 },
+  tundra: { ramp: TG_RAMP.tundra, kind: 'ground', det: 'tundra', seed: 28.3, lo: 2, spread: 1.5, gr: 0.07 },
+  rock: { ramp: TG_RAMP.rock, kind: 'ground', det: 'rock', seed: 31.7, lo: 2, spread: 1.6 },
+  shallow: { ramp: TG_RAMP.shallow, kind: 'water', wt: 1 },
+  deep: { ramp: TG_RAMP.deep, kind: 'water', wt: 2 },
+  river: { ramp: TG_RAMP.river, kind: 'water', wt: 3 }
+};
+function tgHash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return n - Math.floor(n); }
+function tgVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = tgHash(ix, iy), b = tgHash(ix + 1, iy), c = tgHash(ix, iy + 1), d = tgHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tgFbm(x, y, oct = 3) {
+  let v = 0, a = 0.5, f = 1, s = 0;
+  for (let i = 0; i < oct; i++) { v += a * tgVnoise(x * f, y * f); s += a; f *= 2.03; a *= 0.5; }
+  return v / s;
+}
+function tgClamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+function tgTerrainId(tile) {
+  if (!tile) return 'grass';
+  if (tile.isRiver) return 'river';
+  if (tile.isAnomaly) return 'rock';
+  if (tile.isLake) return 'shallow';
+  if (tile.elev <= 0) return tile.biome === 'Banquisa Polar' ? 'snow' : 'shallow';
+  if (tile.isPass) return 'dirt';
+  switch (tile.biome) {
+    case 'Costa Arenosa': return 'sand';
+    case 'Bosque Templado': case 'Bosque Húmedo': case 'Bosque Estacional': case 'Selva Tropical': return 'forest';
+    case 'Sabana': case 'Matorral Seco': case 'Estepa Templada': return 'savanna';
+    case 'Desierto Árido': return 'desert';
+    case 'Cumbres Nevadas': case 'Casquete Glacial': return 'snow';
+    case 'Pantano / Humedal': return 'marsh';
+    case 'Taiga Boreal': return 'taiga';
+    case 'Tundra': case 'Estepa Fría': return 'tundra';
+    case 'Alta Montaña': return 'rock';
+    default: return 'grass';
+  }
+}
+
+function tgTerrainColor(id, x, y) {
+  const t = TER[id], ramp = t.ramp, n = ramp.length;
+  const v = tgFbm(x * 0.03 + t.seed * 7.1, y * 0.03 + t.seed * 3.3, 3);
+  const lo = t.lo || 0, sp = t.spread === undefined ? (n - 1) : t.spread;
+  let k = lo + Math.round(tgClamp((v - 0.26) / 0.46, 0, 1) * sp);
+  const g = tgHash(x * 1.9 + y * 7.3 + t.seed * 13, y * 1.3 + t.seed * 5);
+  const gr = t.gr === undefined ? 0.1 : t.gr;
+  if (gr > 0.08) { if (g > 0.972) k++; else if (g < 0.028) k--; }
+  k = tgClamp(k, 0, n - 1);
+  const c = ramp[k], j = 1 + (tgHash(Math.floor(x / 2) * 3.1 + t.seed * 3.7, y * 2.7 + t.seed * 9.1) - 0.5) * gr;
+  return [c[0] * j, c[1] * j, c[2] * j];
+}
+function tgWaterColor(t, sd, x, y) {
+  if (t.wt === 3) {
+    const ramp = t.ramp, n = ramp.length;
+    let k = 1 + Math.round((tgFbm(x * 0.05 + 2.2, y * 0.05 + 9.1, 2) - 0.5) * 2.2);
+    if (sd < 6) k = Math.max(0, k - 1);
+    k = tgClamp(k, 0, n - 1);
+    const c = ramp[k], j = 1 + (tgHash(x * 2.1 + 3, y * 1.7) - 0.5) * 0.06;
+    return [c[0] * j, c[1] * j, c[2] * j];
+  }
+  const ramp = sd < 30 ? TER.shallow.ramp : TER.deep.ramp, n = ramp.length;
+  let k = sd < 30 ? n - 1 - Math.floor(tgClamp(sd, 0, 30) / 7.5) : Math.floor(tgClamp(sd - 30, 0, 48) / 16);
+  k = tgClamp(k, 0, n - 1);
+  const c = ramp[k], j = 1 + (tgHash(x * 2.1 + 3, y * 1.7) - 0.5) * 0.06;
+  return [c[0] * j, c[1] * j, c[2] * j];
+}
+
+/* --- Detalles pixel art (matas, flores, piedritas, etc.) --- */
+function tgPx(ctx, x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); }
+function tgTuft(ctx, x, y, seed, tall) {
+  const v = Math.floor(seed * 97) % 3, h = 2 + Math.floor(seed * 2) + (tall ? 1 : 0);
+  tgPx(ctx, x + 1, y + h + 1, 3, 1, 'rgba(10,18,14,.20)');
+  if (v === 0) {
+    tgPx(ctx, x, y + 2, 1, h - 1, '#456e44'); tgPx(ctx, x + 1, y + 1, 1, h, '#4e7848'); tgPx(ctx, x + 2, y + 2, 1, h - 1, '#3f6a41');
+    tgPx(ctx, x, y + 2, 1, 1, '#94bd6c'); tgPx(ctx, x + 1, y + 1, 1, 1, '#9cc776'); tgPx(ctx, x + 2, y + 2, 1, 1, '#84ad62');
+  } else if (v === 1) {
+    tgPx(ctx, x + 1, y, 1, h + 1, '#4e7848'); tgPx(ctx, x + 1, y, 1, 2, '#9cc776');
+    tgPx(ctx, x, y + 3, 1, h - 1, '#3f6a41'); tgPx(ctx, x + 2, y + 3, 1, h - 1, '#3f6a41');
+  } else {
+    tgPx(ctx, x, y + 1, 1, h, '#456e44'); tgPx(ctx, x, y + 1, 1, 1, '#94bd6c');
+    tgPx(ctx, x + 1, y + 2, 1, h, '#4e7848'); tgPx(ctx, x + 1, y + 2, 1, 1, '#84ad62');
+    tgPx(ctx, x + 2, y + 3, 1, h - 1, '#3a6040');
+  }
+}
+function tgFlower(ctx, x, y, seed) {
+  const cols = ['#efe6c8', '#e8c15a', '#d98a9e', '#8fa8d8'];
+  const c = cols[Math.floor(tgHash(seed * 91, seed * 17) * cols.length)];
+  tgPx(ctx, x, y + 2, 1, 2, '#3e5f3f');
+  tgPx(ctx, x - 1, y + 1, 1, 1, c); tgPx(ctx, x + 1, y + 1, 1, 1, c); tgPx(ctx, x, y, 1, 1, c); tgPx(ctx, x, y + 1, 1, 1, '#e8c15a');
+  tgPx(ctx, x + 1, y + 3, 1, 1, '#2c4a33');
+}
+function tgFern(ctx, x, y) {
+  tgPx(ctx, x, y, 1, 5, '#2f5238');
+  tgPx(ctx, x - 1, y + 1, 1, 2, '#4f7a49'); tgPx(ctx, x + 1, y + 1, 1, 2, '#4f7a49');
+  tgPx(ctx, x - 2, y + 2, 1, 1, '#84ad62'); tgPx(ctx, x + 2, y + 2, 1, 1, '#84ad62');
+  tgPx(ctx, x, y + 1, 1, 1, '#94bd6c'); tgPx(ctx, x + 1, y + 5, 2, 1, 'rgba(10,18,14,.35)');
+}
+function tgMushroom(ctx, x, y) {
+  tgPx(ctx, x, y + 2, 1, 2, '#d8cbb0'); tgPx(ctx, x - 1, y, 3, 1, '#b5763f'); tgPx(ctx, x, y, 3, 1, '#d99a5c'); tgPx(ctx, x, y + 1, 1, 1, '#c98452');
+}
+function tgShrub(ctx, x, y) {
+  tgPx(ctx, x + 2, y + 4, 5, 1, 'rgba(40,28,14,.35)');
+  tgPx(ctx, x + 2, y + 1, 1, 3, '#5a4a26'); tgPx(ctx, x + 4, y, 1, 4, '#6b582d'); tgPx(ctx, x + 6, y + 2, 1, 2, '#5a4a26');
+  tgPx(ctx, x, y + 2, 1, 1, '#7a6535'); tgPx(ctx, x + 1, y + 1, 1, 2, '#7a6535'); tgPx(ctx, x + 3, y - 1, 1, 1, '#8a7340');
+  tgPx(ctx, x + 5, y + 1, 1, 1, '#7a6535'); tgPx(ctx, x + 7, y + 3, 1, 1, '#7a6535');
+}
+function tgDGrass(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tgHash(tx * 7.3 + i * 3.1, ty * 4.7 + i * 1.7), ry = tgHash(tx * 1.3 + i * 5.9, ty * 8.1 + i * 2.3);
+    if (rx < 0.66) tgTuft(ctx, x0 + 3 + Math.floor(rx * 36), y0 + 9 + Math.floor(ry * 18), tgHash(tx + i * 13, ty + i * 7), i === 0);
+  }
+  const fr = tgHash(tx * 9.7, ty * 6.1);
+  if (fr > 0.80) tgFlower(ctx, x0 + 5 + Math.floor(tgHash(tx * 3.3, ty * 7.7) * 22), y0 + 8 + Math.floor(tgHash(tx * 8.9, ty * 2.1) * 20), fr);
+  else if (fr > 0.66) {
+    const cx = x0 + 6 + Math.floor(tgHash(tx * 5.1, ty * 3.9) * 20), cy = y0 + 8 + Math.floor(tgHash(tx * 2.3, ty * 6.3) * 18);
+    tgPx(ctx, cx, cy, 1, 1, '#4f7a49'); tgPx(ctx, cx + 2, cy + 1, 1, 1, '#4f7a49'); tgPx(ctx, cx + 1, cy + 2, 1, 1, '#3e6340'); tgPx(ctx, cx + 1, cy, 1, 1, '#84ad62');
+  }
+}
+function tgDDirt(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tgHash(tx * 6.1 + i * 2.3, ty * 3.7 + i * 4.1), ry = tgHash(tx * 2.9 + i * 4.3, ty * 7.1 + i * 1.9);
+    if (rx < 0.62) {
+      const cxp = x0 + 4 + Math.floor(rx * 24), cyp = y0 + 6 + Math.floor(ry * 22);
+      tgPx(ctx, cxp + 1, cyp + 1, 3, 1, 'rgba(12,16,22,.4)');
+      tgPx(ctx, cxp, cyp, 2, 1, '#8b99a6'); tgPx(ctx, cxp, cyp + 1, 2, 1, '#5b6979'); tgPx(ctx, cxp, cyp, 1, 1, '#a9b4bf');
+    }
+  }
+  const hr = tgHash(tx * 8.3, ty * 4.9);
+  if (hr > 0.66) tgPx(ctx, x0 + 6 + Math.floor(hr * 14), y0 + 9 + Math.floor(tgHash(tx * 1.7, ty * 9.1) * 14), 5, 1, 'rgba(30,20,14,.35)');
+  if (tgHash(tx * 3.1, ty * 7.3) > 0.86) tgTuft(ctx, x0 + 10 + Math.floor(tgHash(tx, ty * 2) * 12), y0 + 12, 0.4, 0);
+}
+function tgDSand(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 3; i++) {
+    const rx = tgHash(tx * 4.3 + i * 3.7, ty * 6.1 + i * 1.3), ry = tgHash(tx * 8.1 + i * 1.9, ty * 2.7 + i * 5.3);
+    if (rx < 0.7) {
+      const yy = y0 + 5 + i * 8 + Math.floor(ry * 4), xx = x0 + 3 + Math.floor(rx * 18), len = 6 + Math.floor(ry * 8);
+      tgPx(ctx, xx, yy, len, 1, 'rgba(255,244,214,.34)');
+      tgPx(ctx, xx + 2, yy + 1, len - 2, 1, 'rgba(110,88,52,.30)');
+    }
+  }
+  const sh = tgHash(tx * 7.7, ty * 3.1);
+  if (sh > 0.84) {
+    const sx = x0 + 8 + Math.floor(tgHash(tx * 2.1, ty * 5.3) * 14), sy = y0 + 10 + Math.floor(tgHash(tx * 6.7, ty * 1.9) * 12);
+    tgPx(ctx, sx, sy, 2, 2, '#f2e6cf'); tgPx(ctx, sx + 1, sy + 1, 1, 1, '#d9a27a');
+  }
+  if (sh < 0.1) {
+    const sx = x0 + 6 + Math.floor(tgHash(tx * 1.1, ty * 3.3) * 18), sy = y0 + 8 + Math.floor(tgHash(tx * 5.7, ty * 7.9) * 14);
+    tgPx(ctx, sx + 1, sy + 1, 3, 1, 'rgba(90,70,40,.4)'); tgPx(ctx, sx, sy, 2, 1, '#9aa6b2'); tgPx(ctx, sx, sy + 1, 2, 1, '#6f7b89');
+  }
+}
+function tgDForest(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 3; i++) {
+    const rx = tgHash(tx * 3.3 + i * 4.7, ty * 5.1 + i * 2.9), ry = tgHash(tx * 9.1 + i * 1.3, ty * 2.3 + i * 6.1);
+    if (rx < 0.7) {
+      const lx = x0 + 4 + Math.floor(rx * 24), ly = y0 + 6 + Math.floor(ry * 22);
+      tgPx(ctx, lx, ly, 2, 1, i % 2 ? '#8a6238' : '#6b4a2c'); tgPx(ctx, lx + 1, ly + 1, 1, 1, 'rgba(15,22,18,.35)');
+    }
+  }
+  if (tgHash(tx * 6.7, ty * 3.9) > 0.78) tgFern(ctx, x0 + 8 + Math.floor(tgHash(tx * 2.3, ty * 4.1) * 14), y0 + 10 + Math.floor(tgHash(tx * 7.1, ty * 1.7) * 12));
+  if (tgHash(tx * 1.9, ty * 8.3) > 0.9) tgMushroom(ctx, x0 + 12 + Math.floor(tgHash(tx * 3.3, ty * 5.7) * 10), y0 + 14);
+  if (tgHash(tx * 4.1, ty * 2.7) > 0.55) tgTuft(ctx, x0 + 4 + Math.floor(tgHash(tx * 9.3, ty * 1.1) * 22), y0 + 10 + Math.floor(tgHash(tx * 5.3, ty * 7.7) * 16), 0.3, 0);
+}
+function tgDSavanna(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tgHash(tx * 5.7 + i * 2.9, ty * 3.3 + i * 4.7), ry = tgHash(tx * 1.9 + i * 6.1, ty * 8.3 + i * 1.7);
+    if (rx < 0.7) {
+      const cxp = x0 + 4 + Math.floor(rx * 24), cyp = y0 + 8 + Math.floor(ry * 20);
+      tgPx(ctx, cxp + 1, cyp + 2, 3, 1, 'rgba(20,18,10,.3)');
+      tgPx(ctx, cxp, cyp, 1, 3, '#8f8848'); tgPx(ctx, cxp + 1, cyp - 1, 1, 4, '#b3a55c'); tgPx(ctx, cxp + 2, cyp + 1, 1, 2, '#8f8848');
+      tgPx(ctx, cxp - 1, cyp + 1, 1, 2, '#a3964f'); tgPx(ctx, cxp + 3, cyp + 2, 1, 1, '#a3964f');
+    }
+  }
+  if (tgHash(tx * 7.1, ty * 5.3) > 0.82) {
+    const sx = x0 + 7 + Math.floor(tgHash(tx * 3.7, ty * 1.3) * 16), sy = y0 + 10 + Math.floor(tgHash(tx * 2.1, ty * 9.7) * 12);
+    tgPx(ctx, sx, sy, 6, 1, '#5a4326'); tgPx(ctx, sx + 2, sy - 1, 3, 1, '#6e5230');
+  }
+}
+function tgDDesert(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tgHash(tx * 4.7 + i * 3.1, ty * 5.3 + i * 2.7), ry = tgHash(tx * 7.7 + i * 1.9, ty * 3.1 + i * 4.3);
+    const yy = y0 + 7 + i * 12 + Math.floor(ry * 4), xx = x0 + 2 + Math.floor(rx * 10), len = 12 + Math.floor(ry * 10);
+    tgPx(ctx, xx, yy, len, 1, 'rgba(255,238,200,.38)');
+    tgPx(ctx, xx + 3, yy + 1, len - 4, 1, 'rgba(96,70,38,.34)');
+  }
+  if (tgHash(tx * 8.3, ty * 2.9) > 0.86) tgShrub(ctx, x0 + 8 + Math.floor(tgHash(tx * 2.3, ty * 6.1) * 14), y0 + 10 + Math.floor(tgHash(tx * 5.1, ty * 3.3) * 10));
+  if (tgHash(tx * 1.7, ty * 7.1) > 0.7) {
+    const sx = x0 + 6 + Math.floor(tgHash(tx * 3.9, ty * 4.7) * 18), sy = y0 + 8 + Math.floor(tgHash(tx * 6.3, ty * 1.1) * 14);
+    tgPx(ctx, sx + 1, sy + 1, 3, 1, 'rgba(70,50,26,.4)'); tgPx(ctx, sx, sy, 2, 1, '#b9a98a'); tgPx(ctx, sx, sy + 1, 2, 1, '#8a7a5e');
+  }
+}
+function tgDSnow(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 3; i++) {
+    const rx = tgHash(tx * 3.1 + i * 5.3, ty * 6.7 + i * 2.1), ry = tgHash(tx * 8.9 + i * 1.7, ty * 2.3 + i * 4.9);
+    if (rx < 0.6) tgPx(ctx, x0 + 3 + Math.floor(rx * 26), y0 + 5 + Math.floor(ry * 24), 1, 1, '#ffffff');
+  }
+  const dr = tgHash(tx * 6.1, ty * 3.7);
+  if (dr > 0.5) {
+    const yy = y0 + 8 + Math.floor(tgHash(tx * 2.7, ty * 5.1) * 16), xx = x0 + 3 + Math.floor(dr * 12);
+    tgPx(ctx, xx, yy, 8, 1, 'rgba(120,146,176,.42)');
+    tgPx(ctx, xx + 2, yy + 1, 5, 1, 'rgba(236,244,250,.6)');
+  }
+  if (dr < 0.14) {
+    const sx = x0 + 8 + Math.floor(tgHash(tx * 4.1, ty * 1.3) * 12), sy = y0 + 8 + Math.floor(tgHash(tx * 7.3, ty * 2.9) * 12);
+    tgPx(ctx, sx, sy, 1, 2, '#7d94ab'); tgPx(ctx, sx + 1, sy + 1, 2, 1, '#7d94ab'); tgPx(ctx, sx + 2, sy + 2, 1, 2, '#93a9bd');
+  }
+}
+function tgDMarsh(ctx, x0, y0, tx, ty) {
+  const r = tgHash(tx * 4.3, ty * 7.1);
+  if (r > 0.55) {
+    const bx = x0 + 4 + Math.floor(tgHash(tx * 2.9, ty * 1.7) * 20), by = y0 + 8 + Math.floor(tgHash(tx * 8.1, ty * 3.3) * 12);
+    for (let i = 0; i < 3; i++) {
+      const ox = bx + i * 3, hh = 5 + Math.floor(tgHash(tx + i * 3, ty + i * 7) * 4);
+      tgPx(ctx, ox + 1, by + 2, 1, hh - 1, 'rgba(10,18,14,.4)');
+      tgPx(ctx, ox, by, 1, hh, '#5f7d45'); tgPx(ctx, ox + 1, by + 1, 1, hh - 1, '#47663a');
+      if (i === 1) tgPx(ctx, ox, by - 2, 1, 3, '#8a5a34');
+    }
+  }
+  const p = tgHash(tx * 8.7, ty * 2.3);
+  if (p > 0.6) {
+    const cx = x0 + 6 + Math.floor(tgHash(tx * 3.1, ty * 6.3) * 14), cy = y0 + 10 + Math.floor(tgHash(tx * 5.9, ty * 1.1) * 12);
+    tgPx(ctx, cx, cy, 10, 4, 'rgba(20,42,50,.85)'); tgPx(ctx, cx + 2, cy - 1, 6, 1, 'rgba(20,42,50,.85)');
+    tgPx(ctx, cx + 1, cy + 1, 4, 1, 'rgba(70,110,116,.75)'); tgPx(ctx, cx + 6, cy + 2, 2, 1, 'rgba(150,196,196,.55)');
+  }
+}
+function tgDTaiga(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 4; i++) {
+    const rx = tgHash(tx * 3.7 + i * 4.1, ty * 5.9 + i * 2.3), ry = tgHash(tx * 8.3 + i * 1.7, ty * 2.7 + i * 6.1);
+    if (rx < 0.75) {
+      const sx = x0 + 3 + Math.floor(rx * 26), sy = y0 + 5 + Math.floor(ry * 24);
+      tgPx(ctx, sx, sy, 3, 1, '#3e5a45'); tgPx(ctx, sx + 1, sy, 1, 1, '#587a5c');
+    }
+  }
+  if (tgHash(tx * 6.1, ty * 3.3) > 0.6) tgTuft(ctx, x0 + 5 + Math.floor(tgHash(tx * 1.3, ty * 8.1) * 20), y0 + 10 + Math.floor(tgHash(tx * 7.7, ty * 4.3) * 14), 0.35, 0);
+}
+function tgDTundra(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tgHash(tx * 5.3 + i * 2.7, ty * 3.9 + i * 4.3), ry = tgHash(tx * 1.9 + i * 6.7, ty * 8.1 + i * 1.3);
+    if (rx < 0.6) {
+      const sx = x0 + 4 + Math.floor(rx * 24), sy = y0 + 6 + Math.floor(ry * 22);
+      tgPx(ctx, sx + 1, sy + 1, 3, 1, 'rgba(20,24,18,.4)'); tgPx(ctx, sx, sy, 2, 1, '#8b93a0'); tgPx(ctx, sx, sy + 1, 2, 1, '#5f6875');
+    }
+  }
+  if (tgHash(tx * 7.3, ty * 2.1) > 0.62) {
+    const sx = x0 + 6 + Math.floor(tgHash(tx * 3.1, ty * 5.7) * 16), sy = y0 + 9 + Math.floor(tgHash(tx * 4.9, ty * 1.3) * 14);
+    tgPx(ctx, sx, sy, 3, 2, '#8a8a4e'); tgPx(ctx, sx + 1, sy, 1, 1, '#a8a860'); tgPx(ctx, sx + 3, sy + 1, 2, 1, '#6f7040');
+  }
+}
+function tgDRock(ctx, x0, y0, tx, ty) {
+  const r = tgHash(tx * 3.3, ty * 6.1);
+  if (r > 0.45) {
+    const sx = x0 + 5 + Math.floor(tgHash(tx * 1.7, ty * 8.3) * 18), sy = y0 + 6 + Math.floor(tgHash(tx * 7.1, ty * 2.9) * 16);
+    tgPx(ctx, sx, sy, 1, 3, '#1a222c'); tgPx(ctx, sx + 1, sy + 3, 2, 1, '#1a222c'); tgPx(ctx, sx + 3, sy + 4, 1, 3, '#1a222c');
+    tgPx(ctx, sx + 1, sy, 1, 2, '#6c7a8a');
+  }
+  if (r < 0.35) {
+    const sx = x0 + 6 + Math.floor(tgHash(tx * 5.1, ty * 1.3) * 18), sy = y0 + 8 + Math.floor(tgHash(tx * 2.7, ty * 7.7) * 16);
+    tgPx(ctx, sx, sy, 4, 2, '#3e5f3f'); tgPx(ctx, sx + 1, sy, 2, 1, '#5b7f4c'); tgPx(ctx, sx + 4, sy + 1, 1, 1, '#2f4a35');
+  }
+  if (tgHash(tx * 9.1, ty * 4.3) > 0.7) {
+    const sx = x0 + 4 + Math.floor(tgHash(tx * 2.3, ty * 6.7) * 22), sy = y0 + 8 + Math.floor(tgHash(tx * 8.7, ty * 3.1) * 18);
+    tgPx(ctx, sx + 1, sy + 2, 5, 1, 'rgba(8,12,18,.4)'); tgPx(ctx, sx, sy, 4, 1, '#93a0ad'); tgPx(ctx, sx, sy + 1, 4, 1, '#6c7a8a');
+  }
+}
+const TG_DETAIL = {
+  grass: tgDGrass, dirt: tgDDirt, sand: tgDSand, forest: tgDForest, savanna: tgDSavanna,
+  desert: tgDDesert, snow: tgDSnow, marsh: tgDMarsh, taiga: tgDTaiga, tundra: tgDTundra, rock: tgDRock
+};
+
+/* --- Agua animada: espuma, crestas, brillos y corriente (3 fotogramas) --- */
+function tgCrest(x, y, f, cw, ch, thr, drift, lenMul) {
+  const cx = x - f * drift;
+  const gx = cx / cw, gy = y / ch;
+  const ix = Math.floor(gx), iy = Math.floor(gy);
+  const r = tgHash(ix * 1.7 + iy * 0.3, iy * 2.3 + 5);
+  if (r < thr) return 0;
+  const lx = cx - ix * cw, ly = y - iy * ch;
+  const len = (3 + r * 6) * (lenMul || 1), yy = 3 + Math.floor(tgHash(ix * 0.7 + iy * 3.1, 9.2) * 5);
+  if (lx < 0 || lx >= len) return 0;
+  const arc = Math.round(Math.sin(lx / len * Math.PI) * 1.3);
+  if (Math.abs(ly - (yy + arc)) < 0.55) return (1 - lx / len) * 0.7 + 0.3;
+  return 0;
+}
+function tgGlint(x, y, f) {
+  const cw = 6, ch = 5;
+  const ix = Math.floor(x / cw), iy = Math.floor(y / ch);
+  const r = tgHash(ix * 3.1 + iy * 1.7, iy * 2.9 + 11);
+  if (r < 0.74) return 0;
+  const phase = Math.floor(tgHash(ix + iy * 7, 3.3) * 3);
+  if ((f + phase) % 3 !== 0) return 0;
+  const gx = ix * cw + Math.floor(tgHash(ix * 1.3, iy * 2.1) * 4), gy = iy * ch + Math.floor(tgHash(ix * 2.7, iy * 1.1) * 3);
+  if (y !== gy) return 0;
+  const len = r > 0.92 ? 2 : 1;
+  if (x >= gx && x < gx + len) return 1;
+  return 0;
+}
+function tgCurrent(x, y, f, dir) {
+  const along = ((dir === 'E') ? x : y) - f * 2.4, across = ((dir === 'E') ? y : x);
+  const cw = 13, ch = 26;
+  const ia = Math.floor(across / cw), ib = Math.floor(along / ch);
+  const r = tgHash(ia * 2.3 + ib * 1.1, ib * 3.7 + 7);
+  if (r < 0.45) return 0;
+  const lc = across - ia * cw, la = along - ib * ch - Math.floor(tgHash(ia * 3.3 + 2.1, 1.1) * 12);
+  const len = 9 + r * 12;
+  if (la < 0 || la >= len) return 0;
+  const off = 2 + Math.floor(tgHash(ia * 1.7 + ib * 4.3, 5.5) * 8);
+  const wob = Math.round(Math.sin(la / len * 3.1416) * 0.8);
+  const d = Math.abs(lc - (off + wob));
+  if (d < 0.6) return la < 1.6 ? 1.15 : 1 - la / len;
+  if (d < 1.7) return -0.4;
+  return 0;
+}
+function tgMakeWaterFrames(wt, sdArr, gx0, gy0, flow) {
+  const frames = [];
+  for (let f = 0; f < 3; f++) {
+    const cv = document.createElement('canvas');
+    cv.width = 32; cv.height = 32;
+    const c = cv.getContext('2d');
+    const img = c.createImageData(32, 32), d = img.data;
+    const ph = f * 2.0944;
+    for (let ly = 0; ly < 32; ly++) {
+      for (let lx = 0; lx < 32; lx++) {
+        const i = ly * 32 + lx, w = wt[i];
+        const gx = gx0 + lx, gy = gy0 + ly;
+        let cr = 0, cg = 0, cb = 0, ca = 0;
+        if (w === 1) {
+          const sd = sdArr[i];
+          const reach = 1.1 + 1.2 * Math.cos(ph) + (tgVnoise(gx * 0.33 + 11, gy * 0.33 + 5) - 0.5) * 2.6;
+          const gap = tgVnoise(gx * 0.14 + 31, gy * 0.14 + 17);
+          if (sd < reach && gap > 0.3) { cr = 228; cg = 242; cb = 242; ca = sd < reach - 1.4 ? 225 : 150; }
+          else if (sd < reach + 2.2) { cr = 176; cg = 216; cb = 224; ca = 46; }
+          else {
+            const crv = tgCrest(gx, gy, f, 13, 11, 0.5, 3, 1);
+            if (crv > 0) { cr = 186; cg = 226; cb = 234; ca = crv * 110; }
+          }
+        } else if (w === 2) {
+          const gl = tgGlint(gx, gy, f);
+          if (gl > 0) { cr = 150; cg = 208; cb = 228; ca = gl * 170; }
+          else {
+            const crv = tgCrest(gx, gy, f, 26, 17, 0.6, 2, 1.6);
+            if (crv > 0) { cr = 104; cg = 160; cb = 188; ca = crv * 70; }
+          }
+        } else if (w === 3) {
+          const cur = tgCurrent(gx, gy, f, flow || 'S');
+          if (cur > 0) { cr = 178; cg = 220; cb = 232; ca = cur * 120; }
+          else if (cur < 0) { cr = 8; cg = 28; cb = 44; ca = (-cur) * 110; }
+          else {
+            const g = tgGlint(gx, gy, f);
+            if (g > 0) { cr = 150; cg = 205; cb = 222; ca = g * 115; }
+          }
+        }
+        if (ca > 0) { d[i * 4] = cr; d[i * 4 + 1] = cg; d[i * 4 + 2] = cb; d[i * 4 + 3] = tgClamp(Math.round(ca), 0, 255); }
+      }
+    }
+    c.putImageData(img, 0, 0);
+    frames.push(cv);
+  }
+  return frames;
+}
+
+function tgShoreDistance(lx, ly, nb) {
+  const px = lx + 0.5, py = ly + 0.5;
+  let best = 999;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nid = nb[(dy + 1) * 3 + (dx + 1)];
+      if (TER[nid].kind === 'water') continue;
+      const x0 = dx * 32, x1 = x0 + 32, y0 = dy * 32, y1 = y0 + 32;
+      const ddx = Math.max(x0 - px, 0, px - x1);
+      const ddy = Math.max(y0 - py, 0, py - y1);
+      const dist = Math.sqrt(ddx * ddx + ddy * ddy);
+      if (dist < best) best = dist;
+    }
+  }
+  return best;
+}
+function tgRiverFlow(nb) {
+  if (TER[nb[5]].wt === 3 || TER[nb[3]].wt === 3) return 'E';
+  return 'S';
+}
+
+const tgTileCache = new Map();
+const TG_TILE_MAX = 700;
+function tgGetTile(id, tx, ty, nb) {
+  const key = id + ':' + tx + ':' + ty + ':' + nb.join('');
+  const hit = tgTileCache.get(key);
+  if (hit) {
+    tgTileCache.delete(key);
+    tgTileCache.set(key, hit);
+    return hit;
+  }
+  const T = TER[id];
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 32;
+  const c = cv.getContext('2d');
+  const img = c.createImageData(32, 32), d = img.data;
+  const entry = { cv: cv, frames: null };
+  const gx0 = tx * 32, gy0 = ty * 32;
+  if (T.kind === 'water') {
+    const wt = new Uint8Array(1024), sdArr = new Float32Array(1024);
+    for (let ly = 0; ly < 32; ly++) {
+      for (let lx = 0; lx < 32; lx++) {
+        const i = ly * 32 + lx, gx = gx0 + lx, gy = gy0 + ly;
+        const wx = gx + (tgFbm(gx * 0.045 + 3.1, gy * 0.045 + 7.7, 2) - 0.5) * 15 + (tgVnoise(gx * 0.13 + 9.2, gy * 0.13 + 4.4) - 0.5) * 5;
+        const wy = gy + (tgFbm(gx * 0.045 + 41.3, gy * 0.045 + 19.7, 2) - 0.5) * 15 + (tgVnoise(gx * 0.13 + 27.6, gy * 0.13 + 11.8) - 0.5) * 5;
+        let ox = Math.floor(wx / 32) - tx, oy = Math.floor(wy / 32) - ty;
+        if (ox < -1) ox = -1; else if (ox > 1) ox = 1;
+        if (oy < -1) oy = -1; else if (oy > 1) oy = 1;
+        const idA = nb[(oy + 1) * 3 + (ox + 1)];
+        const sd = tgShoreDistance(lx, ly, nb);
+        sdArr[i] = sd;
+        let col;
+        if (TER[idA].kind !== 'water') {
+          col = tgTerrainColor(idA, gx, gy);
+          if (sd < 2.2) { const k = sd < 1.0 ? 0.84 : 0.92; col = [col[0] * k * 0.94, col[1] * k * 0.99, col[2] * k * 1.1]; }
+          wt[i] = 0;
+        } else {
+          wt[i] = T.wt === 3 ? 3 : (sd < 30 ? 1 : 2);
+          col = tgWaterColor(T, sd, gx, gy);
+        }
+        d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    entry.frames = tgMakeWaterFrames(wt, sdArr, gx0, gy0, T.wt === 3 ? tgRiverFlow(nb) : null);
+  } else {
+    for (let ly = 0; ly < 32; ly++) {
+      for (let lx = 0; lx < 32; lx++) {
+        const i = ly * 32 + lx, gx = gx0 + lx, gy = gy0 + ly;
+        const wx = gx + (tgFbm(gx * 0.045 + 3.1, gy * 0.045 + 7.7, 2) - 0.5) * 15 + (tgVnoise(gx * 0.13 + 9.2, gy * 0.13 + 4.4) - 0.5) * 5;
+        const wy = gy + (tgFbm(gx * 0.045 + 41.3, gy * 0.045 + 19.7, 2) - 0.5) * 15 + (tgVnoise(gx * 0.13 + 27.6, gy * 0.13 + 11.8) - 0.5) * 5;
+        let ox = Math.floor(wx / 32) - tx, oy = Math.floor(wy / 32) - ty;
+        if (ox < -1) ox = -1; else if (ox > 1) ox = 1;
+        if (oy < -1) oy = -1; else if (oy > 1) oy = 1;
+        const idA = nb[(oy + 1) * 3 + (ox + 1)];
+        const fx = wx - (tx + ox) * 32, fy = wy - (ty + oy) * 32;
+        const eW = fx, eE = 32 - fx, eN = fy, eS = 32 - fy;
+        let dE = Math.min(eW, eE, eN, eS), nid = idA;
+        if (dE === eW) nid = ox > -1 ? nb[(oy + 1) * 3 + ox] : idA;
+        else if (dE === eE) nid = ox < 1 ? nb[(oy + 1) * 3 + ox + 2] : idA;
+        else if (dE === eN) nid = oy > -1 ? nb[oy * 3 + (ox + 1)] : idA;
+        else nid = oy < 1 ? nb[(oy + 2) * 3 + (ox + 1)] : idA;
+        let col;
+        if (TER[idA].kind === 'water') {
+          const sd = tgShoreDistance(lx, ly, nb);
+          col = tgWaterColor(TER[idA], sd, gx, gy);
+        } else {
+          col = tgTerrainColor(idA, gx, gy);
+          const tB = TER[nid];
+          if (nid !== idA && tB.kind !== 'water' && dE < 12) {
+            const wA = tgClamp((12 - dE) / 5, 0, 1);
+            const dW = dE + ((tgVnoise(gx * 0.17 + 11.3, gy * 0.17 + 7.9) - 0.5) * 13 + (tgVnoise(gx * 0.5 + 3.1, gy * 0.5 + 9.4) - 0.5) * 3) * wA;
+            if (dW < 0) col = tgTerrainColor(nid, gx, gy);
+          }
+          if (dE < 2.2 && TER[nid].kind === 'water') {
+            const dR = dE + (tgVnoise(gx * 0.3 + 21.1, gy * 0.3 + 4.4) - 0.5) * 3.4;
+            const k = dR < 1.0 ? 0.84 : 0.92;
+            col = [col[0] * k * 0.94, col[1] * k * 0.99, col[2] * k * 1.1];
+          }
+        }
+        d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+    const det = T.det ? TG_DETAIL[T.det] : null;
+    if (det) det(c, 0, 0, tx, ty);
+  }
+  tgTileCache.set(key, entry);
+  if (tgTileCache.size > TG_TILE_MAX) tgTileCache.delete(tgTileCache.keys().next().value);
+  return entry;
+}
+
+function tgNeighborIds(grid, row, col) {
+  const ids = [];
+  const maxR = grid.length - 1, maxC = grid[0].length - 1;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const r = Math.max(0, Math.min(maxR, row + 1 + dy));
+      const c = Math.max(0, Math.min(maxC, col + 1 + dx));
+      ids.push(tgTerrainId(grid[r][c]));
+    }
+  }
+  return ids;
+}
+
+let tgGroundKey = '';
+let tgGroundCanvas = null;
+
 /**
  * Renderiza el Sector Local reutilizando la grilla de tiles y el minimapa
  * cuando el jugador permanece en el mismo tile.
@@ -158,56 +681,67 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   }
   const grid = cachedGrid;
 
-  // 1. Suelo orgánico pixel art
+  // 1. Suelo pixel art: buffer estático (se reconstruye solo al cambiar la grilla visible)
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pierKey = pierInfo ? `${pierInfo.shipTx},${pierInfo.shipTy}` : '';
+  const townKey = townLayout ? `${townLayout.tiles.size}:${townLayout.isUnderground ? 1 : 0}:${state.player.subFloor || 0}` : 'wild';
+  const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${state.showFactions ? 1 : 0}`;
+  const bw = (cols + 2) * tileSize, bh = (rows + 2) * tileSize;
+  if (groundKey !== tgGroundKey || !tgGroundCanvas) {
+    tgGroundKey = groundKey;
+    if (!tgGroundCanvas) tgGroundCanvas = document.createElement('canvas');
+    if (tgGroundCanvas.width !== bw || tgGroundCanvas.height !== bh) { tgGroundCanvas.width = bw; tgGroundCanvas.height = bh; }
+    const g = tgGroundCanvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, bw, bh);
+    for (let row = -1; row <= rows; row++) {
+      const ty = startTy + row;
+      for (let col = -1; col <= cols; col++) {
+        const tx = startTx + col;
+        const bx = (col + 1) * tileSize, by = (row + 1) * tileSize;
+        const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
+        const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
+        if (tTile) {
+          drawTownFloor(g, bx, by, tileSize, tTile.floorType, tx, ty);
+        } else if (pTile && pTile.isPier) {
+          drawTownFloor(g, bx, by, tileSize, 'pier', tx, ty);
+        } else if (isUnderground) {
+          g.fillStyle = (tx + ty) % 2 === 0 ? '#181412' : '#1c1816';
+          g.fillRect(bx, by, tileSize + 1, tileSize + 1);
+        } else {
+          const tile = grid[row + 1][col + 1];
+          const entry = tgGetTile(tgTerrainId(tile), tx, ty, tgNeighborIds(grid, row, col));
+          g.drawImage(entry.cv, bx, by, tileSize, tileSize);
+        }
+      }
+    }
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tgGroundCanvas, Math.floor(offsetX - tileSize), Math.floor(offsetY - tileSize));
+
+  // 1b. Agua animada (3 fotogramas), grilla, destino y selección sobre el buffer
+  const waterFrame = reduceMotion ? 0 : Math.floor(nowMs / 460) % 3;
   for (let row = 0; row < rows; row++) {
     const ty = startTy + row;
     const screenY = Math.floor(offsetY + row * tileSize);
-
     for (let col = 0; col < cols; col++) {
       const tx = startTx + col;
       const screenX = Math.floor(offsetX + col * tileSize);
       const tile = grid[row + 1][col + 1];
-      const north = grid[row][col + 1];
-
-      let [r, g, b] = tile.color;
-      if (tile.isRiver) {
-        r = 38; g = 136; b = 198;
-      }
-
-      const noiseVar = Math.round((hash2(tx * 1.3, ty * 1.3) - 0.5) * 14);
-      const zTint = (7 - tile.z) * 5;
-      if (tile.isPass) {
-        r = Math.round(r * 0.72 + 125 * 0.28);
-        g = Math.round(g * 0.72 + 114 * 0.28);
-        b = Math.round(b * 0.72 + 96 * 0.28);
-      }
-      ctx.fillStyle = `rgb(${clamp255(r + noiseVar + zTint)}, ${clamp255(g + noiseVar + zTint)}, ${clamp255(b + noiseVar + zTint)})`;
-      ctx.fillRect(screenX, screenY, tileSize + 1, tileSize + 1);
-
       const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
       const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
-      if (tTile) {
-        drawTownFloor(ctx, screenX, screenY, tileSize, tTile.floorType);
-      } else if (pTile && pTile.isPier) {
-        drawTownFloor(ctx, screenX, screenY, tileSize, 'pier');
-      } else if (isUnderground) {
-        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#181412' : '#1c1816';
-        ctx.fillRect(screenX, screenY, tileSize + 1, tileSize + 1);
-      } else {
-        drawGroundMicroTexture(ctx, screenX, screenY, tileSize, tx, ty, tile);
+      if (!tTile && !(pTile && pTile.isPier) && !isUnderground) {
+        const id = tgTerrainId(tile);
+        if (TER[id].kind === 'water') {
+          const entry = tgGetTile(id, tx, ty, tgNeighborIds(grid, row, col));
+          if (entry.frames) ctx.drawImage(entry.frames[waterFrame], screenX, screenY, tileSize, tileSize);
+        }
       }
-
-      if (tile.elev > 0 && north.elev <= 0) {
-        ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(screenX, screenY, tileSize, Math.max(2, Math.floor(tileSize * 0.12)));
-      }
-
       if (state.showGrid && tileSize >= 20) {
         ctx.strokeStyle = 'rgba(0,0,0,0.08)';
         ctx.lineWidth = 1;
         ctx.strokeRect(screenX + 0.5, screenY + 0.5, tileSize, tileSize);
       }
-
       if (state.player.walkTarget && state.player.walkTarget.tx === tx && state.player.walkTarget.ty === ty) {
         ctx.strokeStyle = '#34d399';
         ctx.lineWidth = 2;
@@ -274,7 +808,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
       if (tTile) {
         if (tTile.wall || tTile.door) {
-          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle);
+          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx);
         }
         if (tTile.prop) {
           drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
@@ -525,61 +1059,6 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
   if (minimapCanvas) {
     renderMinimap(minimapCanvas, state, townLayout);
-  }
-}
-
-function drawGroundMicroTexture(ctx, x, y, s, tx, ty, tile) {
-  const u = Math.max(1.5, s / 16);
-  const h1 = hash2(tx * 3.1, ty * 7.7);
-  const h2 = hash2(tx * 9.3, ty * 2.1);
-
-  if ((tile.elev <= 0 && !tile.isAnomaly) || tile.isRiver || tile.isLake) {
-    if (h1 > 0.72) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.fillRect(x + h2 * s * 0.5 + u, y + h1 * s * 0.5, u * 4, u * 1);
-    }
-    return;
-  }
-
-  if (tile.biome === 'Pantano / Humedal') {
-    if (h1 > 0.48) {
-      ctx.fillStyle = 'rgba(20, 56, 64, 0.36)';
-      ctx.fillRect(x + u * 2, y + u * 6, u * 7, u * 3.5);
-      ctx.fillStyle = 'rgba(134, 239, 172, 0.16)';
-      ctx.fillRect(x + u * 3, y + u * 6.5, u * 4, u * 1);
-    }
-    if (h2 > 0.85) {
-      ctx.fillStyle = '#4d7c0f';
-      ctx.fillRect(x + u * 11, y + u * 4, u * 2, u * 1.5);
-    }
-  } else if (tile.biome === 'Matorral Seco' || tile.biome === 'Estepa Templada') {
-    if (h1 > 0.55) {
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.18)';
-      ctx.fillRect(x + u * 3, y + u * 9, u * 2.5, u * 1.5);
-      ctx.fillStyle = 'rgba(217, 119, 6, 0.18)';
-      ctx.fillRect(x + u * 9, y + u * 5, u * 1.2, u * 2.5);
-    }
-  } else if (tile.feature === 'grass' || tile.biome.includes('Pradera') || tile.biome.includes('Bosque') || tile.biome.includes('Selva')) {
-    if (h1 > 0.45) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.fillRect(x + u * 3, y + u * 6, u * 1, u * 2.2);
-      ctx.fillRect(x + u * 5, y + u * 5, u * 1, u * 2.5);
-    }
-    if (h2 > 0.91 && tile.tempC > 6) {
-      ctx.fillStyle = h1 > 0.5 ? '#fde047' : '#f472b6';
-      ctx.fillRect(x + u * 10, y + u * 9, u * 1.5, u * 1.5);
-    }
-  } else if (tile.biome === 'Desierto Árido' || tile.biome === 'Costa Arenosa') {
-    if (h1 > 0.6) {
-      ctx.fillStyle = 'rgba(146, 64, 14, 0.16)';
-      ctx.fillRect(x + u * 2, y + u * 7, u * 7, u * 1);
-    }
-  } else if (tile.biome === 'Alta Montaña' || tile.biome === 'Estepa Fría') {
-    if (h1 > 0.55) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
-      ctx.fillRect(x + u * 4, y + u * 8, u * 2, u * 1.5);
-      ctx.fillRect(x + u * 10, y + u * 4, u * 1.5, u * 1.5);
-    }
   }
 }
 
