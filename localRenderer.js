@@ -42,7 +42,9 @@ import {
   drawTownFloor,
   drawTownNpc,
   drawTownProp,
-  drawTownRoof,
+  drawTownBuildingRoof,
+  drawTownBuildingRoofShadow,
+  drawCaravanCartProp,
   drawTownWall,
   drawVillagerSprite,
   drawCaravanConvoy,
@@ -659,6 +661,21 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
   const pierInfo = state.viewMode === 'local' ? getAnchoredPierTiles(state.anchoredShip, state.localOrigin) : null;
 
+  // Edificios visibles con su techo (se dibujan por edificio, no por tile, y
+  // ordenados de norte a sur para que el alero de uno tape al de atrás)
+  const roofList = [];
+  if (townLayout && townLayout.buildings && townLayout.buildings.length && !isUnderground) {
+    for (const b of townLayout.buildings) {
+      const bx = Math.floor(offsetX + (townLayout.anchorTx + b.rx[0] - startTx) * tileSize);
+      const by = Math.floor(offsetY + (townLayout.anchorTy + b.ry[0] - startTy) * tileSize);
+      const bw = (b.rx[1] - b.rx[0] + 1) * tileSize;
+      const bh = (b.ry[1] - b.ry[0] + 1) * tileSize;
+      if (bx + bw < -tileSize * 2 || by + bh < -tileSize * 4 || bx > w + tileSize * 2 || by > h + tileSize * 3) continue;
+      roofList.push({ b, bx, by });
+    }
+    roofList.sort((a, b) => (a.b.ry[1] - b.b.ry[1]) || (a.b.rx[0] - b.b.rx[0]));
+  }
+
   const structMap = new Map();
   const villagerList = [];
   if (state.showFactions) {
@@ -775,6 +792,14 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
   let playerDrawn = false;
 
+  // 1c. Sombra proyectada de los edificios sobre la calle (va antes de la gente
+  // para que nadie quede tapado por la sombra)
+  for (let i = 0; i < roofList.length; i++) {
+    const r = roofList[i];
+    if (revealedBuildings.has(r.b.id)) continue;
+    drawTownBuildingRoofShadow(ctx, r.bx, r.by, tileSize, r.b);
+  }
+
   for (let row = 0; row < rows; row++) {
     const ty = startTy + row;
     const screenY = Math.floor(offsetY + row * tileSize);
@@ -807,9 +832,9 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
       if (tTile) {
         if (tTile.wall || tTile.door) {
-          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx);
+          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx, Boolean(tTile.window));
         }
-        if (tTile.prop) {
+        if (tTile.prop && tTile.prop !== 'ship_bow') {
           if (tTile.prop === 'mountain_wall') {
             const esMacizo = (nx, ny) => {
               const q = townLayout.tiles.get(`${nx},${ny}`);
@@ -954,20 +979,23 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget);
   }
 
-  // 2b. Techos desmontables estilo Tibia (se ocultan cuando entrás al edificio)
-  if (townLayout) {
-    for (let row = 0; row < rows; row++) {
-      const ty = startTy + row;
-      const screenY = Math.floor(offsetY + row * tileSize);
-      for (let col = 0; col < cols; col++) {
-        const tx = startTx + col;
-        const screenX = Math.floor(offsetX + col * tileSize);
-        const tTile = townLayout.tiles.get(`${tx},${ty}`);
-        if (tTile && tTile.hasRoof && !revealedBuildings.has(tTile.buildingId)) {
-          drawTownRoof(ctx, screenX, screenY, tileSize, tTile.roofColor, tTile.isRoofTop);
-        }
-      }
+  // 2a. Barco mercante atracado en el muelle del pueblo (tiles 'V')
+  if (townLayout && townLayout.shipTiles && townLayout.shipTiles.length && !isUnderground) {
+    const shipFrame = reduceMotion ? 0 : Math.floor(nowMs / 520) % 2;
+    for (let i = 0; i < townLayout.shipTiles.length; i++) {
+      const st = townLayout.shipTiles[i];
+      const sx = Math.floor(offsetX + (st.tx - startTx) * tileSize);
+      const sy = Math.floor(offsetY + (st.ty - startTy) * tileSize);
+      if (sx < -tileSize * 3 || sx > w + tileSize * 3 || sy < -tileSize * 3 || sy > h + tileSize * 3) continue;
+      drawMerchantShip(ctx, sx, sy, tileSize, 'E', shipFrame);
     }
+  }
+
+  // 2b. Techos con relieve (se ocultan cuando entrás al edificio)
+  for (let i = 0; i < roofList.length; i++) {
+    const r = roofList[i];
+    if (revealedBuildings.has(r.b.id)) continue;
+    drawTownBuildingRoof(ctx, r.bx, r.by, tileSize, r.b);
   }
 
   // 3. Iluminación Día/Noche + farol nocturno
@@ -1027,8 +1055,12 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     for (const lc of state.localConvoys) {
       const cx = Math.floor(w / 2 + (lc.tx - px) * tileSize - tileSize / 2);
       const cy = Math.floor(h / 2 + (lc.ty - py) * tileSize - tileSize / 2);
-      if (cx < -tileSize * 2 || cx > w + tileSize * 2 || cy < -tileSize * 2 || cy > h + tileSize * 2) continue;
-      if (lc.kind === 'ship') {
+      const isShip = lc.kind === 'ship';
+      const upright = !isShip && (lc.dir === 'N' || lc.dir === 'S');   // caravana de frente/espaldas: caja 96×156, suelo en y=148
+      // El barco mide ~2.5×2.9 tiles, la caravana de costado ~3.75×2.75 y de frente/espaldas ~3×4.9: recorte acorde al tamaño
+      const margin = tileSize * (isShip ? 3 : (upright ? 5 : 4));
+      if (cx < -margin || cx > w + margin || cy < -margin || cy > h + margin) continue;
+      if (isShip) {
         drawMerchantShip(ctx, cx, cy, tileSize, lc.dir, frame);
       } else {
         drawCaravanConvoy(ctx, cx, cy, tileSize, lc.dir, frame);
@@ -1037,31 +1069,28 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(11,16,24,0.85)';
-      const tag = `${lc.kind === 'ship' ? '⛵' : '🐴'} → ${lc.toName}`;
+      const tag = `${isShip ? '⛵' : '🐴'} → ${lc.toName}`;
       const tw = ctx.measureText(tag).width + 8;
-      ctx.fillRect(cx + tileSize / 2 - tw / 2, cy - 14, tw, 12);
-      ctx.fillStyle = lc.kind === 'ship' ? '#38bdf8' : '#fbbf24';
-      ctx.fillText(tag, cx + tileSize / 2, cy - 5);
+      // La etiqueta va sobre el lomo del sprite, no sobre el tile. La vista de frente/espaldas
+      // de la caravana sube ~2.1 tiles desde el tile, así que la etiqueta se corre más arriba.
+      const tagY = cy - Math.round(tileSize * (isShip ? 1.25 : (upright ? 2.2 : 1.44))) - 14;
+      ctx.fillRect(cx + tileSize / 2 - tw / 2, tagY, tw, 12);
+      ctx.fillStyle = isShip ? '#38bdf8' : '#fbbf24';
+      ctx.fillText(tag, cx + tileSize / 2, tagY + 9);
       ctx.restore();
     }
   }
   if (pierInfo) {
     const sx = Math.floor(w / 2 + (pierInfo.shipTx - px) * tileSize - tileSize / 2);
     const sy = Math.floor(h / 2 + (pierInfo.shipTy - py) * tileSize - tileSize / 2);
-    const u = tileSize / 16;
-    ctx.save();
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(sx + u * 2, sy + u * 10, u * 12, u * 4);
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.moveTo(sx + u * 8, sy + u * 2);
-    ctx.lineTo(sx + u * 13, sy + u * 9.5);
-    ctx.lineTo(sx + u * 8, sy + u * 9.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(sx + u * 7.5, sy + u * 2, u * 1, u * 8);
-    ctx.restore();
+    // El barco amarra mirando hacia el agua: rumbo cardinal según el lado del océano del muelle
+    let shipDir = 'E';
+    if (state.anchoredShip) {
+      const odx = state.anchoredShip.oceanDx ?? 1, ody = state.anchoredShip.oceanDy ?? 0;
+      shipDir = odx > 0 ? 'E' : (odx < 0 ? 'W' : (ody >= 0 ? 'S' : 'N'));
+    }
+    const shipFrame = reduceMotion ? 0 : Math.floor(performance.now() / 520) % 2;
+    drawMerchantShip(ctx, sx, sy, tileSize, shipDir, shipFrame);
   }
   drawProjectiles(ctx, w / 2, h / 2, px, py, tileSize, state.projectiles);
   drawFloatingTexts(ctx, w / 2, h / 2 - tileSize * 0.9, state.floatingTexts);

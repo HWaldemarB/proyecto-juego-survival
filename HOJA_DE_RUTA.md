@@ -47,6 +47,9 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 | Baja | Hablar con NPCs “a través de la pared” | El radio de interacción no exige línea de entrada; aceptable por ahora |
 | Hecho | README alineado con v0.55.1+ | Describe las dos versiones y la estructura modular del repositorio |
 | Baja | `FREE_EXPLORATION_MODE = true` | Energía real opcional; definir cuándo es default |
+| Media | Joystick “trabado” al caminar y entrar a casas | Pedido del usuario (2026-12-25): al apretar una dirección el personaje se corre 1–2 cuadraditos, choca con paredes y cuesta entrar. Revisar zona muerta, umbral de repetición y paso por tile. |
+| Media | IA de monstruos irregular | Pedido del usuario (2026-12-25): un lobo al lado a veces no ataca y de golpe empieza a atacar; la agresión no es automática ni al entrar en rango. Ver que cada especie tenga su comportamiento (persecución, emboscada, pasiva). |
+| Media | Movimiento atado al input del jugador | Pedido del usuario (2026-12-25): caravanas y monstruos solo avanzan cuando el jugador se mueve; si se queda quieto, se frenan y dan un tirón de 1–2 cuadraditos. El bucle de simulación parece depender del tick de movimiento del jugador: desacoplar el avance de NPCs, fauna y convoyes. |
 
 ---
 
@@ -82,6 +85,14 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 1. Capítulos 5+ de campaña, nuevos jefes de región.
 2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
+
+### F — Fluidez y comportamiento (pedido del usuario, 2026-12-25)
+1. **Joystick:** revisar por qué anda trabado al caminar y entrar a casas.
+2. **IA de monstruos:** agresión y ataque consistentes, y comportamientos distintos por especie.
+3. **Movimiento continuo:** caravanas, monstruos y fauna deben moverse solos aunque el jugador esté quieto.
+4. **Techos enanos con impronta propia** (Forja Alta): propuesta de techo tipo caverna/losa de piedra, a la altura de las copas élficas. El techo orco de Krag-Mor (fortaleza de madera) queda para después.
+5. **Caballo de la caravana en 4 direcciones** (hoy solo de costado, espejado); evaluar lo mismo para el barco si se mueve en más de un rumbo.
+6. **Lórien camuflada en el bosque** (idea del usuario, 2026-12-25): hoy el pueblo cae en un claro con calles verdes y tierra, sin un solo árbol alrededor. Rodearla de bosque y que los árboles crezcan de tamaño a medida que se acercan al pueblo, hasta confundirse con las copas de las casas, para que entrar a Lórien sea caminar bosque adentro y de golpe estar entre las casas.
 
 ---
 

@@ -6746,8 +6746,6 @@ function updateVillagers(state, now) {
 
 // === towns.js ===
 
-
-
 /**
  * Plantillas de ciudades y fortalezas estilo Tibia con edificios entrables,
  * pisos interiores, NPCs comerciales, Templos, escaleras subterráneas (Forja Alta)
@@ -6981,6 +6979,7 @@ const TOWN_CONFIGS = {
 };
 
 const townLayoutCache = new Map();
+
 function resetTowns() {
   townLayoutCache.clear();
 }
@@ -6993,6 +6992,7 @@ function getBuildingAtLocal(buildings, lx, ly) {
   }
   return null;
 }
+
 function getTempleSpawnCoord(town) {
   if (!town) return null;
   if (town.townType === 'elves') {
@@ -7013,6 +7013,7 @@ function getTempleSpawnCoord(town) {
     subFloor: 0
   };
 }
+
 function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) {
   const town = settlements.find(
     s => s.isTown && haversineKm({ lat: playerLat, lon: playerLon }, s) < 12
@@ -7175,6 +7176,7 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
   cfg = effectiveCfg;
 
   const tiles = new Map();
+  const shipTiles = [];
   const h = grid.length;
   const w = grid[0].length;
 
@@ -7200,6 +7202,7 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
         floorType = 'pier';
         prop = 'ship_bow';
         walkable = false;
+        shipTiles.push({ tx, ty });
       } else if (ch === 'W') {
         floorType = tType === 'elves' ? 'elf_moss' : 'cobble';
         prop = 'caravan_cart';
@@ -7279,6 +7282,9 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
       }
 
       const hasRoof = Boolean(b) && ly < b.ry[1] && !cfg.isUnderground;
+      // Ventana en la fachada sur (fila del frente, a un tile de cada esquina), fuera de puertas y empalizadas
+      const isWindow = Boolean(b) && !cfg.isUnderground && wall && !door && cfg.wallStyle !== 'palisade' &&
+        ly === b.ry[1] && (lx - b.rx[0] === 1 || lx - b.rx[0] === (b.rx[1] - b.rx[0] - 1));
       tiles.set(`${tx},${ty}`, {
         tx,
         ty,
@@ -7290,6 +7296,7 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
         wallStyle: cfg.wallStyle,
         wall,
         door,
+        window: isWindow,
         prop,
         walkable,
         buildingId: b ? b.id : null,
@@ -7351,6 +7358,7 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
           wallStyle: cfg.wallStyle,
           wall: false,
           door: false,
+          window: false,
           prop: null,
           walkable: true,
           buildingId: null,
@@ -7382,11 +7390,14 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
     anchorTx,
     anchorTy,
     tiles,
+    buildings: Object.values(cfg.buildings || {}),
+    shipTiles,
     villagers
   };
   townLayoutCache.set(key, layout);
   return layout;
 }
+
 function updateTownVillagers(townLayout, player, now, isNight = false) {
   if (!townLayout || !townLayout.villagers || !townLayout.villagers.length) return false;
   let moved = false;
@@ -7429,6 +7440,7 @@ function updateTownVillagers(townLayout, player, now, isNight = false) {
   }
   return moved;
 }
+
 // Rango libre (en tiles) alrededor del puesto: misma fila, mismo edificio, sin props, muros,
 // otros NPC, aldeanos ni el jugador. Como máximo dos tiles a cada lado.
 function townNpcFreeRange(townLayout, npc, player) {
@@ -7574,6 +7586,7 @@ function describeTownTile(t) {
   if (t.buildingName) return `Estás dentro de ${t.buildingName} (${t.townName}).`;
   return `Ves el suelo de ${t.townName}.`;
 }
+
 function getRevealedBuildingIds(townLayout, px, py) {
   const revealed = new Set();
   if (!townLayout) return revealed;
@@ -12344,10 +12357,11 @@ function drawCharacterVariant(ctx, cx, cy, s, player, currTile, isNight, archety
   return true;
 }
 
-// El Explorador se dibuja con el cuerpo base común y sirve de fallback.
+// El Explorador es la apariencia base/fallback y usa el mismo compositor de capas que las variantes.
 function drawTibiaCharacterSprite(ctx, cx, cy, s, player, currTile, isNight) {
   drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, 'base');
 }
+
 function drawPixelCluster(ctx, cx, cy, u, rects, color) {
   ctx.fillStyle = color;
   rects.forEach(([rx, ry, rw, rh]) => {
@@ -13733,7 +13747,7 @@ function drawTownFloor(ctx, x, y, s, floorType, tx = 0, ty = 0) {
   ctx.imageSmoothingEnabled = prev;
 }
 
-function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0) {
+function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0, hasWindow = false) {
   const u = Math.max(1.8, s / 16);
   if (isDoor) {
     // Marco de puerta abierta estilo Tibia
@@ -13742,6 +13756,18 @@ function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0) {
     ctx.fillRect(x + s - u * 3, y - u * 4, u * 3, s + u * 4);
     ctx.fillStyle = '#78350f';
     ctx.fillRect(x + u * 2.5, y - u * 5, s - u * 5, u * 3);
+    // Hueco de la puerta: interior en sombra (bajo el dintel, canto izquierdo y umbral)
+    const hx = x + u * 2.5, hw = s - u * 5, hy = y - u * 2, hh = s + u * 2;
+    ctx.fillStyle = 'rgba(8,10,16,0.36)';
+    ctx.fillRect(hx, hy, hw, hh);
+    ctx.fillStyle = 'rgba(8,10,16,0.45)';
+    ctx.fillRect(hx, hy, hw, u * 1.6);
+    ctx.fillStyle = 'rgba(8,10,16,0.25)';
+    ctx.fillRect(hx, hy + u * 1.6, hw, u * 1.4);
+    ctx.fillStyle = 'rgba(8,10,16,0.28)';
+    ctx.fillRect(hx, hy, u * 1.2, hh);
+    ctx.fillStyle = 'rgba(8,10,16,0.22)';
+    ctx.fillRect(hx, y + s * 0.7, hw, u * 1.2);
     ctx.fillStyle = '#92400e';
     ctx.fillRect(x + u * 2.5, y, u * 2, s * 0.7);
     return;
@@ -13752,6 +13778,43 @@ function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(cv, x, y - s * 0.25, s + 1, s * 1.25);
   ctx.imageSmoothingEnabled = prev;
+  if (hasWindow && style !== 'palisade') {
+    // Ventana con hueco en sombra, marco, vidrio con brillo, parteluz y alféizar
+    const ww = s * 0.40, wh = s * 0.42;
+    const wx = x + (s - ww) / 2, wy = y + s * 0.30;
+    const frameD = style === 'dwarf' ? '#3b2f24' : (style === 'elf' ? '#243420' : '#2f3a48');
+    const frameL = style === 'dwarf' ? '#6b5747' : (style === 'elf' ? '#4a6a3a' : '#526175');
+    const bar = style === 'dwarf' ? '#4a3a2c' : (style === 'elf' ? '#33482a' : '#33404f');
+    const sill = style === 'dwarf' ? '#8a7460' : (style === 'elf' ? '#6f8f52' : '#7b8b9c');
+    // sombra proyectada bajo el alféizar
+    ctx.fillStyle = 'rgba(6,10,16,0.30)';
+    ctx.fillRect(wx - u * 0.4, wy + wh + u * 1.2, ww + u * 0.8, u * 1.4);
+    // marco
+    ctx.fillStyle = frameD;
+    ctx.fillRect(wx - u * 1.1, wy - u * 1.1, ww + u * 2.2, wh + u * 2.2);
+    ctx.fillStyle = frameL;
+    ctx.fillRect(wx - u * 1.1, wy - u * 1.1, ww + u * 2.2, u * 0.8);
+    // hueco oscuro
+    ctx.fillStyle = '#0e1724';
+    ctx.fillRect(wx, wy, ww, wh);
+    // sombra interior (arriba y a la izquierda)
+    ctx.fillStyle = 'rgba(2,6,12,0.55)';
+    ctx.fillRect(wx, wy, ww, u * 1.4);
+    ctx.fillRect(wx, wy, u * 1.1, wh);
+    // vidrio con brillo
+    ctx.fillStyle = '#1b2c42';
+    ctx.fillRect(wx + u * 1.1, wy + u * 1.4, ww - u * 1.1, wh - u * 1.4);
+    ctx.fillStyle = 'rgba(150,200,240,0.35)';
+    ctx.fillRect(wx + u * 1.6, wy + u * 1.9, ww * 0.28, u * 0.9);
+    ctx.fillRect(wx + u * 2.4, wy + u * 2.8, ww * 0.16, u * 0.7);
+    // parteluz en cruz
+    ctx.fillStyle = bar;
+    ctx.fillRect(wx + ww * 0.5 - u * 0.4, wy, u * 0.8, wh);
+    ctx.fillRect(wx, wy + wh * 0.48 - u * 0.4, ww, u * 0.8);
+    // alféizar
+    ctx.fillStyle = sill;
+    ctx.fillRect(wx - u * 1.6, wy + wh + u * 0.2, ww + u * 3.2, u * 1.0);
+  }
 }
 
 function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10) {
@@ -13867,15 +13930,8 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(cx - u * 0.8, by - u * 13, u * 1.6, u * 2);
   } else if (prop === 'caravan_cart') {
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(cx - u * 6, by - u * 5, u * 12, u * 3.5);
-    ctx.fillStyle = '#f5f5f4';
-    ctx.fillRect(cx - u * 5.5, by - u * 10, u * 11, u * 5.5);
-    ctx.fillStyle = '#d6d3d1';
-    ctx.fillRect(cx - u * 5.5, by - u * 6, u * 11, u * 1.5);
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(cx - u * 5, by - u * 2.5, u * 3, u * 2.5);
-    ctx.fillRect(cx + u * 2, by - u * 2.5, u * 3, u * 2.5);
+    // Carreta estacionada (sprite pixel art: caja, toldo, ruedas y varas)
+    drawCaravanCartProp(ctx, x, y, s);
   } else if (prop === 'table') {
     ctx.fillStyle = '#78350f';
     ctx.fillRect(cx - u * 5, by - u * 6, u * 10, u * 4);
@@ -13897,16 +13953,8 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(cx - u * 4, by - u * 7, u * 3, u * 2.5);
   } else if (prop === 'ship_bow') {
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(x - u * 2, by - u * 8, s + u * 5, u * 8);
-    ctx.fillStyle = '#92400e';
-    ctx.fillRect(x, by - u * 9.5, s + u * 2, u * 2.5);
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(cx - u * 0.8, by - u * 20, u * 1.6, u * 12);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(cx + u * 0.8, by - u * 19, u * 6, u * 8);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(cx + u * 2, by - u * 16, u * 3, u * 2);
+    // Barco mercante (sprite nuevo); el render local dibuja el barco atracado sobre el muelle
+    drawMerchantShip(ctx, x, y, s, 'E', 0);
   } else if (prop === 'stair_down') {
     ctx.fillStyle = '#0c0a09';
     ctx.fillRect(x + u * 2, y + u * 2, s - u * 4, s - u * 4);
@@ -13938,6 +13986,7 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     drawMountainWallBlock(ctx, x, y, s, tx, ty, nb, tempC);
   }
 }
+
 // ===== NPC de mostrador: pixel art 32x32 con cuatro direcciones =====
 const __drawTownNpcPixel = (() => {
 const P = {
@@ -16152,65 +16201,813 @@ return __drawTownNpcPixel;
 function drawTownNpc(ctx, x, y, s, npc) {
   __drawTownNpcPixel(ctx, x, y, s, npc);
 }
-function drawCaravanConvoy(ctx, x, y, s, dir, frame = 0) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const by = y + s * 0.88;
-  const trot = (frame % 2 === 0) ? 0 : u * 0.8;
-  const flip = dir === 'W' ? -1 : 1;
+/* =====================================================================
+   TECHOS A DOS AGUAS CON RELIEVE · propuesta aprobada de techos
+   Pizarra, teja de barro, tablillas de madera, cobre con pátina, musgo y
+   piedra enana. Cada edificio se rasteriza una vez a un canvas (faldones,
+   cumbrera, limatesas, alero de madera, chimenea, buhardilla o campanario)
+   y queda en caché para dibujarlo con drawImage. Todo con prefijo tr.
+   ===================================================================== */
+const TR_OUT = [10, 15, 24];
+const TR_NIGHT = [10, 16, 28], TR_WARM = [246, 232, 198], TR_MOSS = [47, 74, 53], TR_MOSS_L = [92, 130, 81], TR_PATINA = [52, 138, 116], TR_VERDI = [130, 196, 172];
+function trClamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function trHash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return n - Math.floor(n); }
+function trVnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = trHash(ix, iy), b = trHash(ix + 1, iy), c = trHash(ix, iy + 1), d = trHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function trFbm(x, y, oct) {
+  oct = oct || 3; let v = 0, a = 0.5, f = 1, s = 0;
+  for (let i = 0; i < oct; i++) { v += a * trVnoise(x * f, y * f); s += a; f *= 2.03; a *= 0.5; }
+  return v / s;
+}
+function trC(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function trMix(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+function trRgb(c) { return 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')'; }
+function trPx(ctx, x, y, w, h, c) { ctx.fillStyle = typeof c === 'string' ? c : trRgb(c); ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function trPxl(ctx, x, y, c) { ctx.fillStyle = typeof c === 'string' ? c : trRgb(c); ctx.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function trOutline(ctx, x, y, w, h, c) {
+  c = c || '#0a0f18';
+  ctx.fillStyle = c;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), 1);
+  ctx.fillRect(Math.round(x), Math.round(y + h - 1), Math.round(w), 1);
+  ctx.fillRect(Math.round(x), Math.round(y), 1, Math.round(h));
+  ctx.fillRect(Math.round(x + w - 1), Math.round(y), 1, Math.round(h));
+}
+function trCanvas(w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  return { cv: cv, c: c };
+}
+const TR_STONE_R = ['#151d28', '#1f2937', '#2b3644', '#3a4756', '#4c5b6c', '#64748a', '#8b9aab'].map(trC);
+const TR_BRICK_R = ['#2a1512', '#3c1d16', '#52281b', '#6a3523', '#84452d', '#9c573a', '#b86c48'].map(trC);
+const TR_MAT_DEF = {
+  slate: { tint: '#3b4756', amt: 0.20, kind: 'shingle', sw: 5, sh: 3.5 },
+  clay: { tint: '#8c5129', amt: 0.14, kind: 'barrel', sw: 4, sh: 4 },
+  wood: { tint: '#6a462b', amt: 0.18, kind: 'plank', sw: 3, sh: 5 },
+  copper: { tint: '#c98452', amt: 0.08, kind: 'seam', sw: 4, sh: 7, patina: 1 },
+  moss: { tint: '#2f5a3a', amt: 0.22, kind: 'shingle', sw: 4, sh: 4, mossy: 1 },
+  dwarf: { tint: '#46617f', amt: 0.24, kind: 'shingle', sw: 5.5, sh: 4 }
+};
+const TR_RAMP_CACHE = new Map();
+function trRoofRamp(hex, matKey) {
+  const key = hex + '|' + matKey; let hit = TR_RAMP_CACHE.get(key); if (hit) return hit;
+  const M = TR_MAT_DEF[matKey] || TR_MAT_DEF.slate;
+  const base = trC(hex), tint = trC(M.tint), out = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8; let c;
+    if (t <= 0.55) c = trMix(base, TR_NIGHT, (0.55 - t) / 0.55 * 0.84);
+    else c = trMix(base, TR_WARM, (t - 0.55) / 0.45 * 0.40);
+    c = trMix(c, tint, M.amt * (1 - Math.abs(t - 0.45) * 1.1));
+    out.push(c);
+  }
+  TR_RAMP_CACHE.set(key, out); return out;
+}
+function trRoofGeom(b, s) {
+  const u = s / 16;
+  const ovX = Math.max(2, Math.round(u * 1.5)), ovB = Math.max(2, Math.round(u * 2));
+  const x0 = Math.round(b.c0 * s) - ovX;
+  const x1 = Math.round((b.c1 + 1) * s) + ovX;
+  const top = Math.round(b.r0 * s - u * 5);
+  const bot = Math.round((b.r1 + 1) * s - u * 5) + ovB;
+  return { x0: x0, x1: x1, top: top, bot: bot, W: x1 - x0, H: bot - top, u: u, ovX: ovX, ovB: ovB, rows: Math.round(b.r1 - b.r0 + 1) };
+}
+/* Patrón de tejas: devuelve un tono base 0..8 para el píxel (x,y) del sprite */
+function trTileK(st, x, y) {
+  const u = st.u, M = st.M, seed = st.seed, top = st.top;
+  const sw = M.sw * u, sh = M.sh * u;
+  if (M.kind === 'barrel') {
+    const col = Math.floor(x / sw), lx = x - col * sw, row = Math.floor((y - top) / sh), ly = (y - top) - row * sh;
+    const prof = [1.3, 1.4, 1.0, 0.4, -0.2, -0.7, -1.1, -1.5];
+    let k = 4 + prof[Math.min(7, Math.floor(lx / sw * 8))];
+    const r = trHash(col * 1.9 + row * 2.7 + seed, row * 1.3 + 3.1);
+    if (r > 0.80) k += 0.6; else if (r < 0.22) k -= 0.6;
+    if (ly < 1) k += 1.1; else if (ly >= sh - 1) k -= 1.9;
+    return k;
+  }
+  if (M.kind === 'plank') {
+    const row = Math.floor((y - top) / sh);
+    const off = (row & 1) ? sw * 0.5 : 0;
+    const col = Math.floor((x + off) / sw), lx = (x + off) - col * sw, ly = (y - top) - row * sh;
+    const r = trHash(col * 2.3 + row * 1.7 + seed, row * 3.1 + 0.7);
+    let k = 4 + (r > 0.70 ? 0.6 : (r < 0.28 ? -0.6 : 0));
+    if (trVnoise(x * 0.8 + col * 7.1, y * 0.22 + row * 3.3) > 0.62) k -= 0.7;
+    if (lx < 1) k += 0.9; else if (lx >= sw - 1) k -= 1.4;
+    if (ly < 1) k += 0.8; else if (ly >= sh - 1) k -= 1.7;
+    return k;
+  }
+  if (M.kind === 'seam') {
+    const col = Math.floor(x / sw), lx = x - col * sw, row = Math.floor((y - top) / sh), ly = (y - top) - row * sh;
+    const r = trHash(col * 1.1 + seed, row * 2.3);
+    let k = 4 + (r > 0.78 ? 0.6 : (r < 0.20 ? -0.6 : 0));
+    if (lx < 1) k += 1.9; else if (lx < 2) k -= 1.3;
+    else if (lx >= sw - 1) k -= 0.8;
+    if (ly < 1) k += 0.8; else if (ly >= sh - 1) k -= 1.2;
+    return k;
+  }
+  // tablilla / escama
+  const row = Math.floor((y - top) / sh);
+  const off = (row & 1) ? sw * 0.5 : 0;
+  const col = Math.floor((x + off) / sw), lx = (x + off) - col * sw, ly = (y - top) - row * sh;
+  const r = trHash(col * 1.7 + row * 3.1 + seed, row * 2.3 + 1.7);
+  let k = 4 + (r > 0.62 ? 0.6 : (r < 0.30 ? -0.6 : 0));
+  if (r > 0.93) k -= 1.3;
+  if (lx < 1) k += 0.9; else if (lx >= sw - 1) k -= 1.3;
+  if (ly < 1) k += 1.0; else if (ly >= sh - 1) k -= 1.9;
+  return k;
+}
+/* Un píxel del techo a dos aguas (faldones, cumbrera, limatesas y alero) */
+function trRoofPx(st, x, y) {
+  const W = st.W, H = st.H, u = st.u, R = st.R, M = st.M, seed = st.seed;
+  const nE = st.nE, ridgeY = st.ridgeY, rc = st.rc, eaveH = st.eaveH, hip = st.hip;
+  if (x === 0 || x === W - 1 || y === 0 || y === H - 1) return TR_OUT;
+  const tick = Math.max(3, Math.round(u * 3.5));
+  // alero sur: tabla de madera con cabios y goterón
+  if (y >= H - eaveH) {
+    const e = H - 1 - y;
+    if (e === eaveH - 1) return R[4];
+    if (e === eaveH - 2) return R[3];
+    if (e === 0) return R[0];
+    return ((x + Math.round(seed * 5)) % tick === 0) ? R[1] : R[2];
+  }
+  // bordes de las aguas laterales (limatesas)
+  let xl, xr;
+  if (y < ridgeY) { const f = (y - nE) / Math.max(1, (ridgeY - nE)); xl = 1 + hip * f; xr = W - 1 - hip * f; }
+  else { const f = trClamp((y - ridgeY) / Math.max(1, (H - eaveH - ridgeY)), 0, 1); xl = 1 + hip * (1 - f); xr = W - 1 - hip * (1 - f); }
+  // faldón del fondo (muy escorzado, en sombra)
+  if (y < ridgeY - rc) {
+    let k = trTileK(st, x, y);
+    k -= 1.6 + (y / (ridgeY - rc)) * 0.8;
+    k = trClamp(k, 0, 8);
+    return R[Math.round(k)];
+  }
+  // cumbrera
+  if (y >= ridgeY - rc && y <= ridgeY + rc) {
+    if (y === ridgeY - rc) return R[6];
+    if (y < ridgeY) return R[5];
+    if (y === ridgeY) return R[4];
+    if (y === ridgeY + 1) return R[2];
+    return ((x + Math.round(seed * 5)) % tick === 0) ? R[1] : R[2];
+  }
+  // limatesas: cresta clara con su filo oscuro
+  const dl = x - xl, dr = xr - x;
+  if (dl > -1.6 && dl < 0.4) return R[6];
+  if (dl >= 0.4 && dl < 1.9) return R[2];
+  if (dr > -1.6 && dr < 0.4) return R[5];
+  if (dr >= 0.4 && dr < 1.9) return R[1];
+  let region, t;
+  if (x < xl) { region = 0; t = trClamp((y - nE) / Math.max(1, (H - nE - eaveH)), 0, 1); }
+  else if (x > xr) { region = 1; t = trClamp((y - nE) / Math.max(1, (H - nE - eaveH)), 0, 1); }
+  else if (y < ridgeY) { region = 2; t = trClamp((y - nE) / Math.max(1, (ridgeY - nE)), 0, 1); }
+  else { region = 3; t = trClamp((y - ridgeY - rc) / Math.max(1, (H - eaveH - ridgeY - rc)), 0, 1); }
+  let k = trTileK(st, x, y);
+  if (region === 3) k += 1.3 - 2.3 * t;          // faldón principal: claro arriba, oscuro en el alero
+  else if (region === 0) k += 0.6 - 1.0 * t;     // agua izquierda: recibe luz
+  else k += -0.6 - 1.1 * t;                      // agua derecha: en sombra
+  // sombra que tira la limatesa sobre el faldón
+  if (region === 3) { if (dl >= 1.9 && dl < 4.4) k -= 1.1; else if (dl >= 4.4 && dl < 6) k -= 0.5; }
+  if (region === 3 && y > ridgeY + rc && y <= ridgeY + rc + Math.max(2, Math.round(u * 1.6))) k -= 0.9;
+  // luz de la cumbrera sobre el faldón (justo debajo de la sombra)
+  if (region === 3 && y > ridgeY + rc + Math.max(2, Math.round(u * 1.6)) && y <= ridgeY + rc + Math.max(3, Math.round(u * 2.6))) k += 0.4;
+  k = trClamp(k, 0, 8);
+  let c = R[Math.round(k)];
+  // musgo
+  const thr = M.mossy ? 0.56 : 0.73;
+  let mv = trFbm(x * 0.075 + seed * 3.7, y * 0.10 + seed * 1.3, 2);
+  if (t > 0.55) mv += 0.045;
+  if (region === 1 || region === 3) mv += 0.02;
+  if (mv > thr) {
+    const mm = trClamp((mv - thr) * 4.5, 0, 1);
+    c = trMix(c, mv > thr + 0.10 ? TR_MOSS_L : TR_MOSS, 0.22 + mm * 0.50);
+  }
+  // pátina del cobre
+  if (M.patina) {
+    const pv = trFbm(x * 0.085 + seed * 2.3 + 11, y * 0.09 + seed * 0.9 + 5, 2);
+    if (pv > 0.68) {
+      const pm = trClamp((pv - 0.68) * 5, 0, 1);
+      c = trMix(c, pv > 0.80 ? TR_VERDI : TR_PATINA, 0.18 + pm * 0.42);
+    }
+  }
+  return c;
+}
+function trBuildRoofSprite(g, R, M, b) {
+  const u = g.u, W = g.W, H = g.H, seed = (b.seed || 1);
+  const nE = Math.max(2, Math.round(u * 1.3));
+  const ridgeY = Math.max(nE + 4, Math.round(H * 0.24));
+  const rc = Math.max(1, Math.round(u * 1.2));
+  const eaveH = Math.max(3, Math.round(u * 3));
+  const hip = Math.max(6, Math.round(Math.min(W * 0.30, u * 13)));
+  const st = { W: W, H: H, u: u, R: R, M: M, seed: seed, top: 0, nE: nE, ridgeY: ridgeY, rc: rc, eaveH: eaveH, hip: hip };
+  const n = trCanvas(W, H), img = n.c.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = trRoofPx(st, x, y);
+      const i = (y * W + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+  }
+  n.c.putImageData(img, 0, 0);
+  const cc = n.c;
+  // remates de la cumbrera
+  for (let s = 0; s < 2; s++) {
+    const fx = s === 0 ? hip + 1 : W - hip - 4;
+    trPx(cc, fx, ridgeY - rc - 5, 4, rc * 2 + 7, TR_OUT);
+    trPx(cc, fx + 1, ridgeY - rc - 4, 2, rc * 2 + 5, R[4]);
+    trPx(cc, fx + 1, ridgeY - rc - 4, 2, 1, R[6]);
+    trPx(cc, fx + 1, ridgeY - rc - 1, 2, 1, R[6]);
+  }
+  // detalles encima del faldón
+  const feats = b.feat || [];
+  const southH = H - eaveH - ridgeY;
+  for (let i = 0; i < feats.length; i++) {
+    const f = feats[i];
+    if (f === 'chimney') trDrawChimney(cc, W * (0.72 + (trHash(seed, 7.3) - 0.5) * 0.14), ridgeY + Math.round(u * 4.2), u, (b.mat === 'clay' || (b.mat === 'slate' && seed % 2 === 0)) ? 'brick' : 'stone');
+    else if (f === 'dormer') trDrawDormer(cc, W * 0.36, ridgeY + Math.round(southH * 0.86), u, R, seed);
+    else if (f === 'belfry') trDrawBelfry(cc, W * 0.5, ridgeY + Math.round(u * 0.3), u, R);
+  }
+  return n.cv;
+}
+function trDrawChimney(ctx, cx, baseY, u, style) {
+  const w = Math.max(5, Math.round(u * 4.6)), h = Math.max(7, Math.round(u * 7.4));
+  const x = Math.round(cx - w / 2), y = Math.round(baseY - h);
+  const S = style === 'brick' ? TR_BRICK_R : TR_STONE_R;
+  // sombra que cae sobre el techo
+  ctx.fillStyle = 'rgba(7,11,18,0.42)';
+  ctx.fillRect(x + Math.round(u * 1.8), y + Math.round(u * 2.4), w + Math.round(u * 1.6), Math.round(u * 2.2));
+  // cuerpo
+  trPx(ctx, x, y, w, h, S[2]);
+  trPx(ctx, x, y, Math.max(1, Math.round(u * 1.1)), h, S[4]);
+  trPx(ctx, x + w - Math.max(1, Math.round(u * 1.1)), y, Math.max(1, Math.round(u * 1.1)), h, S[1]);
+  const bh = Math.max(2, Math.round(u * 1.7));
+  for (let yy = y + bh; yy < y + h - 1; yy += bh) trPx(ctx, x + 1, yy, w - 2, 1, S[1]);
+  trOutline(ctx, x, y, w, h, TR_OUT);
+  // tapa
+  const cw = w + Math.round(u * 1.6), cx0 = x - Math.round(u * 0.8), chh = Math.max(2, Math.round(u * 1.7));
+  trPx(ctx, cx0, y - chh, cw, chh, S[3]);
+  trPx(ctx, cx0, y - chh, cw, Math.max(1, Math.round(u * 0.55)), S[5]);
+  trPx(ctx, cx0 + Math.round(u * 0.8), y - chh + Math.max(1, Math.round(u * 0.55)), cw - Math.round(u * 1.6), Math.max(1, Math.round(u * 0.5)), '#0a0f18');
+  trOutline(ctx, cx0, y - chh, cw, chh, TR_OUT);
+}
+function trDrawDormer(ctx, cx, baseY, u, R, seed) {
+  const w = Math.max(11, Math.round(u * 7)), h = Math.max(11, Math.round(u * 8));
+  const x = Math.round(cx - w / 2), y = Math.round(baseY - h);
+  const roofH = Math.round(w * 0.5), wallY = y + roofH, wallH = baseY - wallY;
+  // sombra
+  ctx.fillStyle = 'rgba(7,11,18,0.34)';
+  ctx.fillRect(x + Math.round(u * 1.8), y + Math.round(u * 1.4), w, h);
+  // pared
+  trPx(ctx, x + 1, wallY, w - 2, wallH, '#6b5a44');
+  trPx(ctx, x + 1, wallY, Math.max(1, Math.round(u * 0.9)), wallH, '#8d7a5c');
+  trPx(ctx, x + w - Math.round(u * 0.9) - 1, wallY, Math.max(1, Math.round(u * 0.9)), wallH, '#463a2b');
+  // ventana con luz cálida
+  const ww = Math.max(3, Math.round(u * 2.8)), wh = Math.max(3, Math.round(u * 2.8));
+  const wx = x + Math.round((w - ww) / 2), wy = wallY + Math.round(u * 0.4);
+  trPx(ctx, wx - 1, wy - 1, ww + 2, wh + 2, TR_OUT);
+  trPx(ctx, wx, wy, ww, wh, '#f2b84b');
+  trPx(ctx, wx, wy, ww, Math.max(1, Math.round(wh * 0.45)), '#fde08a');
+  trPx(ctx, wx + Math.floor(ww / 2), wy, 1, wh, '#2a1a0f');
+  trPx(ctx, wx, wy + Math.floor(wh / 2), ww, 1, '#2a1a0f');
+  trOutline(ctx, x + 1, wallY, w - 2, wallH, TR_OUT);
+  // techo en chevron
+  const xc = x + Math.floor(w / 2);
+  for (let i = 0; i < roofH; i++) {
+    const yy = y + i;
+    for (let k = 0; k < 2; k++) {
+      const xl = xc - i - 2 + k, xr = xc + i - k;
+      if (xl >= x + 1 && xl < x + w - 1) trPxl(ctx, xl, yy, R[5]);
+      if (xr >= x + 1 && xr < x + w - 1) trPxl(ctx, xr, yy, R[2]);
+    }
+    trPxl(ctx, xc - i - 3, yy, TR_OUT); trPxl(ctx, xc + i + 2, yy, TR_OUT);
+  }
+  trPx(ctx, xc - 2, y - 1, 4, 1, R[6]);
+  trPx(ctx, xc - 3, y, 1, 1, TR_OUT); trPx(ctx, xc + 2, y, 1, 1, TR_OUT);
+}
+function trDrawBelfry(ctx, cx, ridgeY, u, R) {
+  const w = Math.max(8, Math.round(u * 5.2)), h = Math.max(10, Math.round(u * 8.4));
+  const x = Math.round(cx - w / 2), y = ridgeY - h;
+  ctx.fillStyle = 'rgba(7,11,18,0.38)';
+  ctx.fillRect(x + Math.round(u * 1.8), ridgeY - Math.round(u * 0.2), w + Math.round(u * 1.6), Math.round(u * 2.4));
+  // cuerpo de piedra clara
+  trPx(ctx, x, y, w, h, TR_STONE_R[3]);
+  trPx(ctx, x, y, Math.max(1, Math.round(u * 0.9)), h, TR_STONE_R[5]);
+  trPx(ctx, x + w - Math.max(1, Math.round(u * 0.9)), y, Math.max(1, Math.round(u * 0.9)), h, TR_STONE_R[1]);
+  trOutline(ctx, x, y, w, h, TR_OUT);
+  // arco con campana
+  const aw = Math.max(4, Math.round(u * 2.6)), ah = Math.max(5, Math.round(u * 4.2));
+  const ax = x + Math.round((w - aw) / 2), ay = y + Math.round(u * 1.2);
+  trPx(ctx, ax, ay, aw, ah, '#101826');
+  trPx(ctx, ax, ay, aw, 1, TR_OUT);
+  trPx(ctx, ax + 1, ay + ah - 3, aw - 2, 3, '#e8b85a');
+  trPx(ctx, ax + 1, ay + ah - 3, aw - 2, 1, '#fde08a');
+  trPx(ctx, ax + Math.floor(aw / 2), ay + ah - 4, 1, 1, '#e8b85a');
+  trPx(ctx, ax + 1, ay + ah - 1, aw - 2, 1, '#7a4a14');
+  // cupulín dorado
+  const d1 = Math.max(3, Math.round(u * 1.5));
+  trPx(ctx, x - 1, y - d1, w + 2, d1, R[4]);
+  trPx(ctx, x, y - d1 - Math.max(1, Math.round(u * 1.1)), w, Math.max(1, Math.round(u * 1.1)), R[5]);
+  trPx(ctx, x + Math.round(w * 0.28), y - d1 - Math.round(u * 1.9), Math.round(w * 0.44), Math.max(1, Math.round(u * 0.8)), R[6]);
+  trOutline(ctx, x - 1, y - d1, w + 2, d1, TR_OUT);
+  // pináculo
+  const py = y - d1 - Math.round(u * 1.9);
+  trPx(ctx, cx - 1, py - Math.max(2, Math.round(u * 2)), 1, Math.max(2, Math.round(u * 2)), R[6]);
+  trPx(ctx, cx - 2, py - Math.round(u * 1.3), 3, 1, R[6]);
+  trPxl(ctx, cx - 1, py - Math.round(u * 2) - 1, TR_OUT);
+}
 
+/* ---------------------------------------------------------------------
+   TECHOS ÉLFICOS · variante A "copa viva" (follaje de copa, sin paja)
+   Porta la propuesta de elfos: la copa usa el mismo motor de follaje que
+   los árboles del juego, teñida con el color del edificio.
+   --------------------------------------------------------------------- */
+const TR_ELF_OUT = VG_PAL.outline[0];
+function trElfGeom(b, s) {
+  const u = s / 16;
+  const ovX = Math.max(4, Math.round(s * 0.19));
+  const rise = Math.round(s * 0.95);
+  const fr = Math.max(4, Math.round(s * 0.22));
+  const x0 = Math.round(b.c0 * s) - ovX;
+  const x1 = Math.round((b.c1 + 1) * s) + ovX;
+  const eave = Math.round((b.r1 + 1) * s) - Math.round(u * 5) + Math.round(u * 0.8);
+  const top = Math.round(b.r0 * s) - Math.round(u * 5) - rise;
+  return { x0: x0, x1: x1, top: top, eave: eave, W: x1 - x0, H: eave + fr + 2 - top, fr: fr, rise: rise, u: u, s: s };
+}
+function trElfBuf(W, H) {
+  return { w: W, h: H, d: new Uint8ClampedArray(W * H * 4), m: new Uint8Array(W * H), ox: 0, oy: 0 };
+}
+/* Rampa de follaje teñida con el color del edificio */
+const TR_LEAF_RAMPS = {};
+function trLeafRampFor(hex) {
+  if (TR_LEAF_RAMPS[hex]) return TR_LEAF_RAMPS[hex];
+  const base = trC(hex), src = VG_PAL.leaf, out = [];
+  for (let i = 0; i < src.length; i++) {
+    const t = i / (src.length - 1);
+    const w = 0.50 * (1 - Math.abs(t - 0.52) * 1.05);
+    out.push(trMix(src[i], base, Math.max(0, w)));
+  }
+  TR_LEAF_RAMPS[hex] = out;
+  return out;
+}
+/* Lóbulos de una copa con la misma estructura que el roble del juego:
+   masa base + hombros + cresta + cúpula + racimos del borde de abajo */
+function trOakCrownBlobs(cx, cy, rx, ry, tone, seed) {
+  const B = [
+    [0, 0, 1.00, 1.00, 0.44],
+    [-0.60, -0.15, 0.46, 0.62, 0.47],
+    [0.60, -0.15, 0.46, 0.62, 0.41],
+    [0, -0.91, 0.75, 0.76, 0.53],
+    [-0.54, -0.80, 0.44, 0.59, 0.58],
+    [0.54, -0.80, 0.44, 0.59, 0.51],
+    [-0.20, -1.24, 0.35, 0.42, 0.64],
+    [0.26, -1.15, 0.32, 0.38, 0.57],
+    [-0.36, 0.35, 0.44, 0.50, 0.43],
+    [0.36, 0.35, 0.44, 0.50, 0.37],
+    [0, 0.63, 0.43, 0.38, 0.35]
+  ];
+  const out = [];
+  for (let i = 0; i < B.length; i++) {
+    const q = B[i];
+    const jx = (trHash(i * 1.3 + seed, 2.1) - 0.5) * 0.08, jy = (trHash(i * 1.7 + seed, 5.3) - 0.5) * 0.08;
+    out.push([cx + (q[0] + jx) * rx, cy + (q[1] + jy) * ry,
+      q[2] * rx * (0.95 + 0.10 * trHash(i * 2.3 + seed, 7.7)),
+      q[3] * ry * (0.95 + 0.10 * trHash(i * 2.9 + seed, 9.1)),
+      q[4] + tone]);
+  }
+  return out;
+}
+/* Micro-lóbulos: matas de hojas del tamaño de los lóbulos del roble del juego */
+function trCrownDetailBlobs(cx, cy, rx, ry, tone, seed) {
+  const out = [];
+  const pts = [
+    [-0.50, -0.52], [0.02, -0.66], [0.50, -0.50],
+    [-0.68, -0.06], [-0.18, -0.18], [0.30, -0.20], [0.70, -0.02],
+    [-0.52, 0.38], [0.02, 0.30], [0.52, 0.40],
+    [-0.20, 0.62], [0.26, 0.66]
+  ];
+  for (let i = 0; i < pts.length; i++) {
+    const q = pts[i];
+    const jx = (trHash(i * 1.9 + seed, 3.7) - 0.5) * 0.16, jy = (trHash(i * 2.7 + seed, 6.1) - 0.5) * 0.16;
+    const fx = q[0] + jx, fy = q[1] + jy;
+    const x = cx + fx * rx, y = cy + fy * ry;
+    const r = 0.22 + 0.09 * trHash(i * 3.3 + seed, 8.3);
+    const t = tone + 0.50 - 0.15 * (fy + 0.1) - 0.055 * fx + (trHash(i + seed, 4.4) - 0.5) * 0.05;
+    out.push([x, y, rx * r * 1.10 * (0.9 + 0.3 * trHash(i + seed, 1.3)), ry * r * 0.95 * (0.9 + 0.3 * trHash(i + seed, 2.9)), t]);
+  }
+  return out;
+}
+function trCanopyLayer(b, W, crownTop, crownBot, ramp, seed, opt) {
+  opt = opt || {};
+  const CH = crownBot - crownTop;
+  const K = opt.crowns || 2;
+  const span = opt.span || (K <= 2 ? 0.185 : K === 3 ? 0.240 : 0.300);
+  const ASPECT = 1.52;                      // ancho/alto real de la copa del roble del juego
+  let ry = CH / 2.665, rx = ry * ASPECT;
+  const maxRx = (W * 0.5 - span * W - 1.5) / 1.06;
+  if (rx > maxRx) { rx = maxRx; ry = rx / ASPECT; }
+  const cy = crownBot - 1.005 * ry;
+  const crowns = [];
+  let blobs = [], detail = [];
+  for (let i = 0; i < K; i++) {
+    const f = K === 1 ? 0 : (i / (K - 1)) * 2 - 1;
+    const x = W * 0.5 + f * span * W + (trHash(i * 3.1 + seed, 1.7) - 0.5) * W * 0.015;
+    const y = cy + (trHash(i * 2.3 + seed, 4.9) - 0.5) * CH * 0.03;
+    const rxi = rx * (0.97 + 0.06 * trHash(i * 1.1 + seed, 3.3));
+    const tone = (K > 1 ? (f < 0 ? 0.015 : -0.030) * (K > 2 ? 0.6 : 1) : 0);
+    crowns.push([x, y, rxi, ry]);
+    blobs = blobs.concat(trOakCrownBlobs(x, y, rxi, ry, tone, seed + i * 5.1));
+    detail = detail.concat(trCrownDetailBlobs(x, y, rxi, ry, tone, seed + i * 7.3));
+  }
+  // 0) relleno de follaje en sombra: la copa cubre todo el rectángulo del techo
+  if (opt.fill) {
+    const fb = [], n = 5;
+    for (let i = 0; i < n; i++) {
+      const x = W * (0.10 + 0.80 * i / (n - 1));
+      fb.push([x, crownTop + CH * 0.44, W * 0.135, CH * 0.32, 0.40 + 0.04 * trHash(i * 1.7 + seed, 2.9)]);
+    }
+    fb.push([W * 0.085, crownTop + CH * 0.32, W * 0.11, CH * 0.24, 0.41]);
+    fb.push([W * 0.915, crownTop + CH * 0.32, W * 0.11, CH * 0.24, 0.37]);
+    vgCanopy(b, fb, ramp, seed + 0.11);
+  }
+  // 1) masa oscura de la silueta (2 px más ancha): borde en sombra y huecos profundos
+  const base = blobs.map(q => [q[0], q[1] + 1.2, q[2] + 2.2, q[3] + 2.2, 0.05]);
+  vgCanopy(b, base, ramp, seed + 0.37);
+  // 2) lóbulos de las copas
+  vgCanopy(b, blobs, ramp, seed);
+  // 2b) matas de hojas (detalle)
+  vgCanopy(b, detail, ramp, seed + 2.9);
+  // 3) racimos que cuelgan bajo el alero (borde irregular)
+  const n4 = Math.max(6, Math.round(W / 25));
+  const hang = [];
+  const hangDrop = opt.hang === undefined ? 1 : opt.hang;
+  for (let i = 0; i < n4; i++) {
+    const id = 300 + i;
+    const fx = ((i + 0.5) / n4 * 2 - 1) * 0.95;
+    const x = W * 0.5 + fx * 0.480 * W + (trHash(id * 1.3 + seed, 3.1) - 0.5) * 9;
+    const drop = trHash(id * 1.7 + seed, 5.9);
+    const y = crownTop + CH * (0.975 + 0.05 * drop);
+    const rx2 = W * (0.046 + 0.016 * trHash(id + seed, 7.3));
+    const ry2 = CH * (0.052 + 0.030 * drop) * (0.8 + 0.35 * hangDrop);
+    hang.push([x, y, rx2, ry2, 0.275 + 0.05 * trHash(id * 2.1 + seed, 8.7) - fx * 0.02]);
+  }
+  if (hangDrop > 0) {
+    vgCanopy(b, hang.map(q => [q[0], q[1] + 1.2, q[2] + 1.8, q[3] + 1.8, 0.04]), ramp, seed + 13.7);
+    vgCanopy(b, hang, ramp, seed + 11.3);
+  }
+  // 4) matitas de luz en las cumbres y los hombros de cada copa
+  const dab = (x, y, w, i) => vgDab(b, Math.round(x), Math.round(y), w, ramp, i);
+  for (let i = 0; i < crowns.length; i++) {
+    const c = crowns[i];
+    dab(c[0] - 0.24 * c[2], c[1] - 1.60 * ry, 3, 9);
+    dab(c[0] + 0.26 * c[2], c[1] - 1.46 * ry, 2, 8);
+    dab(c[0] - 0.86 * c[2], c[1] - 1.26 * ry, 2, 8);
+    dab(c[0] + 0.84 * c[2], c[1] - 1.18 * ry, 2, 7);
+    dab(c[0] - 0.60 * c[2], c[1] - 0.52 * ry, 2, 7);
+    dab(c[0] - 0.14 * c[2], c[1] - 0.28 * ry, 2, 6);
+  }
+  // 5) sombras hondas entre los racimos del fleco
+  for (let i = 0; i < hang.length; i += 2) {
+    const q = hang[i];
+    vgSet(b, Math.round(q[0] + q[2] * 0.6), Math.round(q[1] - q[3] * 0.55), ramp[0]);
+    vgSet(b, Math.round(q[0] + q[2] * 0.6) + 1, Math.round(q[1] - q[3] * 0.55), ramp[1]);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Catálogo de techos por edificio: material, detalles y semilla
+   (del catálogo de 17 edificios de la propuesta; los élficos van con copa)
+   --------------------------------------------------------------------- */
+const TR_ROOF_META = {
+  bank: { mat: 'slate', feat: ['dormer', 'chimney'], seed: 11 },
+  temple: { mat: 'copper', feat: ['belfry'], seed: 23 },
+  house2: { mat: 'slate', feat: ['dormer'], seed: 31 },
+  potions: { mat: 'slate', feat: ['chimney', 'dormer'], seed: 37 },
+  tavern: { mat: 'clay', feat: ['chimney', 'dormer'], seed: 51 },
+  armory: { mat: 'clay', feat: ['chimney'], seed: 61 },
+  house1: { mat: 'slate', feat: ['chimney'], seed: 71 },
+  gate: { mat: 'wood', feat: ['chimney'], seed: 79, rock: true },
+  temple_dwarf: { mat: 'copper', feat: ['belfry'], seed: 83, rock: true },
+  forge_dwarf: { mat: 'copper', feat: ['chimney'], seed: 89, rock: true },
+  tavern_dwarf: { mat: 'clay', feat: ['chimney', 'dormer'], seed: 91, rock: true },
+  hall_dwarf: { mat: 'dwarf', feat: ['chimney'], seed: 97, rock: true },
+  dwarf_bastion: { mat: 'copper', feat: ['belfry'], seed: 103, rock: true },
+  orc_hall: { mat: 'wood', feat: ['chimney'], seed: 107 },
+  harbor_watch: { mat: 'slate', feat: ['chimney'], seed: 109 },
+  temple_elf: { elf: true, seed: 1.1 },
+  potions_elf: { elf: true, seed: 2.3 },
+  armory_elf: { elf: true, seed: 3.7 },
+  tavern_elf: { elf: true, seed: 4.9 },
+  elf_watch: { elf: true, seed: 5.7 }
+};
+/* Caja del techo relativa a la esquina superior izquierda del edificio */
+function trRoofBox(b) {
+  const spec = TR_ROOF_META[b.id] || { mat: 'slate', feat: [], seed: 11 };
+  return {
+    c0: 0, c1: b.rx[1] - b.rx[0], r0: 0, r1: b.ry[1] - 1 - b.ry[0],
+    color: b.roofColor || '#7c2d12',
+    mat: spec.mat || 'slate', feat: spec.feat || [], seed: spec.seed || 11,
+    elf: Boolean(spec.elf), rock: Boolean(spec.rock)
+  };
+}
+const TR_ROOF_CACHE = new Map();
+function trRoofSprite(box, s) {
+  const key = box.c1 + ',' + box.r1 + '|' + box.color + '|' + box.mat + '|' + box.feat.join('+') + '|' + box.seed + '|' + s;
+  let hit = TR_ROOF_CACHE.get(key);
+  if (hit) return hit;
+  const g = trRoofGeom(box, s);
+  const M = TR_MAT_DEF[box.mat] || TR_MAT_DEF.slate;
+  const R = trRoofRamp(box.color, box.mat);
+  hit = { cv: trBuildRoofSprite(g, R, M, box), g: g };
+  if (TR_ROOF_CACHE.size > 64) TR_ROOF_CACHE.clear();
+  TR_ROOF_CACHE.set(key, hit);
+  return hit;
+}
+const TR_ELF_CACHE = new Map();
+function trElfSprite(box, s) {
+  const key = box.c1 + ',' + box.r1 + '|' + box.color + '|' + box.seed + '|' + s;
+  let hit = TR_ELF_CACHE.get(key);
+  if (hit) return hit;
+  const g = trElfGeom(box, s);
+  const W = g.W, H = g.H, seed = box.seed || 1;
+  const buf = trElfBuf(W, H);
+  const leaf = trLeafRampFor(box.color);
+  const eaveY = g.eave - g.top;
+  trCanopyLayer(buf, W, 2, eaveY + g.fr - 2, leaf, seed, { crowns: 2, span: 0.185, fill: true });
+  vgOutline(buf, TR_ELF_OUT);
+  const cv = vgCanvas(buf);
+  // sombra proyectada: la silueta de la copa en negro translúcido
+  const sh = document.createElement('canvas'); sh.width = W; sh.height = H;
+  const sc = sh.getContext('2d');
+  sc.drawImage(cv, 0, 0);
+  sc.globalCompositeOperation = 'source-in';
+  sc.fillStyle = 'rgba(4,9,9,0.38)'; sc.fillRect(0, 0, W, H);
+  hit = { cv: cv, g: g, sh: sh };
+  if (TR_ELF_CACHE.size > 48) TR_ELF_CACHE.clear();
+  TR_ELF_CACHE.set(key, hit);
+  return hit;
+}
+/* ---------------------------------------------------------------------
+   TECHOS ENANOS · variante B "roca viva" (aprobada para Forja Alta).
+   Masa de roca con peñascos redondos en el borde, musgo en las juntas,
+   grietas con brasa y vetas con brillo; sin losas. La piedra se tiñe con
+   el roofColor de cada edificio. Misma caja que el resto de los techos.
+   --------------------------------------------------------------------- */
+const DW_ROCKB = ['#0b1017', '#141b24', '#1d2632', '#283341', '#34414f', '#425160', '#526273', '#657689', '#7d8ea0'].map(trC);
+/* Rampa de piedra teñida con el color del edificio (mantiene la identidad de cada uno) */
+const DW_RAMP_CACHE = new Map();
+function dwStoneRamp(hex, amt) {
+  const key = hex + '|' + amt;
+  let hit = DW_RAMP_CACHE.get(key); if (hit) return hit;
+  const base = trC(hex), out = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    let c = t < 0.5 ? trMix(DW_ROCKB[0], DW_ROCKB[4], t / 0.5) : trMix(DW_ROCKB[4], trC('#a8b6c4'), (t - 0.5) / 0.5);
+    c = trMix(c, base, amt * (0.45 + 0.55 * Math.sin(Math.PI * t)));
+    out.push(c);
+  }
+  DW_RAMP_CACHE.set(key, out); return out;
+}
+/* Proporciones del techo enano: bajo y ancho (cumbrera más abajo que el techo humano) */
+function dwGeom(b, s) {
+  const g = trRoofGeom(b, s);
+  g.nE = Math.max(2, Math.round(g.u * 1.0));
+  g.ridgeY = Math.max(g.nE + 5, Math.round(g.H * 0.335));
+  g.rc = Math.max(2, Math.round(g.u * 1.5));
+  g.eaveH = Math.max(4, Math.round(g.u * 2.75));
+  g.hip = Math.max(8, Math.round(Math.min(g.W * 0.38, g.u * 26)));
+  g.sh = Math.max(6, Math.round(g.u * 5.2));
+  g.sw = Math.max(10, Math.round(g.u * 12));
+  return g;
+}
+/* Borde superior e inferior hechos de peñascos redondos que se solapan */
+function dwRockEdges(W, topBase, botBase, u, seed) {
+  const top = new Float32Array(W), bot = new Float32Array(W);
+  for (let x = 0; x < W; x++) { top[x] = topBase; bot[x] = botBase; }
+  let x = u * 2.5, i = 0;
+  while (x < W - u * 2) {
+    const r = u * (3.8 + trHash(seed + i * 1.7, 2.1) * 3.0);
+    const cy = topBase + r * 0.62;
+    for (let xx = Math.max(0, Math.floor(x - r)); xx < Math.min(W, Math.ceil(x + r)); xx++) {
+      const d = r * r - (xx - x) * (xx - x);
+      if (d > 0) top[xx] = Math.min(top[xx], cy - Math.sqrt(d));
+    }
+    x += r * (0.85 + trHash(i * 2.3 + seed, 5.5) * 0.45); i++;
+  }
+  x = u * 0.5; i = 0;
+  while (x < W - u * 0.5) {
+    const r = u * (2.4 + trHash(seed * 3 + i * 2.1, 7.3) * 2.2);
+    const cy = botBase - r * 0.42;
+    for (let xx = Math.max(0, Math.floor(x - r)); xx < Math.min(W, Math.ceil(x + r)); xx++) {
+      const d = r * r - (xx - x) * (xx - x);
+      if (d > 0) bot[xx] = Math.max(bot[xx], cy + Math.sqrt(d));
+    }
+    x += r * (0.9 + trHash(i * 1.3 + seed, 3.7) * 0.6); i++;
+  }
+  return { top: top, bot: bot };
+}
+function dwRockBumps(W, H, u, seed, y0, y1) {
+  const out = [], h = y1 - y0;
+  const n = Math.max(3, Math.round(W / (u * 9.5)));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const x = W * (0.1 + 0.8 * t) + (trHash(seed * 3.1 + i * 1.7, 2.3) - 0.5) * u * 5;
+    const y = y0 + h * (0.45 + (trHash(i * 2.9 + seed, 7.7) - 0.5) * 0.3);
+    const r = u * (4.2 + trHash(i * 1.3 + seed * 5, 3.1) * 3.2);
+    out.push([x, y, r, r * 0.72, u * (3.2 + trHash(i * 4.1 + seed, 9.9) * 2.8)]);
+  }
+  return out;
+}
+function dwRockField(st, edges, bumps) {
+  const W = st.W, H = st.H, u = st.u, seed = st.seed;
+  return function (x, y) {
+    const xi = Math.max(0, Math.min(W - 1, Math.round(x)));
+    const dT = y - edges.top[xi], dB = edges.bot[xi] - y, dS = Math.min(x, W - 1 - x);
+    const d = Math.max(0, Math.min(dT, dB, dS));
+    let h = u * 3.8 * Math.sqrt(Math.min(1, d / (u * 5.5)));
+    for (let i = 0; i < bumps.length; i++) {
+      const b = bumps[i], dx = (x - b[0]) / b[2], dy = (y - b[1]) / b[3], d2 = dx * dx + dy * dy;
+      if (d2 < 1) h += b[4] * Math.pow(1 - d2, 0.8);
+    }
+    h += (trFbm(x * 0.08 + seed * 3, y * 0.10 + seed * 1.7, 3) - 0.5) * u * 1.7;
+    h += (trHash(x * 0.7, y * 0.7) - 0.5) * 0.8;
+    return h;
+  };
+}
+function dwRockInside(st, edges, x, y) {
+  const W = st.W, H = st.H;
+  if (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1) return false;
+  return y > edges.top[x] && y < edges.bot[x];
+}
+/* Color de la roca en (x,y): luz de arriba-izquierda, musgo en las juntas y vetas de mineral */
+function dwRockPx(st, fld, edges, x, y) {
+  const W = st.W, H = st.H, u = st.u, R = st.R, seed = st.seed, V = st.vein, V2 = st.vein2;
+  if (!dwRockInside(st, edges, x, y)) return null;
+  // borde de la masa: contorno oscuro
+  if (!dwRockInside(st, edges, x - 1, y) || !dwRockInside(st, edges, x + 1, y) || !dwRockInside(st, edges, x, y - 1) || !dwRockInside(st, edges, x, y + 1)) return TR_OUT;
+  const hC = fld(x, y), hL = fld(x - 1, y), hR = fld(x + 1, y), hU = fld(x, y - 1), hD = fld(x, y + 1);
+  const nx = (hL - hR), ny = (hU - hD);
+  let lam = 0.55 + (nx * 0.55 + ny * 0.85) * 0.18;
+  // oclusión junto al borde
+  const xi = Math.max(0, Math.min(W - 1, x));
+  const d = Math.max(0, Math.min(y - edges.top[xi], edges.bot[xi] - y, x, W - 1 - x));
+  if (d < u * 1.8) lam -= (1 - d / (u * 1.8)) * 0.22;
+  let k = trClamp(lam, 0, 1) * 8;
+  let c = R[Math.round(k)];
+  // vetas: una cresta de ruido de baja frecuencia (líneas curvas y espaciadas)
+  if (V) {
+    const rv = 1 - Math.abs(2 * trFbm(x * 0.012 + seed * 2.7, y * 0.015 + seed * 1.1, 2) - 1);
+    if (rv > 0.991) c = V2;
+    else if (rv > 0.976) c = trMix(c, V, 0.42);
+  }
+  // musgo: manchas en zonas de sombra y al pie de la roca
+  const mv = trFbm(x * 0.07 + seed * 5.1, y * 0.08 + seed * 2.3, 3) + (lam < 0.44 ? 0.06 : 0) + (d < u * 2.2 ? 0.07 : 0);
+  if (mv > 0.57 && lam < 0.66) { const mm = trClamp((mv - 0.57) * 4, 0, 1); c = trMix(c, lam < 0.36 ? TR_MOSS : TR_MOSS_L, 0.3 + mm * 0.45); }
+  return c;
+}
+/* Grietas con brasa que asoman entre la roca */
+function dwCracks(cc, g, seed, st, edges, yFrom) {
+  const W = g.W, H = g.H, u = g.u;
+  const n = W > u * 190 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    let x = W * (0.16 + 0.68 * ((i + 0.5) / n)) + (trHash(seed * 1.7 + i * 5.1, 3.3) - 0.5) * u * 8;
+    let y = Math.max(yFrom + u * 5, H * (0.40 + 0.18 * trHash(seed + i *2.3, 7.1)));
+    const len = Math.round(u * (3.5 + trHash(i * 3.7 + seed, 1.1) * 3));
+    for (let k = 0; k < len; k++) {
+      const yy = Math.round(y + k * (H - y) / len * 0.9);
+      const xx = Math.round(x + Math.sin(k * 1.3 + i * 2.1) * u * 0.9 + k * 0.35);
+      if (!dwRockInside(st, edges, xx, yy) || !dwRockInside(st, edges, xx, yy - 1)) break;
+      trPxl(cc, xx, yy, '#1b1109'); trPxl(cc, xx - 1, yy, 'rgba(10,8,6,0.55)');
+      if (k > 1 && k < len - 2 && (k % 2 === 0)) { trPxl(cc, xx, yy, '#f59e0b'); trPxl(cc, xx, yy - 1, '#fde68a'); }
+      else if (k > 0 && k < len - 1) trPxl(cc, xx, yy, '#b45309');
+    }
+  }
+}
+/* Brillos de mineral en las vetas */
+function dwVeinGlints(cc, g, seed, yFrom, vein2) {
+  const W = g.W, H = g.H, u = g.u;
+  for (let i = 0; i < 40; i++) {
+    const x = Math.round(trHash(seed * 2.9 + i * 3.3, 4.7) * (W - 8)) + 4;
+    const y = Math.round(yFrom + trHash(seed + i * 1.9, 8.3) * (H - yFrom - 6)) + 3;
+    const rv = 1 - Math.abs(2 * trFbm(x * 0.012 + seed * 2.7, y * 0.015 + seed * 1.1, 2) - 1);
+    if (rv < 0.988) continue;
+    cc.fillStyle = 'rgb(' + vein2[0] + ',' + vein2[1] + ',' + vein2[2] + ')';
+    cc.fillRect(x, y, 1, 1);
+    cc.fillStyle = 'rgba(255,250,235,0.9)'; cc.fillRect(x, y, 1, 1);
+    cc.fillStyle = 'rgba(8,10,14,0.5)'; cc.fillRect(x + 1, y + 1, 1, 1);
+  }
+}
+const DW_CACHE = new Map();
+function dwRockSprite(box, s) {
+  const key = box.c1 + ',' + box.r1 + '|' + box.color + '|' + box.id + '|' + s;
+  let hit = DW_CACHE.get(key); if (hit) return hit;
+  const g = dwGeom(box, s), u = g.u, W = g.W, H = g.H, seed = box.seed || 11;
+  const n = trCanvas(W, H), cc = n.c;
+  const Rk = dwStoneRamp(box.color, 0.26);
+  const vein = trMix(trC(box.color), trC('#fff3d0'), 0.34);
+  const vein2 = trMix(trC(box.color), trC('#fff8e6'), 0.7);
+  const stB = Object.assign({}, g, { R: Rk, seed: seed, vein: vein, vein2: vein2 });
+  const edges = dwRockEdges(W, 3, H - 2, u, seed);
+  const fld = dwRockField(stB, edges, dwRockBumps(W, H, u, seed, 6, H - 6));
+  const img = cc.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = dwRockPx(stB, fld, edges, x, y);
+      if (!c) continue;
+      const i = (y * W + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+  }
+  cc.putImageData(img, 0, 0);
+  dwCracks(cc, g, seed, stB, edges, 0);
+  dwVeinGlints(cc, g, seed, 0, vein2);
+  hit = { cv: n.cv, g: g };
+  if (DW_CACHE.size > 40) DW_CACHE.clear();
+  DW_CACHE.set(key, hit);
+  return hit;
+}
+/* Sombra al pie de la fachada (ctx ya trasladado a la esquina del edificio) */
+function dwRockShadowIn(ctx, box, s) {
+  const sp = dwRockSprite(box, s), g = sp.g, u = g.u;
+  const fTop = Math.round((box.r1 + 2) * s);
+  const wIn = Math.max(4, g.W - Math.round(u * 3));
+  ctx.fillStyle = 'rgba(7,11,18,0.24)';
+  ctx.fillRect(g.x0 + Math.round(u * 2.2), fTop - Math.round(u * 0.8), wIn - Math.round(u * 1.5), Math.round(u * 2.4));
+  ctx.fillStyle = 'rgba(7,11,18,0.12)';
+  ctx.fillRect(g.x0 + Math.round(u * 2.8), fTop + Math.round(u * 1.6), wIn - Math.round(u * 2.6), Math.round(u * 2));
+  ctx.fillStyle = 'rgba(7,11,18,0.20)';
+  ctx.fillRect(g.x1 - Math.round(u * 0.6), g.top + Math.round(u * 2), Math.round(u * 1.7), g.H - Math.round(u * 3));
+}
+/* Techo de roca viva + sombra del alero sobre la fachada sur (ctx ya trasladado) */
+function dwRockRoofIn(ctx, box, s) {
+  const sp = dwRockSprite(box, s), g = sp.g, u = g.u;
+  const wIn = Math.max(4, g.W - Math.round(u * 3));
+  ctx.fillStyle = 'rgba(7,11,18,0.46)'; ctx.fillRect(g.x0 + Math.round(u * 1.5), g.bot - 1, wIn, Math.round(u * 2));
+  ctx.fillStyle = 'rgba(7,11,18,0.28)'; ctx.fillRect(g.x0 + Math.round(u * 2), g.bot - 1 + Math.round(u * 2), wIn - Math.round(u * 1), Math.round(u * 2));
+  ctx.fillStyle = 'rgba(7,11,18,0.14)'; ctx.fillRect(g.x0 + Math.round(u * 2.5), g.bot - 1 + Math.round(u * 4), wIn - Math.round(u * 2), Math.round(u * 2));
+  ctx.drawImage(sp.cv, g.x0, g.top);
+}
+/* Sombra que cae al suelo (calle, costado y silueta proyectada). Se dibuja
+   antes de la gente para que nadie quede tapado por una sombra. */
+function drawTownBuildingRoofShadow(ctx, bx, by, s, b) {
+  const box = trRoofBox(b);
+  const fTop = Math.round((box.r1 + 2) * s);     // fila de la calle al pie de la fachada
   ctx.save();
-  // Sombra
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(cx, by + u * 0.6, s * 0.52, u * 2.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Caballo delantero
-  const hx = cx + flip * u * 5.2;
-  ctx.fillStyle = '#92400e';
-  ctx.fillRect(hx - u * 2.5, by - u * 6.5 - trot * 0.4, u * 5, u * 3.5);
-  ctx.fillRect(hx + flip * u * 1.5 - u * 1, by - u * 9.5 - trot * 0.5, u * 2.4, u * 3.4);
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(hx - u * 2.2, by - u * 3 + trot, u * 1.2, u * 3);
-  ctx.fillRect(hx + u * 1.2, by - u * 3 - trot * 0.5, u * 1.2, u * 3);
-
-  // Carreta con toldo
-  const wx = cx - flip * u * 2.5;
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(wx - u * 5.2, by - u * 5.2, u * 10.4, u * 3.2);
-  ctx.fillStyle = '#f5f5f4';
-  ctx.fillRect(wx - u * 4.8, by - u * 9.6, u * 9.6, u * 4.8);
-  ctx.fillStyle = '#d6d3d1';
-  ctx.fillRect(wx - u * 4.8, by - u * 6.2, u * 9.6, u * 1.4);
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(wx - u * 4.2, by - u * 2.4, u * 2.6, u * 2.4);
-  ctx.fillRect(wx + u * 1.6, by - u * 2.4, u * 2.6, u * 2.4);
+  ctx.translate(Math.round(bx), Math.round(by));
+  ctx.imageSmoothingEnabled = false;
+  if (box.elf) {
+    const sp = trElfSprite(box, s), g = sp.g, u = g.u;
+    const wIn = Math.max(4, g.W - Math.round(u * 4));
+    // silueta proyectada de la copa (el sol viene de arriba-izquierda)
+    ctx.drawImage(sp.sh, g.x0 + Math.round(u * 1.7), g.top + Math.round(u * 1.3));
+    // sombra sobre el suelo, al pie de la fachada
+    ctx.fillStyle = 'rgba(5,10,10,0.24)';
+    ctx.fillRect(g.x0 + Math.round(u * 2.4), fTop - Math.round(u * 0.8), wIn - Math.round(u * 2), Math.round(u * 2.4));
+    ctx.fillStyle = 'rgba(5,10,10,0.12)';
+    ctx.fillRect(g.x0 + Math.round(u * 3), fTop + Math.round(u * 1.6), wIn - Math.round(u * 3.4), Math.round(u * 2));
+  } else if (!box.rock) {
+    const sp = trRoofSprite(box, s), g = sp.g, u = g.u;
+    const wIn = Math.max(4, g.W - Math.round(u * 3));
+    // sombra de la pared sobre la calle
+    ctx.fillStyle = 'rgba(7,11,18,0.24)';
+    ctx.fillRect(g.x0 + Math.round(u * 2.2), fTop - Math.round(u * 0.8), wIn - Math.round(u * 1.5), Math.round(u * 2.4));
+    ctx.fillStyle = 'rgba(7,11,18,0.12)';
+    ctx.fillRect(g.x0 + Math.round(u * 2.8), fTop + Math.round(u * 1.6), wIn - Math.round(u * 2.6), Math.round(u * 2));
+    // sombra al costado derecho
+    ctx.fillStyle = 'rgba(7,11,18,0.20)';
+    ctx.fillRect(g.x1 - Math.round(u * 0.6), g.top + Math.round(u * 2), Math.round(u * 1.7), g.H - Math.round(u * 3));
+  }
+  if (box.rock) dwRockShadowIn(ctx, box, s);
   ctx.restore();
 }
-function drawMerchantShip(ctx, x, y, s, dir, frame = 0) {
-  const u = Math.max(1.5, s / 16);
-  const cx = x + s * 0.5;
-  const by = y + s * 0.85;
-  const bob = (frame % 2 === 0) ? 0 : u * 0.6;
+/* Techo del edificio + sombra del alero sobre la fachada. Se dibuja después
+   de la gente (como los techos desmontables): se oculta al entrar al edificio. */
+function drawTownBuildingRoof(ctx, bx, by, s, b) {
+  const box = trRoofBox(b);
   ctx.save();
-  ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
-  ctx.fillRect(cx - u * 6.5, by - u * 1.2, u * 13, u * 1.5);
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(cx - u * 6, by - u * 4.5 + bob, u * 12, u * 3.5);
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(cx - u * 0.7, by - u * 13 + bob, u * 1.4, u * 9);
-  ctx.fillStyle = '#f8fafc';
-  ctx.beginPath();
-  ctx.moveTo(cx, by - u * 12.8 + bob);
-  ctx.lineTo(cx + (dir === 'W' ? -u * 5.5 : u * 5.5), by - u * 5.5 + bob);
-  ctx.lineTo(cx, by - u * 5.5 + bob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(cx - u * 1.2, by - u * 13.5 + bob, u * 2.5, u * 1.2);
+  ctx.translate(Math.round(bx), Math.round(by));
+  ctx.imageSmoothingEnabled = false;
+  if (box.elf) {
+    const sp = trElfSprite(box, s), g = sp.g, u = g.u;
+    const wIn = Math.max(4, g.W - Math.round(u * 4));
+    // sombra que tira el fleco de la copa sobre la fachada de troncos
+    const shY = g.eave + g.fr - Math.round(u * 1.6);
+    ctx.fillStyle = 'rgba(5,10,10,0.50)'; ctx.fillRect(g.x0 + Math.round(u * 2), shY, wIn, Math.round(u * 3.2));
+    ctx.fillStyle = 'rgba(5,10,10,0.30)'; ctx.fillRect(g.x0 + Math.round(u * 2.4), shY + Math.round(u * 3.2), wIn - Math.round(u * 1), Math.round(u * 2.8));
+    ctx.fillStyle = 'rgba(5,10,10,0.14)'; ctx.fillRect(g.x0 + Math.round(u * 2.8), shY + Math.round(u * 6.0), wIn - Math.round(u * 2), Math.round(u * 2.6));
+    ctx.drawImage(sp.cv, g.x0, g.top);
+  } else if (!box.rock) {
+    const sp = trRoofSprite(box, s), g = sp.g, u = g.u;
+    const wIn = Math.max(4, g.W - Math.round(u * 3));
+    // sombra del alero sobre la fachada sur
+    ctx.fillStyle = 'rgba(7,11,18,0.42)'; ctx.fillRect(g.x0 + Math.round(u * 1.5), g.bot - 1, wIn, Math.round(u * 2));
+    ctx.fillStyle = 'rgba(7,11,18,0.26)'; ctx.fillRect(g.x0 + Math.round(u * 2), g.bot - 1 + Math.round(u * 2), wIn - Math.round(u * 1), Math.round(u * 2));
+    ctx.fillStyle = 'rgba(7,11,18,0.13)'; ctx.fillRect(g.x0 + Math.round(u * 2.5), g.bot - 1 + Math.round(u * 4), wIn - Math.round(u * 2), Math.round(u * 2));
+    ctx.drawImage(sp.cv, g.x0, g.top);
+  }
+  if (box.rock) dwRockRoofIn(ctx, box, s);
   ctx.restore();
 }
+/* Techo plano viejo por tile: se conserva exportado por compatibilidad */
 function drawTownRoof(ctx, x, y, s, roofColor, isTopEdge) {
   const u = Math.max(1.5, s / 16);
   // Techo elevado a la altura de la pared (-u*5) sin invadir la fachada sur
@@ -16224,6 +17021,1080 @@ function drawTownRoof(ctx, x, y, s, roofColor, isTopEdge) {
     ctx.fillRect(x, ry, s + 1, u * 1.5);
   }
 }
+
+/* =====================================================================
+   Primitivas de sprite (polígonos por scanline, círculos, líneas)
+   ===================================================================== */
+function trPolyRows(pts) {
+  const rows = new Map();
+  let minY = 1e9, maxY = -1e9;
+  for (let i = 0; i < pts.length; i++) { if (pts[i][1] < minY) minY = pts[i][1]; if (pts[i][1] > maxY) maxY = pts[i][1]; }
+  for (let y = Math.floor(minY); y < Math.ceil(maxY); y++) {
+    const ys = y + 0.5, xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a[1] <= ys && b[1] > ys) || (b[1] <= ys && a[1] > ys)) xs.push(a[0] + (ys - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+    }
+    xs.sort((p, q) => p - q);
+    if (xs.length) rows.set(y, xs);
+  }
+  return rows;
+}
+function trPaintPoly(ctx, pts, fn) {
+  const rows = trPolyRows(pts);
+  rows.forEach((xs, y) => {
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      for (let x = x0; x < x1; x++) {
+        const c = fn(x, y, x0, x1);
+        if (c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
+      }
+    }
+  });
+  return rows;
+}
+function trFillCircle(ctx, cx, cy, r, color) {
+  ctx.fillStyle = color;
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+    const dy = y + 0.5 - cy, dx = Math.sqrt(Math.max(0, r * r - dy * dy));
+    const x0 = Math.round(cx - dx), x1 = Math.round(cx + dx);
+    if (x1 > x0) ctx.fillRect(x0, y, x1 - x0, 1);
+  }
+}
+function trFillRing(ctx, cx, cy, r0, r1, color) {
+  ctx.fillStyle = color;
+  for (let y = Math.floor(cy - r0); y <= Math.ceil(cy + r0); y++) {
+    const dy = y + 0.5 - cy;
+    if (Math.abs(dy) >= r0) continue;
+    const o = Math.sqrt(r0 * r0 - dy * dy), inn = Math.abs(dy) < r1 ? Math.sqrt(r1 * r1 - dy * dy) : 0;
+    const a = Math.round(cx - o), b = Math.round(cx - o + o - inn), c0 = Math.round(cx + inn), d = Math.round(cx + o);
+    if (b > a) ctx.fillRect(a, y, b - a, 1);
+    if (d > c0) ctx.fillRect(c0, y, d - c0, 1);
+  }
+}
+function trLinePx(ctx, x0, y0, x1, y1, color) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  ctx.fillStyle = color;
+  const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (let g = 0; g < 300; g++) {
+    ctx.fillRect(x0, y0, 1, 1);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+/* =====================================================================
+   BARCO MERCANTE · propuesta de techos (vela mayor, foque, castillo de
+   popa, estela y espuma en 2 fotogramas). Caja 80×92, flotación en y=70.
+   ===================================================================== */
+const TR_LINEN = { hi: '#f7efd8', base: '#e6d9b8', mid: '#cdbc98', sh: '#b3a07c', deep: '#8e7c5c' };
+const TR_WOODS = { out: '#22140d', d: '#3d2718', m: '#5a3a22', l: '#845a37', hi: '#b07a45' };
+function trShipSprite(frame) {
+  const n = trCanvas(80, 92), c = n.c;
+  const bob = frame % 2 === 0 ? 0 : 1;
+  const wy = 70;
+  c.save(); c.translate(0, bob);
+  // ---- castillo de popa ----
+  trPaintPoly(c, [[7, 46], [7, 30], [9, 27], [22, 27], [24, 30], [24, 46]], (x, y, x0, x1) => {
+    if (x === x0 || x === x1 - 1 || y === 27) return TR_WOODS.out;
+    if (y <= 29) return TR_WOODS.hi;
+    if (y <= 31) return TR_WOODS.l;
+    if ((y % 3) === 0) return TR_WOODS.d;
+    if (x === x0 + 1) return TR_WOODS.l;
+    if (x === x1 - 2) return TR_WOODS.d;
+    return TR_WOODS.m;
+  });
+  // ventana cálida del castillo
+  trPx(c, 11, 32, 5, 5, TR_WOODS.out); trPx(c, 12, 33, 3, 3, '#f2b84b'); trPx(c, 12, 33, 3, 1, '#fde08a'); trPx(c, 13, 34, 1, 1, '#7a4a14');
+  // ---- casco ----
+  const hull = [[8, 42], [15, 51], [44, 51], [55, 45], [62, 32], [67, 33], [63, 48], [55, 61], [45, 70], [21, 70], [10, 62], [5, 52]];
+  const rows = trPolyRows(hull);
+  const colTop = {};
+  rows.forEach((xs, y) => { for (let i = 0; i + 1 < xs.length; i += 2) { for (let x = Math.round(xs[i]); x < Math.round(xs[i + 1]); x++) { if (colTop[x] === undefined || y < colTop[x]) colTop[x] = y; } } });
+  rows.forEach((xs, y) => {
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      for (let x = x0; x < x1; x++) {
+        let col;
+        const top = colTop[x] || y;
+        if (x === x0 || x === x1 - 1 || y >= 69) col = TR_WOODS.out;
+        else if (y <= top) col = TR_WOODS.hi;
+        else if (y <= top + 1) col = TR_WOODS.l;
+        else if (y >= 67) col = '#33200f';
+        else if (y === 56 || y === 57) col = (x > 10 && x < 58) ? (y === 56 ? '#d08a4e' : '#a96633') : TR_WOODS.m;
+        else if (((y + Math.floor(x / 9)) % 3) === 0) col = TR_WOODS.d;
+        else if ((x % 9) === 4) col = TR_WOODS.d;
+        else col = (x < x0 + 4) ? TR_WOODS.l : TR_WOODS.m;
+        c.fillStyle = col; c.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  // ---- mástil ----
+  trPx(c, 33, 6, 3, 46, TR_WOODS.d); trPx(c, 33, 6, 1, 46, TR_WOODS.l); trPx(c, 33, 6, 3, 2, '#c98452');
+  // ---- verga ----
+  trPx(c, 20, 15, 26, 2, '#523521'); trPx(c, 20, 15, 26, 1, '#8a5a33');
+  // ---- vela mayor hinchada ----
+  trPaintPoly(c, [[21, 17], [45, 17], [49, 25], [47, 36], [39, 41], [26, 41], [20, 33], [19, 25]], (x, y, x0, x1) => {
+    if (x === x0 || x === x1 - 1 || y === 17) return '#3a2c1c';
+    if (y >= 40) return TR_LINEN.deep;
+    if (y >= 37) return TR_LINEN.sh;
+    if (x >= x1 - 3) return TR_LINEN.sh;
+    if (x <= x0 + 2) return TR_LINEN.hi;
+    if (y <= 19) return TR_LINEN.hi;
+    if (x === 27 || x === 34 || x === 41) return TR_LINEN.mid;
+    if (x === 28 || x === 35 || x === 42) return TR_LINEN.hi;
+    if (y === 28) return TR_LINEN.mid;
+    return TR_LINEN.base;
+  });
+  // ---- foque ----
+  trPaintPoly(c, [[48, 20], [63, 40], [47, 40]], (x, y, x0, x1) => {
+    if (x === x0 || y === 40) return '#3a2c1c';
+    if (x >= x1 - 2) return TR_LINEN.sh;
+    if (y < 23) return TR_LINEN.hi;
+    return TR_LINEN.base;
+  });
+  // ---- obenques ----
+  trLinePx(c, 34, 9, 64, 34, 'rgba(22,16,10,0.85)');
+  trLinePx(c, 34, 9, 9, 42, 'rgba(22,16,10,0.85)');
+  trLinePx(c, 34, 9, 50, 20, 'rgba(22,16,10,0.65)');
+  // ---- banderín ----
+  trPaintPoly(c, [[36, 4], [49, 8], [36, 13]], (x, y, x0, x1) => {
+    if (x === x0 || y === 4 || y === 12) return '#7f1d1d';
+    if (y <= 6) return '#ef4444';
+    return '#b91c1c';
+  });
+  trPx(c, 34, 4, 2, 4, '#c98452');
+  c.restore();
+  // ---- sombra del casco en el agua ----
+  c.fillStyle = 'rgba(6,22,38,0.42)';
+  for (let x = 12; x < 60; x++) c.fillRect(x, wy + 1, 1, 2 + Math.round(trHash(x * 0.7, 3.1) * 2));
+  // ---- estela (popa) ----
+  for (let i = 0; i < 9; i++) {
+    const h = trHash(i * 2.3 + frame * 1.7, 9.4);
+    if (h < 0.28) continue;
+    const y = wy + 2 + (i % 3);
+    c.fillStyle = 'rgba(226,246,250,' + (0.55 - i * 0.04).toFixed(2) + ')';
+    c.fillRect(1 + ((i * 3 + frame * 4) % 9), y, 7 - i % 4, 1);
+  }
+  // ---- línea de flotación y espuma ----
+  for (let x = 9; x < 58; x++) {
+    const h = trHash(x * 1.7 + frame * 3.1, 5.2);
+    if (h > 0.30) {
+      c.fillStyle = h > 0.72 ? 'rgba(240,250,252,0.95)' : 'rgba(190,224,232,0.80)';
+      c.fillRect(x, wy - (h > 0.55 ? 1 : 0), h > 0.84 ? 3 : 2, 1);
+    }
+  }
+  // ---- rompiente de proa ----
+  const bx = 58, by = wy - 1;
+  for (let i = 0; i <= 9; i++) {
+    const t = i / 9;
+    const x = bx + Math.round(t * 9 + (frame ? 1 : 0) * t * 2);
+    const y = by - Math.round(Math.pow(t, 1.6) * 11);
+    c.fillStyle = 'rgba(240,250,252,0.95)'; c.fillRect(x, y, 2, 2);
+    if (i % 3 === 0) { c.fillStyle = 'rgba(206,234,240,0.85)'; c.fillRect(x - 1, y - 2, 2, 1); }
+  }
+  for (let i = 0; i < 4; i++) {
+    c.fillStyle = 'rgba(240,250,252,0.85)';
+    c.fillRect(60 + i * 2 + (frame ? 1 : 0), wy - 3 - i * 2, 2, 1);
+  }
+  return n.cv;
+}
+/* ---------------------------------------------------------------------
+   BARCO MERCANTE · vistas de frente (S, proa al espectador) y de espaldas
+   (N, popa al espectador). Misma caja 80×92 y flotación en y=70 que el
+   costado, así el anclaje (ax, ay-70k) no cambia.
+   --------------------------------------------------------------------- */
+function s4Flag(c, x, y, frame) {
+  const w = frame ? 13 : 12, dip = frame ? 1 : 0;
+  trPaintPoly(c, [[x, y], [x + w, y + 3 + dip], [x, y + 9]], (gx, gy) => {
+    if (gy === y || gy === y + 8) return '#7f1d1d';
+    if (gy <= y + 2) return '#ef4444';
+    return '#b91c1c';
+  });
+  trPxl(c, x, y, '#c98452'); trPxl(c, x, y + 8, '#7f1d1d');
+  if (frame) { trPxl(c, x + w - 2, y + 4, '#ef4444'); trPxl(c, x + w - 3, y + 5, '#b91c1c'); }
+}
+/* vela cuadra: top = borde superior, half = media manga, bulge = panza del pie */
+function s4Sail(c, top, half, bulge, back) {
+  const x0 = 40 - half, x1 = 40 + half;
+  const P = back
+    ? { hi: TR_LINEN.base, base: TR_LINEN.mid, mid: TR_LINEN.sh, sh: TR_LINEN.deep }
+    : { hi: TR_LINEN.hi, base: TR_LINEN.base, mid: TR_LINEN.mid, sh: TR_LINEN.sh };
+  for (let x = x0; x <= x1; x++) {
+    const u = (x - x0) / (x1 - x0);
+    const yb = top + 21 + Math.round(bulge * Math.sin(Math.PI * u));
+    for (let y = top; y <= yb; y++) {
+      let col;
+      const edge = (x === x0 || x === x1 || y === top);
+      if (edge) col = '#3a2c1c';
+      else if (y >= yb - 1) col = TR_LINEN.deep;
+      else if (y >= yb - 3) col = TR_LINEN.sh;
+      else if (y === top + 1) col = P.hi;
+      else if (u < 0.14) col = P.hi;
+      else if (u > 0.86) col = P.sh;
+      else if (u > 0.70) col = P.mid;
+      else if (((x - x0) % 8) === 0) col = P.mid;
+      else col = P.base;
+      if (y === top + 10 && !edge) col = P.mid;
+      c.fillStyle = col; c.fillRect(x, y, 1, 1);
+    }
+  }
+}
+/* casco visto de proa: escudo simétrico con quilla central */
+function s4HullBow(c) {
+  const pts = [[17, 50], [63, 50], [60, 58], [53, 66], [46, 70], [34, 70], [27, 66], [20, 58]];
+  const rows = trPolyRows(pts), colTop = {};
+  rows.forEach((xs, y) => { for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.round(xs[i]); x < Math.round(xs[i + 1]); x++) if (colTop[x] === undefined) colTop[x] = y; });
+  rows.forEach((xs, y) => {
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      for (let x = x0; x < x1; x++) {
+        const top = colTop[x] === undefined ? y : colTop[x];
+        let col;
+        if (x === x0 || x === x1 - 1 || y >= 69) col = TR_WOODS.out;
+        else if (x >= 39 && x <= 41) col = (x === 40 ? TR_WOODS.hi : TR_WOODS.l);       // quilla / roda
+        else if (y <= top) col = TR_WOODS.hi;
+        else if (y <= top + 1) col = TR_WOODS.l;
+        else if (y >= 67) col = '#33200f';
+        else if (((y + Math.floor((x - 40) / 5)) % 4) === 0) col = TR_WOODS.d;
+        else if (((x - 40) % 7) === 0) col = TR_WOODS.d;
+        else if (x < 40) col = (x < x0 + 5) ? TR_WOODS.m : TR_WOODS.l;
+        else col = (x > x1 - 5) ? TR_WOODS.d : TR_WOODS.m;
+        c.fillStyle = col; c.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  // regala (borda) de la proa
+  trPx(c, 16, 48, 49, 2, TR_WOODS.out); trPx(c, 17, 48, 47, 1, TR_WOODS.l);
+  trPx(c, 17, 50, 47, 1, TR_WOODS.hi);
+  // cintas de hierro
+  trPx(c, 24, 60, 32, 1, '#2a2018'); trPx(c, 22, 64, 36, 1, '#2a2018');
+}
+/* casco visto de popa: popa ancha y plana con el timón en el centro */
+function s4HullStern(c) {
+  const pts = [[12, 51], [68, 51], [64, 60], [56, 68], [48, 70], [32, 70], [24, 68], [16, 60]];
+  const rows = trPolyRows(pts), colTop = {};
+  rows.forEach((xs, y) => { for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.round(xs[i]); x < Math.round(xs[i + 1]); x++) if (colTop[x] === undefined) colTop[x] = y; });
+  rows.forEach((xs, y) => {
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      for (let x = x0; x < x1; x++) {
+        const top = colTop[x] === undefined ? y : colTop[x];
+        let col;
+        if (x === x0 || x === x1 - 1 || y >= 69) col = TR_WOODS.out;
+        else if (y <= top) col = TR_WOODS.hi;
+        else if (y <= top + 1) col = TR_WOODS.l;
+        else if (y >= 67) col = '#33200f';
+        else if (y === 57) col = '#d08a4e';           // moldura del espejo de popa
+        else if (y === 58) col = '#a96633';
+        else if (((x - 12) % 6) === 0) col = TR_WOODS.d;  // tablas verticales
+        else if (y === 63) col = TR_WOODS.d;
+        else if (x < 20) col = TR_WOODS.l;
+        else if (x > 60) col = TR_WOODS.d;
+        else col = TR_WOODS.m;
+        c.fillStyle = col; c.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  trPx(c, 12, 49, 57, 2, TR_WOODS.out); trPx(c, 13, 49, 55, 1, TR_WOODS.l);
+  trPx(c, 12, 51, 57, 1, TR_WOODS.hi);
+  // timón
+  trPx(c, 36, 56, 9, 16, TR_WOODS.out); trPx(c, 37, 57, 7, 15, TR_WOODS.d);
+  trPx(c, 38, 57, 2, 15, TR_WOODS.l);
+  trPx(c, 37, 61, 7, 1, '#2b3a4c'); trPx(c, 37, 66, 7, 1, '#2b3a4c');
+  trPx(c, 38, 53, 5, 3, TR_WOODS.m); trPx(c, 38, 53, 5, 1, TR_WOODS.l);
+}
+function trShipSpriteS(frame) {
+  const n = trCanvas(80, 92), c = n.c;
+  const bob = frame % 2 === 0 ? 0 : 1, wy = 70;
+  c.save(); c.translate(0, bob);
+  // mástil (parte alta) y banderín
+  trPx(c, 39, 4, 3, 14, TR_WOODS.d); trPx(c, 40, 4, 1, 14, TR_WOODS.l); trPx(c, 39, 4, 3, 2, '#c98452');
+  s4Flag(c, 42, 5, frame);
+  // verga
+  trPx(c, 16, 15, 49, 2, '#523521'); trPx(c, 16, 15, 49, 1, '#8a5a33');
+  trPx(c, 15, 14, 2, 4, '#3a2517'); trPx(c, 64, 14, 2, 4, '#3a2517');
+  // vela mayor
+  s4Sail(c, 18, 21, 9, false);
+  // mástil entre el pie de la vela y la cubierta
+  trPx(c, 39, 46, 3, 8, TR_WOODS.d); trPx(c, 40, 46, 1, 8, TR_WOODS.l);
+  // foque: triángulo del mástil a la punta del bauprés, con la panza al viento
+  for (let y = 15; y <= 57; y++) {
+    const t = (y - 15) / 42;
+    const hw = 11.2 * t, bulge = 3.4 * Math.sin(Math.PI * t);
+    const xa = Math.round(40 - hw), xb = Math.round(40 + hw + bulge);
+    // sombra que el foque le hace a la vela mayor
+    c.fillStyle = 'rgba(58,44,28,0.30)';
+    for (let x = xb + 1; x <= Math.min(xb + 3, 61); x++) c.fillRect(x, y, 1, 1);
+    for (let x = xa; x <= xb; x++) {
+      let col;
+      if (x === xa || x === xb || y === 57 || y === 15) col = '#3a2c1c';
+      else if (y >= 55) col = TR_LINEN.deep;
+      else if (y >= 52) col = TR_LINEN.sh;
+      else if (x <= xa + 2) col = TR_LINEN.hi;
+      else if (x >= xb - 2) col = TR_LINEN.mid;
+      else if (x === xa + 5) col = TR_LINEN.mid;
+      else col = TR_LINEN.base;
+      c.fillStyle = col; c.fillRect(x, y, 1, 1);
+    }
+  }
+  // bauprés hacia el espectador
+  trPx(c, 40, 52, 2, 16, TR_WOODS.d); trPx(c, 40, 52, 1, 16, TR_WOODS.l);
+  trPx(c, 39, 66, 4, 2, '#523521'); trPx(c, 39, 66, 4, 1, TR_WOODS.l);
+  // casco de proa
+  s4HullBow(c);
+  c.restore();
+  // sombra en el agua
+  c.fillStyle = 'rgba(6,22,38,0.42)';
+  for (let x = 18; x < 62; x++) c.fillRect(x, wy + 1, 1, 2 + Math.round(trHash(x * 0.7, 3.1) * 2));
+  // espuma de la línea de flotación
+  for (let x = 16; x < 64; x++) {
+    const h = trHash(x * 1.7 + frame * 3.1, 5.2);
+    if (h > 0.34) { c.fillStyle = h > 0.74 ? 'rgba(240,250,252,0.95)' : 'rgba(190,224,232,0.80)'; c.fillRect(x, wy + bob, 1 + (h > 0.9 ? 1 : 0), 1); }
+  }
+  // ola de proa en V (el barco avanza hacia abajo)
+  for (let i = 0; i < 9; i++) {
+    const y = wy + 1 + Math.round(i * 0.55), dx = Math.round(i * 1.6);
+    c.fillStyle = 'rgba(240,250,252,0.95)'; c.fillRect(36 - dx, y, 2, 1); c.fillRect(42 + dx, y, 2, 1);
+    if (i % 3 === 0) { c.fillStyle = 'rgba(206,234,240,0.8)'; c.fillRect(35 - dx, y - 1, 2, 1); c.fillRect(43 + dx, y - 1, 2, 1); }
+  }
+  c.fillStyle = 'rgba(240,250,252,0.9)';
+  c.fillRect(38 + (frame ? 1 : 0), wy + 3, 4, 1); c.fillRect(37, wy + 5, 6, 1);
+  // salpicadura a los costados
+  for (let i = 0; i < 3; i++) {
+    c.fillStyle = 'rgba(226,246,250,0.8)';
+    c.fillRect(20 - i * 2 - (frame ? 1 : 0), wy - 1 - i, 2, 1); c.fillRect(58 + i * 2 + (frame ? 1 : 0), wy - 1 - i, 2, 1);
+  }
+  return n.cv;
+}
+function trShipSpriteN(frame) {
+  const n = trCanvas(80, 92), c = n.c;
+  const bob = frame % 2 === 0 ? 0 : 1, wy = 70;
+  c.save(); c.translate(0, bob);
+  // mástil y banderín
+  trPx(c, 39, 4, 3, 14, TR_WOODS.d); trPx(c, 40, 4, 1, 14, TR_WOODS.l); trPx(c, 39, 4, 3, 2, '#c98452');
+  s4Flag(c, 42, 5, frame);
+  // verga
+  trPx(c, 16, 15, 49, 2, '#523521'); trPx(c, 16, 15, 49, 1, '#8a5a33');
+  trPx(c, 15, 14, 2, 4, '#3a2517'); trPx(c, 64, 14, 2, 4, '#3a2517');
+  // vela mayor vista de atrás
+  s4Sail(c, 18, 21, 8, true);
+  // castillo de popa
+  trPx(c, 23, 28, 35, 3, TR_WOODS.out); trPx(c, 24, 29, 33, 2, TR_WOODS.m); trPx(c, 24, 29, 33, 1, TR_WOODS.hi);
+  for (let x = 24; x < 57; x += 4) { trPx(c, x, 28, 2, 2, TR_WOODS.l); trPxl(c, x, 28, TR_WOODS.hi); }
+  const body = [[23, 31], [57, 31], [57, 53], [23, 53]];
+  trPaintPoly(c, body, (x, y, x0, x1) => {
+    if (x === x0 || x === x1 - 1) return TR_WOODS.out;
+    if (y === 31) return TR_WOODS.hi;
+    if (y === 32) return TR_WOODS.l;
+    if (y === 52) return TR_WOODS.out;
+    if (((x - 23) % 5) === 0) return TR_WOODS.d;
+    if (y === 44) return TR_WOODS.d;
+    if (x < 28) return TR_WOODS.l;
+    if (x > 51) return TR_WOODS.d;
+    return TR_WOODS.m;
+  });
+  // ventana cálida del castillo
+  c.fillStyle = 'rgba(242,184,75,0.20)'; c.fillRect(32, 33, 17, 12);
+  trPx(c, 35, 34, 11, 10, TR_WOODS.out); trPx(c, 36, 35, 9, 8, '#f2b84b'); trPx(c, 36, 35, 9, 2, '#fde08a');
+  trPx(c, 40, 35, 1, 8, '#7a4a14'); trPx(c, 36, 39, 9, 1, '#c98a3a');
+  trPx(c, 37, 36, 2, 1, '#fff3c4');
+  // casco de popa
+  s4HullStern(c);
+  c.restore();
+  // estela hacia el espectador (el barco avanza hacia arriba)
+  c.fillStyle = 'rgba(6,22,38,0.42)';
+  for (let x = 20; x < 61; x++) c.fillRect(x, wy + 1, 1, 2);
+  for (let i = 0; i < 6; i++) {
+    const y = wy + 2 + i * 2, sp = 5 + i * 3, w = 6 + i * 2;
+    const sh = frame ? 2 : 0;
+    c.fillStyle = 'rgba(226,246,250,' + (0.62 - i * 0.08).toFixed(2) + ')';
+    c.fillRect(40 - sp - w + sh, y, w, 1); c.fillRect(40 + sp - sh, y, w, 1);
+    if (i % 2 === 0) { c.fillStyle = 'rgba(190,224,232,0.7)'; c.fillRect(40 - sp - w + 2 + sh, y + 1, Math.max(2, w - 3), 1); c.fillRect(40 + sp + 1 - sh, y + 1, Math.max(2, w - 3), 1); }
+  }
+  // remolino de la hélice y espuma bajo el timón
+  for (let i = 0; i < 4; i++) {
+    const y = wy + 2 + i * 2, w = 8 - i + (frame ? 1 : 0);
+    c.fillStyle = i < 2 ? 'rgba(240,250,252,0.92)' : 'rgba(206,234,240,0.75)';
+    c.fillRect(40 - (w >> 1) + (i % 2 ? 1 : 0), y, w, 1);
+  }
+  // espuma de la línea de flotación
+  for (let x = 12; x < 68; x++) {
+    const h = trHash(x * 1.7 + frame * 3.1, 5.2);
+    if (h > 0.34) { c.fillStyle = h > 0.74 ? 'rgba(240,250,252,0.95)' : 'rgba(190,224,232,0.80)'; c.fillRect(x, wy + bob, 1 + (h > 0.9 ? 1 : 0), 1); }
+  }
+  return n.cv;
+}
+const TR_SHIP_CACHE = {};
+function trGetShip(frame, dir) {
+  const d = (dir === 'S' || dir === 'N') ? dir : (dir === 'W' ? 'W' : 'E');
+  const key = d + '|' + (frame || 0);
+  if (!TR_SHIP_CACHE[key]) {
+    TR_SHIP_CACHE[key] = d === 'S' ? trShipSpriteS(frame || 0) : d === 'N' ? trShipSpriteN(frame || 0) : trShipSprite(frame || 0);
+  }
+  return TR_SHIP_CACHE[key];
+}
+/* dir: 'E' costado (por defecto) · 'W' costado espejado · 'S' proa al frente · 'N' popa de espaldas.
+   Las cuatro vistas comparten caja 80×92 y flotación en y=70: el anclaje no cambia. */
+function drawMerchantShip(ctx, x, y, s, dir, frame = 0) {
+  const k = s / 32;
+  const ax = x + s * 0.5;          // centro del tile
+  const ay = y + s * 0.9375;       // línea de flotación (wy=70 del sprite)
+  const d = (dir === 'S' || dir === 'N') ? dir : (dir === 'W' ? 'W' : 'E');
+  const sp = trGetShip(frame || 0, d);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (d === 'W') {
+    ctx.translate(Math.round(ax), Math.round(ay));
+    ctx.scale(-1, 1);
+    ctx.drawImage(sp, Math.round(-40 * k), Math.round(-70 * k), Math.round(80 * k), Math.round(92 * k));
+  } else {
+    ctx.drawImage(sp, Math.round(ax - 40 * k), Math.round(ay - 70 * k), Math.round(80 * k), Math.round(92 * k));
+  }
+  ctx.restore();
+}
+
+/* =====================================================================
+   CABALLO DE TIRO corregido (cuello arqueado, cabeza chica con orejas,
+   crin y patas finas) + carreta con toldo, convoy y carreta estacionada
+   ===================================================================== */
+const TR_HP = {
+  out: '#170d08', deep: '#3a2412', dark: '#54341b', mid: '#76502b', lit: '#976539', hi: '#b47c45', hi2: '#cc9659',
+  maneD: '#20130a', mane: '#3b2413', maneL: '#5a381c', maneH: '#7a4f28', far: '#3a2412',
+  hoof: '#1a120c', hoofL: '#3a2a1c', brass: '#c98452', brassL: '#e0a15a',
+  muzzle: '#3a2415'
+};
+function trHPaint(ctx, pts, fn) {
+  const rows = trPolyRows(pts.map(p => [p[0], -p[1]]));
+  // extremos por columna (para sombrear de arriba a abajo)
+  const top = {}, bot = {};
+  rows.forEach((xs, y) => { for (let i = 0; i + 1 < xs.length; i += 2) { for (let x = Math.round(xs[i]); x < Math.round(xs[i + 1]); x++) { if (top[x] === undefined || y < top[x]) top[x] = y; if (bot[x] === undefined || y > bot[x]) bot[x] = y; } } });
+  rows.forEach((xs, y) => {
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+      for (let x = x0; x < x1; x++) {
+        const c = fn(x, y, x0, x1, top[x], bot[x]);
+        if (c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
+      }
+    }
+  });
+}
+/* --- Pierna articulada: cadera/rodilla/menudillo/casco --- */
+function trHorseLeg(ctx, x0, v0, x1, v1, x2, v2, x3, v3, wt, wm, wb, col, hi, shade, hoofCol) {
+  const seg = (ax, av, bx, bv, wa, wb2) => {
+    const dx = bx - ax, dv = bv - av, len = Math.hypot(dx, dv) || 1;
+    const nx = -dv / len, ny = dx / len;
+    const p = [[ax + nx * wa / 2, av + ny * wa / 2], [ax - nx * wa / 2, av - ny * wa / 2], [bx - nx * wb2 / 2, bv - ny * wb2 / 2], [bx + nx * wb2 / 2, bv + ny * wb2 / 2]];
+    trHPaint(ctx, p, (x, y) => {
+      const v = -y;
+      const side = (x - ax) * nx + (v - av) * ny;
+      if (side > wa * 0.16) return shade;
+      if (side < -wa * 0.24) return hi;
+      return col;
+    });
+  };
+  seg(x0, v0, x1, v1, wt, wm);
+  seg(x1, v1, x2, v2, wm, wb);
+  // rodilla / corvejón
+  const kx = Math.round(x1 - wm / 2), ky = Math.round(-v1 - wm / 2);
+  trPx(ctx, kx, ky, Math.round(wm) + 1, Math.round(wm), col);
+  trPx(ctx, kx, ky, 1, Math.round(wm), hi);
+  trPx(ctx, kx + Math.round(wm), ky + 1, 1, Math.round(wm) - 1, shade);
+  // menudillo
+  trPx(ctx, Math.round(x2 - wb * 0.75), Math.round(-v2 - 1), Math.round(wb * 1.5) + 1, 2, col);
+  trPx(ctx, Math.round(x2 - wb * 0.75), Math.round(-v2 - 1), 1, 2, hi);
+  // casco
+  const hw = 3;
+  const hx = Math.round(x3 - hw / 2), hy = Math.round(-v3 - 2);
+  trPx(ctx, hx, hy, hw, 2, hoofCol);
+  trPx(ctx, hx, hy, hw, 1, TR_HP.hoofL);
+}
+function trDrawHorse(ctx, ox, gy, frame) {
+  const f = (frame % 2 === 0) ? 1 : -1;
+  const bob = (frame % 2 === 0) ? 0 : -1;
+  ctx.save();
+  ctx.translate(ox, gy + bob);
+  const H = (pts, fn) => trHPaint(ctx, pts, fn);
+  // ---------- cola ----------
+  const tail = [[6.0, 38.4], [3.4, 37.8], [1.2, 36.2], [-0.8, 33.4], [-2.2, 29.6], [-3.0, 25.0], [-3.4, 20.0], [-3.4, 15.0], [-3.0, 11.0], [-2.4, 8.4], [-2.0, 7.0], [-0.6, 8.6], [-0.2, 12.0], [0.2, 16.4], [0.8, 21.0], [1.6, 25.6], [2.8, 29.8], [4.6, 33.6], [6.4, 36.2], [8.0, 37.2]];
+  H(tail, (x, y, x0, x1, top, bot) => {
+    if (x === x0) return TR_HP.maneH;
+    if (x === x1 - 1) return TR_HP.maneD;
+    if ((x + Math.floor(y / 2)) % 3 === 0) return TR_HP.maneD;
+    return (y - top < 2) ? TR_HP.maneL : TR_HP.mane;
+  });
+  trPx(ctx, -3, -11, 1, 4, TR_HP.maneD); trPx(ctx, -2, -9, 1, 4, TR_HP.mane); trPx(ctx, -1, -7, 1, 3, TR_HP.maneL);
+  // ---------- patas del fondo (más oscuras) ----------
+  const L = 1.3;
+  trHorseLeg(ctx, 12.2, 24.5, 10.0 + 0.35 * f * L, 15.8, 10.4 + f * L, 5.6, 10.6 + f * L, 2.0 - (f > 0 ? L : 0), 3.0, 2.2, 1.8, TR_HP.far, TR_HP.dark, TR_HP.deep, TR_HP.hoof);
+  trHorseLeg(ctx, 29.6, 25.0, 30.4 - 0.35 * f * L, 14.8, 30.4 - f * L, 5.4, 30.4 - f * L, 2.0 - (f < 0 ? L : 0), 2.8, 2.2, 1.8, TR_HP.far, TR_HP.dark, TR_HP.deep, TR_HP.hoof);
+  // ---------- patas de adelante ----------
+  trHorseLeg(ctx, 8.6, 25.5, 6.6 - 0.35 * f * L, 15.6, 7.0 - f * L, 5.7, 7.2 - f * L, 2.0 - (f < 0 ? L : 0), 3.4, 2.4, 2.0, TR_HP.mid, TR_HP.lit, TR_HP.dark, TR_HP.hoof);
+  trHorseLeg(ctx, 33.4, 25.5, 34.2 + 0.35 * f * L, 14.6, 34.2 + f * L, 5.4, 34.2 + f * L, 2.0 - (f > 0 ? L : 0), 3.2, 2.4, 2.0, TR_HP.mid, TR_HP.lit, TR_HP.dark, TR_HP.hoof);
+  // ---------- cuerpo ----------
+  const body = [[3.4, 32.2], [4.2, 36.4], [6.6, 38.6], [11.4, 39.8], [17.4, 38.4], [23.6, 37.2], [29.0, 38.6], [33.2, 37.4], [36.2, 33.4], [37.2, 28.8], [35.4, 24.8], [30.2, 22.8], [22.4, 22.0], [14.6, 22.6], [8.8, 24.8], [4.6, 28.2]];
+  H(body, (x, y, x0, x1, top, bot) => {
+    const t = (bot[x] - y) / Math.max(1, bot[x] - top[x]);
+    let c;
+    if (t < 0.14) c = TR_HP.hi;
+    else if (t < 0.32) c = TR_HP.lit;
+    else if (t < 0.58) c = TR_HP.mid;
+    else if (t < 0.82) c = trRgb(trMix(trC(TR_HP.mid), trC(TR_HP.dark), 0.55));
+    else c = TR_HP.dark;
+    if (trHash(x * 0.9, y * 0.7) > 0.84) c = trRgb(trMix(trC(c), trC(TR_HP.hi), 0.16));
+    if (Math.hypot((x - 10.5) / 5.0, (y + 32.6) / 3.2) < 1 && t < 0.40) c = TR_HP.hi2;
+    if (Math.hypot((x - 30.0) / 3.8, (y + 31.8) / 2.8) < 1 && t < 0.38) c = TR_HP.hi2;
+    return c;
+  });
+  trPx(ctx, 10, Math.round(-22.4), 22, 1, 'rgba(20,12,8,0.28)');
+  // ---------- cuello arqueado ----------
+  const neck = [[26.4, 33.2], [27.0, 36.4], [28.4, 39.8], [30.6, 43.4], [33.6, 47.0], [37.0, 49.6], [40.2, 51.0], [40.4, 47.2], [39.2, 42.6], [37.2, 37.8], [35.0, 33.2], [32.8, 29.0], [31.0, 25.6], [28.2, 29.4]];
+  H(neck, (x, y, x0, x1, top, bot) => {
+    const t = (bot[x] - y) / Math.max(1, bot[x] - top[x]);
+    let c;
+    if (t < 0.12) c = TR_HP.hi;
+    else if (t < 0.30) c = TR_HP.lit;
+    else if (t < 0.58) c = TR_HP.mid;
+    else if (t < 0.82) c = trRgb(trMix(trC(TR_HP.mid), trC(TR_HP.dark), 0.5));
+    else c = TR_HP.dark;
+    if (x <= x0 + 1 && t > 0.3) c = TR_HP.dark;
+    if (trHash(x * 1.1, y * 0.8) > 0.86) c = trRgb(trMix(trC(c), trC(TR_HP.hi), 0.15));
+    return c;
+  });
+  // ---------- crin ----------
+  const crest = [[40.0, 51.2], [37.0, 49.8], [33.6, 47.2], [30.6, 43.6], [28.4, 40.0], [27.0, 36.6], [26.4, 33.8]];
+  const mane = [];
+  for (let i = 0; i < crest.length; i++) mane.push([crest[i][0] - 2.6 - (i % 2), crest[i][1] + 1.4]);
+  for (let i = crest.length - 1; i >= 0; i--) mane.push([crest[i][0] + 0.4, crest[i][1] - 0.2]);
+  H(mane, (x, y, x0, x1, top, bot) => y - top < 1 ? TR_HP.maneH : (x === x0 ? TR_HP.maneL : (((x + Math.floor(y)) % 3 === 0) ? TR_HP.maneD : TR_HP.mane)));
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    const mx = 38.6 - 11.4 * t, my = 52.8 - 15.6 * t;
+    trPx(ctx, Math.round(mx), Math.round(-my + 2), 1, 2 + (i % 2), i % 2 ? TR_HP.maneL : TR_HP.mane);
+    trPx(ctx, Math.round(mx) - 1, Math.round(-my + 4), 1, 2, TR_HP.maneD);
+  }
+  // ---------- cabeza ----------
+  const P = [40.2, 51.0], ang = -48 * Math.PI / 180;
+  const du = [Math.cos(ang), Math.sin(ang)], nv = [-du[1], du[0]];
+  const hp = (u, w) => [P[0] + u * du[0] + w * nv[0], P[1] + u * du[1] + w * nv[1]];
+  const prof = [[-1.4, 1.2], [-1.2, 2.0], [0.6, 2.6], [2.4, 2.6], [4.6, 2.2], [7.2, 1.9], [9.6, 1.8], [11.2, 1.2], [11.9, 0.2], [11.4, -1.0], [10.2, -1.6], [8.2, -1.9], [5.8, -2.8], [4.4, -3.3], [2.6, -2.8], [0.4, -2.0], [-1.0, -0.6]];
+  H(prof.map(q => hp(q[0], q[1])), (x, y, x0, x1, top, bot) => {
+    const t = (bot[x] - y) / Math.max(1, bot[x] - top[x]);
+    let c;
+    if (t < 0.14) c = TR_HP.lit;
+    else if (t < 0.40) c = TR_HP.mid;
+    else if (t < 0.72) c = trRgb(trMix(trC(TR_HP.mid), trC(TR_HP.dark), 0.5));
+    else c = TR_HP.dark;
+    const mm = hp(8.6, 0);
+    if (x >= mm[0] - 0.5) c = trRgb(trMix(trC(c), trC(TR_HP.muzzle), 0.45));
+    if (x >= mm[0] + 1.0 && t > 0.3) c = TR_HP.muzzle;
+    return c;
+  });
+  // orejas
+  const e1b = hp(0.6, 2.2), e1t = [e1b[0] - 0.2, e1b[1] + 4.4];
+  H([e1b, [e1b[0] - 1.8, e1b[1] + 0.6], e1t, [e1b[0] + 0.4, e1b[1] + 0.4]], (x, y) => x === Math.round(e1t[0]) ? TR_HP.hi : TR_HP.lit);
+  const e0b = hp(-0.8, 2.0), e0t = [e0b[0] - 1.4, e0b[1] + 4.8];
+  H([e0b, [e0b[0] - 2.0, e0b[1] + 0.6], e0t, [e0b[0] + 0.4, e0b[1] + 0.4]], (x, y, x0, x1) => x === x0 ? TR_HP.lit : TR_HP.mid);
+  trPx(ctx, Math.round(e0b[0] - 1), Math.round(-e0b[1] - 3), 1, 2, TR_HP.deep);
+  // ojo (2×2 oscuro con brillo)
+  const ey = hp(2.9, 1.0);
+  const ex = Math.round(ey[0]), eyy = Math.round(-ey[1]);
+  trPx(ctx, ex, eyy, 2, 2, '#120b07');
+  trPx(ctx, ex, eyy + 1, 1, 1, '#d2ad7c');
+  trPx(ctx, ex - 1, eyy - 1, 3, 1, TR_HP.dark);
+  trPx(ctx, ex - 1, eyy, 1, 1, TR_HP.dark);
+  // ollar y boca
+  const ns = hp(10.2, 0.8); trPx(ctx, Math.round(ns[0]), Math.round(-ns[1]), 1, 1, TR_HP.out);
+  const mo = hp(10.6, -1.0); trPx(ctx, Math.round(mo[0]) - 1, Math.round(-mo[1]), 2, 1, TR_HP.out);
+  // mechón de la frente
+  const fl = [hp(-1.2, 2.2), hp(1.0, 2.8), hp(2.0, 1.8), hp(1.2, 0.6), hp(-0.4, 0.8)];
+  H(fl, (x, y) => ((x + y) % 3 === 0) ? TR_HP.maneD : TR_HP.mane);
+  // ---------- collarín ----------
+  H([[27.0, 39.6], [30.4, 41.2], [34.0, 31.0], [30.6, 29.4]], (x, y, x0, x1, top, bot) => {
+    if (x === x0 || x === x1 - 1) return TR_HP.out;
+    if (((x + Math.floor(y * 0.6)) % 5) === 0) return TR_HP.deep;
+    return (y - top < 2) ? '#8a5a2e' : '#6b4426';
+  });
+  trPx(ctx, 28, Math.round(-38.2), 2, 2, TR_HP.brass); trPx(ctx, 28, Math.round(-38.2), 1, 1, TR_HP.brassL);
+  trPx(ctx, 31, Math.round(-32.4), 2, 2, TR_HP.brass); trPx(ctx, 31, Math.round(-32.4), 1, 1, TR_HP.brassL);
+  // correa del lomo y cincha
+  trPx(ctx, 21, Math.round(-37.6), 2, 1, TR_HP.out); trPx(ctx, 21, Math.round(-36.6), 1, 1, '#7a4e2e');
+  trPx(ctx, 20, Math.round(-36.0), 2, 15, TR_HP.out); trPx(ctx, 20, Math.round(-35.0), 1, 14, '#8a5a2e');
+  ctx.restore();
+}
+/* Contorno por silueta (como los sprites del juego) */
+function trAlphaOutline(cv, color) {
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const d = c.getImageData(0, 0, W, H).data;
+  const a = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : d[(y * W + x) * 4 + 3];
+  const pts = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (a(x, y) !== 0) continue;
+    if (a(x - 1, y) > 0 || a(x + 1, y) > 0 || a(x, y - 1) > 0 || a(x, y + 1) > 0) pts.push([x, y]);
+  }
+  c.fillStyle = color;
+  for (const p of pts) c.fillRect(p[0], p[1], 1, 1);
+}
+/* Sprite del caballo: caja 72×64, suelo en y=60, ancla x=12 (cola a la izquierda) */
+const TR_HORSE_BOX = { w: 72, h: 64, ox: 12, gy: 60 };
+const TR_HORSE_CACHE = {};
+function trHorseSprite(frame) {
+  const key = frame % 2;
+  if (TR_HORSE_CACHE[key]) return TR_HORSE_CACHE[key];
+  const n = trCanvas(TR_HORSE_BOX.w, TR_HORSE_BOX.h);
+  trDrawHorse(n.c, TR_HORSE_BOX.ox, TR_HORSE_BOX.gy, key);
+  trAlphaOutline(n.cv, '#170d08');
+  TR_HORSE_CACHE[key] = n.cv;
+  return n.cv;
+}
+function trDrawWheel(ctx, cx, cy, r, ang) {
+  trFillCircle(ctx, cx, cy, r - 1.2, '#2c1c12');
+  trFillRing(ctx, cx, cy, r, r - 1.5, '#22140d');
+  trFillRing(ctx, cx, cy, r - 1.5, r - 2.9, '#7a4e2e');
+  trFillRing(ctx, cx, cy, r - 2.9, r - 3.3, '#3d2718');
+  for (let i = 0; i < 8; i++) {
+    const a = ang + i * Math.PI / 4;
+    trLinePx(ctx, cx + Math.cos(a) * 1.5, cy + Math.sin(a) * 1.5, cx + Math.cos(a) * (r - 3.2), cy + Math.sin(a) * (r - 3.2), '#8a5a33');
+  }
+  trFillCircle(ctx, cx, cy, 2.3, '#22140d');
+  trFillCircle(ctx, cx, cy, 1.4, '#c98452');
+  trPx(ctx, cx - 1, cy - 1, 1, 1, '#e0a15a');
+}
+function trDrawCart(ctx, ox, gy, frame, parked) {
+  const bedTop = gy - 26, bedBot = gy - 15;
+  if (parked) {
+    const sh = (x0, y0, x1, y1) => {
+      trLinePx(ctx, x0, y0, x1, y1, '#22140d'); trLinePx(ctx, x0, y0 - 1, x1, y1 - 1, '#22140d'); trLinePx(ctx, x0, y0 - 2, x1, y1 - 2, '#22140d');
+      trLinePx(ctx, x0, y0 - 1, x1, y1 - 1, '#7a4e2e'); trLinePx(ctx, x0, y0 - 2, x1, y1 - 2, '#a96633');
+    };
+    sh(ox + 46, bedTop + 4, ox + 69, gy - 3);
+    sh(ox + 46, bedTop + 9, ox + 67, gy - 2);
+    trPx(ctx, ox + 68, gy - 3, 3, 3, '#22140d'); trPx(ctx, ox + 68, gy - 3, 3, 1, '#8a5a33');
+  }
+  const a0 = ox + 2, a1 = ox + 37, ah = 19;
+  const pts = [[a0, bedTop + 1]];
+  for (let i = 1; i < 15; i++) {
+    const t = i / 15;
+    pts.push([a0 + t * (a1 - a0), bedTop + 1 - Math.round(ah * Math.pow(Math.sin(Math.PI * t), 0.62))]);
+  }
+  pts.push([a1, bedTop + 1]);
+  trPaintPoly(ctx, pts, (x, y, x0, x1) => {
+    if (x === x0 || x === x1 - 1) return '#3a2c1c';
+    const u = (x - a0) / (a1 - a0);
+    const fold = ((x - a0) % 6);
+    const topY = Math.round(bedTop - ah * Math.pow(Math.sin(Math.PI * trClamp(u, 0, 1)), 0.62));
+    if (y === topY) return '#3a2c1c';
+    let col = TR_LINEN.base;
+    if (u < 0.18) col = TR_LINEN.hi;
+    else if (u > 0.82) col = TR_LINEN.sh;
+    if (fold === 0) col = TR_LINEN.mid;
+    else if (fold === 1) col = TR_LINEN.hi;
+    else if (fold === 5) col = TR_LINEN.sh;
+    if (y >= bedTop - 2) col = TR_LINEN.sh;
+    if (y >= bedTop - 1) col = TR_LINEN.deep;
+    return col;
+  });
+  for (let i = 0; i < 3; i++) {
+    const hx = ox + 11 + i * 10;
+    const u = (hx + 0.5 - a0) / (a1 - a0);
+    const topY = Math.round(bedTop - ah * Math.pow(Math.sin(Math.PI * trClamp(u, 0, 1)), 0.62));
+    for (let y = topY + 2; y < bedTop; y++) { trPxl(ctx, hx, y, '#6a462b'); trPxl(ctx, hx + 1, y, '#a96633'); }
+  }
+  trPx(ctx, ox, bedTop, 46, bedBot - bedTop, '#5a3a22');
+  trPx(ctx, ox, bedTop, 46, 2, '#8a5a33'); trPx(ctx, ox, bedTop, 46, 1, '#b07a45');
+  for (let y = bedTop + 4; y < bedBot; y += 3) trPx(ctx, ox + 1, y, 44, 1, '#3d2718');
+  for (let x = ox + 9; x < ox + 46; x += 12) trPx(ctx, x, bedTop + 2, 1, bedBot - bedTop - 2, '#3d2718');
+  trOutline(ctx, ox, bedTop, 46, bedBot - bedTop, '#22140d');
+  trPx(ctx, ox + 37, bedTop - 7, 9, 7, '#22140d');
+  trPx(ctx, ox + 38, bedTop - 6, 7, 5, '#8a5a33'); trPx(ctx, ox + 38, bedTop - 6, 7, 1, '#b07a45'); trPx(ctx, ox + 41, bedTop - 6, 1, 5, '#523521');
+  trPaintPoly(ctx, [[ox + 38, bedTop - 9], [ox + 43, bedTop - 10], [ox + 45, bedTop - 7], [ox + 39, bedTop - 6]], (x, y) => y < bedTop - 8 ? '#e6d9b8' : '#cdbc98');
+  trPx(ctx, ox - 1, bedTop - 6, 6, 6, '#22140d'); trPx(ctx, ox, bedTop - 5, 4, 5, '#7a4e2e'); trPx(ctx, ox, bedTop - 5, 4, 1, '#a96633'); trPx(ctx, ox, bedTop - 3, 4, 1, '#523521');
+  const ang = parked ? 0.2 : (frame % 2 === 0 ? 0 : Math.PI / 16);
+  trDrawWheel(ctx, ox + 38, gy - 8, 8.5, ang);
+  trDrawWheel(ctx, ox + 12, gy - 8.5, 9, ang + 0.4);
+  if (parked) {
+    trPaintPoly(ctx, [[ox + 1, gy - 1], [ox + 6, gy - 5], [ox + 9, gy - 1]], (x, y) => y === gy - 1 ? '#1a100a' : '#6a462b');
+  }
+}
+/* Convoy: caballo + carreta. Caja 120×88, suelo en y=76 */
+const TR_CONV = { w: 120, h: 88, gy: 76, cartX: 2, horseX: 60 };
+const TR_CONV_CACHE = {};
+function trConvoySprite(frame) {
+  const k = frame % 2;
+  if (TR_CONV_CACHE[k]) return TR_CONV_CACHE[k];
+  const n = trCanvas(TR_CONV.w, TR_CONV.h), c = n.c, gy = TR_CONV.gy;
+  c.fillStyle = 'rgba(8,12,18,0.30)';
+  c.beginPath(); c.ellipse(58, gy + 1, 54, 4, 0, 0, Math.PI * 2); c.fill();
+  // varas de la carreta al collarín
+  trLinePx(c, 47, gy - 22, 92, gy - 33, '#22140d'); trLinePx(c, 47, gy - 23, 92, gy - 32, '#8a5a33');
+  trLinePx(c, 47, gy - 19, 92, gy - 30, '#22140d');
+  trDrawCart(c, TR_CONV.cartX, gy, frame, false);
+  c.drawImage(trHorseSprite(k), TR_CONV.horseX - TR_HORSE_BOX.ox, gy - TR_HORSE_BOX.gy);
+  TR_CONV_CACHE[k] = n.cv; return n.cv;
+}
+const TR_CART_CACHE = {};
+function trCartSprite() {
+  if (TR_CART_CACHE.cv) return TR_CART_CACHE.cv;
+  const n = trCanvas(76, 68), c = n.c, gy = 60;
+  c.fillStyle = 'rgba(8,12,18,0.30)';
+  c.beginPath(); c.ellipse(32, gy + 1, 27, 3.5, 0, 0, Math.PI * 2); c.fill();
+  trDrawCart(c, 2, gy, 0, true);
+  TR_CART_CACHE.cv = n.cv; return TR_CART_CACHE.cv;
+}
+/* Carreta estacionada (prop 'caravan_cart'), anclada al centro del tile */
+function drawCaravanCartProp(ctx, x, y, s) {
+  const k = s / 32;
+  const cx = x + s * 0.5;
+  const gy = y + s * 0.88;
+  const sp = trCartSprite();
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sp, Math.round(cx - 30 * k), Math.round(gy - 60 * k), Math.round(76 * k), Math.round(68 * k));
+  ctx.restore();
+}
+/* =====================================================================
+   CABALLO DE TIRO + CARRETA EN 4 DIRECCIONES
+   E/W reutilizan el caballo de costado aprobado (horse.js).
+   S = de frente (avanza hacia abajo) · N = de espaldas (avanza hacia arriba)
+   ===================================================================== */
+/* tono del pelaje con tramado (0 oscuro … 1 luz) */
+function hTone(t, x, y, dark) {
+  const cols = dark ? [TR_HP.deep, TR_HP.dark, TR_HP.mid, TR_HP.lit] : [TR_HP.dark, trRgb(trMix(trC(TR_HP.mid), trC(TR_HP.dark), 0.55)), TR_HP.mid, TR_HP.lit, TR_HP.hi];
+  let k = trClamp(t, 0, 1) * (cols.length - 1);
+  let i = Math.floor(k), f = k - i;
+  if (f > trHash(x * 1.7 + 3.1, y * 1.3 + 7.7)) i++;
+  return cols[Math.min(cols.length - 1, i)];
+}
+function hCoat(x, y, x0, x1, base) {
+  const u = (x - x0) / Math.max(1, x1 - x0);
+  return hTone(base + (0.5 - u) * 0.36, x, y);
+}
+/* ---------- DE FRENTE (S) ---------- */
+function drawHorseFront(ctx, ox, gy, frame) {
+  const fr = frame % 2, bob = fr === 0 ? 0 : -1;
+  ctx.save(); ctx.translate(ox, gy + bob);
+  const H = (pts, fn) => trHPaint(ctx, pts, fn);
+  const liftL = fr === 0 ? 0 : 3, liftR = fr === 0 ? 3 : 0;
+  const leg = (xc, lift, lit) => {
+    const kn = 12, ho = 3 + lift;
+    H([[xc - 2.5, 23], [xc + 2.5, 23], [xc + 2.1, kn + 2], [xc + 1.8, kn], [xc - 1.8, kn], [xc - 2.1, kn + 2]],
+      (x, y, x0, x1) => hTone((lit ? 0.60 : 0.44) + ((x0 + x1) / 2 - x) * 0.17, x, y));
+    H([[xc - 1.8, kn + 2], [xc + 1.8, kn + 2], [xc + 1.4, ho + 1], [xc - 1.4, ho + 1]],
+      (x, y, x0, x1) => hTone((lit ? 0.52 : 0.38) + ((x0 + x1) / 2 - x) * 0.17, x, y));
+    trPx(ctx, xc - 2, -kn - 1, 4, 2, lit ? TR_HP.mid : TR_HP.dark);
+    trPx(ctx, xc - 2, -kn - 1, 1, 2, lit ? TR_HP.lit : TR_HP.mid);
+    trPx(ctx, xc + 1, -kn - 1, 1, 2, TR_HP.deep);
+    trPx(ctx, xc - 1.8, -ho - 1, 3.6, 1, TR_HP.dark);
+    trPx(ctx, xc - 2.2, -ho, 4.4, 2, TR_HP.hoof);
+    trPx(ctx, xc - 2.2, -ho, 4.4, 1, TR_HP.hoofL);
+    trPx(ctx, xc - 2.8, -ho, 1, 2, TR_HP.out); trPx(ctx, xc + 1.8, -ho, 1, 2, TR_HP.out);
+    trPx(ctx, xc - 2.2, -ho + 2, 4.4, 1, TR_HP.out);
+  };
+  leg(-4.3, liftL, true); leg(4.3, liftR, false);
+  // costillar que asoma apenas a los lados del pecho
+  H([[-7.4, 23], [-8.3, 27], [-8.2, 31], [-6.4, 34], [6.4, 34], [8.2, 31], [8.3, 27], [7.4, 23], [5, 21], [-5, 21]],
+    (x, y, x0, x1) => hTone(0.24 + ((x0 + x1) / 2 - x) * 0.12, x, y));
+  // pecho: ancho en los hombros, angosto abajo entre las patas
+  H([[-4.2, 20.6], [-6.6, 22.4], [-7.9, 26], [-8.1, 30], [-7.4, 33.6], [-6.2, 35.6], [6.2, 35.6], [7.4, 33.6], [8.1, 30], [7.9, 26], [6.6, 22.4], [4.2, 20.6], [2.2, 20.0], [-2.2, 20.0]],
+    (x, y, x0, x1) => {
+      const vv = -y;
+      let t = 0.54 + ((x0 + x1) / 2 - x) * 0.12 + (vv - 28) * 0.014;
+      if (Math.abs(x + 1.2) < 2.6 && vv > 24 && vv < 31) t += 0.07;
+      return hTone(t, x, y);
+    });
+  // cuello
+  H([[-6.6, 34], [-6.2, 38], [-5.6, 42], [-5.2, 45.5], [5.2, 45.5], [5.6, 42], [6.2, 38], [6.6, 34]],
+    (x, y, x0, x1) => {
+      const vv = -y;
+      let t = 0.58 + ((x0 + x1) / 2 - x) * 0.11 + (vv - 40) * 0.006;
+      if (vv > 42.4) t -= 0.24;                 // sombra bajo la quijada
+      return hTone(t, x, y);
+    });
+  // crin: mechones a los costados, justo bajo las orejas
+  const maneL = [[-5.4, 47.4], [-7.2, 46.2], [-6.4, 44.8], [-7.6, 43.4], [-6.6, 42.2], [-7.0, 41.0], [-6.2, 40.2]];
+  const maneR = [[5.4, 47.4], [7.2, 46.2], [6.4, 44.8], [7.6, 43.4], [6.6, 42.2], [7.0, 41.0], [6.2, 40.2]];
+  H(maneL, (x, y) => ((Math.floor(-y) % 2) === 0 ? TR_HP.mane : TR_HP.maneD));
+  H(maneR, (x, y) => ((Math.floor(-y) % 2) === 0 ? TR_HP.mane : TR_HP.maneD));
+  trPx(ctx, -7, -47.6, 1, 2, TR_HP.maneH); trPx(ctx, 6, -47.6, 1, 2, TR_HP.maneL);
+  // orejas (base ancha, punta corta)
+  const ear = (s) => H([[s * 1.9, 55.4], [s * 2.6, 57.6], [s * 3.3, 60.2], [s * 4.3, 57.8], [s * 4.9, 55.4]],
+    (x, y, x0, x1) => (s < 0 ? (x === x0 ? TR_HP.hi : TR_HP.lit) : (x >= x1 - 1 ? TR_HP.dark : TR_HP.mid)));
+  ear(-1); ear(1);
+  H([[-3.0, 56], [-2.8, 57.8], [-3.4, 59.4], [-3.9, 57.6], [-4.1, 56]], (x, y) => (x % 2 === 0 ? TR_HP.deep : TR_HP.dark));
+  H([[3.0, 56], [2.8, 57.8], [3.4, 59.4], [3.9, 57.6], [4.1, 56]], (x, y) => (x % 2 === 0 ? TR_HP.deep : TR_HP.dark));
+  // cabeza: frente 56.6 · ojos 51 · quijadas 48.8 · ollares 44.6 · boca 43
+  H([[-2.8, 43.2], [-3.6, 44], [-3.8, 45.6], [-4.4, 47.2], [-5.0, 48.8], [-4.9, 51], [-4.4, 53.4], [-3.6, 55.4], [-2.4, 56.6], [0, 57], [2.4, 56.6], [3.6, 55.4], [4.4, 53.4], [4.9, 51], [5.0, 48.8], [4.4, 47.2], [3.8, 45.6], [3.6, 44], [2.8, 43.2], [0, 42.8]],
+    (x, y, x0, x1) => {
+      const vv = -y;
+      let t = 0.58 + ((x0 + x1) / 2 - x) * 0.13 + (vv - 49) * 0.008;
+      if (vv < 45.8) t -= 0.16;                       // hocico más oscuro
+      if (vv > 47.4 && vv < 49.6 && Math.abs(x) < 2.6) t -= 0.10;  // bajo los ojos
+      // lucero blanco en la frente
+      if (Math.abs(x + 0.2) < 1.3 && vv > 46.2 && vv < 56.2) {
+        if (vv < 53.4 || Math.abs(x + 0.2) < 0.8) return ((x + Math.floor(vv)) % 4 === 0) ? TR_HP.lit : TR_HP.hi2;
+      }
+      return hTone(t, x, y);
+    });
+  // mechón de la frente
+  H([[-2.2, 56.6], [2.2, 56.6], [1.6, 54.4], [0.4, 53.4], [-0.2, 55], [-1.4, 54]], (x, y) => ((x + Math.floor(-y)) % 2 === 0 ? TR_HP.mane : TR_HP.maneD));
+  trPx(ctx, -1, -56, 2, 1, TR_HP.maneH);
+  // ojos
+  trPx(ctx, -3.8, -51.4, 2, 2, '#120b07'); trPx(ctx, -3.8, -51.4, 1, 1, '#d2ad7c');
+  trPx(ctx, 2.8, -51.4, 2, 2, '#120b07'); trPx(ctx, 2.8, -51.4, 1, 1, '#d2ad7c');
+  trPx(ctx, -4.2, -52.4, 3, 1, TR_HP.dark); trPx(ctx, 2.2, -52.4, 3, 1, TR_HP.dark);
+  // ollares y boca
+  trPx(ctx, -2.6, -44.8, 2, 1, '#120b07'); trPx(ctx, 1.6, -44.8, 2, 1, '#120b07');
+  trPx(ctx, -1.4, -43.4, 3, 1, TR_HP.out);
+  // cabezada con hebilla
+  trPx(ctx, -3.4, -46.2, 7, 1, '#6b4426');
+  trPx(ctx, 3, -46.6, 2, 2, TR_HP.brass); trPx(ctx, 3, -46.6, 1, 1, TR_HP.brassL);
+  // collarín con hebillas de latón
+  H([[-8.4, 34.2], [-8.6, 31.4], [0, 29.8], [8.6, 31.4], [8.4, 34.2], [0, 32.6]],
+    (x, y, x0, x1) => {
+      if (x === x0 || x === x1 - 1) return TR_HP.out;
+      if (((x + Math.floor(-y * 0.6)) % 5) === 0) return TR_HP.deep;
+      return (-y >= 33.4) ? '#8a5a2e' : '#6b4426';
+    });
+  trPx(ctx, -5.8, -33.2, 2, 2, TR_HP.brass); trPx(ctx, -5.8, -33.2, 1, 1, TR_HP.brassL);
+  trPx(ctx, 4, -33.2, 2, 2, TR_HP.brass); trPx(ctx, 4, -33.2, 1, 1, TR_HP.brassL);
+  trPx(ctx, -2, -32.4, 4, 4, TR_HP.out); trPx(ctx, -1, -31.8, 3, 3, TR_HP.brass); trPx(ctx, -1, -31.8, 1, 1, TR_HP.brassL); trPx(ctx, 1, -30.8, 1, 1, '#8a5a2e');
+  ctx.restore();
+}
+/* ---------- DE ESPALDAS (N) ---------- */
+function drawHorseBack(ctx, ox, gy, frame) {
+  const fr = frame % 2, bob = fr === 0 ? 0 : -1;
+  ctx.save(); ctx.translate(ox, gy + bob);
+  const H = (pts, fn) => trHPaint(ctx, pts, fn);
+  const liftL = fr === 0 ? 0 : 3, liftR = fr === 0 ? 3 : 0;
+  const leg = (xc, lift, lit) => {
+    const kn = 13, ho = 3 + lift;
+    H([[xc - 2.7, 27], [xc + 2.7, 27], [xc + 2.2, 16], [xc + 1.7, kn], [xc - 1.7, kn], [xc - 2.2, 16]],
+      (x, y, x0, x1) => hTone((lit ? 0.46 : 0.32) + ((x0 + x1) / 2 - x) * 0.16, x, y));
+    trPx(ctx, xc - 2, -kn - 1, 4, 2, lit ? TR_HP.mid : TR_HP.dark); trPx(ctx, xc - 2, -kn - 1, 1, 2, lit ? TR_HP.lit : TR_HP.mid);
+    H([[xc - 1.7, kn + 1], [xc + 1.7, kn + 1], [xc + 1.4, ho + 1], [xc - 1.4, ho + 1]],
+      (x, y, x0, x1) => hTone((lit ? 0.46 : 0.34) + ((x0 + x1) / 2 - x) * 0.16, x, y));
+    trPx(ctx, xc - 1.8, -ho - 1, 3.6, 1, TR_HP.dark);
+    if (lift > 0) {
+      trPx(ctx, xc - 2, -ho, 4, 2, TR_HP.hoofL); trPx(ctx, xc - 1.4, -ho - 1, 3, 1, TR_HP.hoof); trPx(ctx, xc - 2.4, -ho, 1, 2, TR_HP.out); trPx(ctx, xc + 1.6, -ho, 1, 2, TR_HP.out);
+    } else {
+      trPx(ctx, xc - 2.2, -ho, 4.4, 2, TR_HP.hoof); trPx(ctx, xc - 2.2, -ho, 4.4, 1, TR_HP.hoofL);
+      trPx(ctx, xc - 2.8, -ho, 1, 2, TR_HP.out); trPx(ctx, xc + 1.8, -ho, 1, 2, TR_HP.out); trPx(ctx, xc - 2.2, -ho + 2, 4.4, 1, TR_HP.out);
+    }
+  };
+  leg(-5.2, liftL, true); leg(5.2, liftR, false);
+  // cuello y lomo (van detrás de la grupa): base ancha, se angosta hacia la nuca
+  H([[-7.4, 38], [-7.0, 42], [-6.2, 46], [-5.4, 49.6], [-4.6, 52.4], [-3.8, 54.6], [3.8, 54.6], [4.6, 52.4], [5.4, 49.6], [6.2, 46], [7.0, 42], [7.4, 38]],
+    (x, y, x0, x1) => hTone(0.56 + ((x0 + x1) / 2 - x) * 0.12, x, y));
+  // crin: cresta angosta con brillo a la izquierda
+  const sw = fr === 0 ? 0.8 : -0.8;
+  H([[-1.3, 44], [-1.8 + sw, 46.6], [-1.7 + sw, 49.4], [-1.5 + sw, 51.8], [-1.1 + sw, 54.8], [1.1 + sw, 54.8], [1.5 + sw, 51.8], [1.7 + sw, 49.4], [1.8 + sw, 46.6], [1.3, 44]],
+    (x, y, x0, x1) => (x === x0 ? TR_HP.maneL : (x >= x1 - 1 ? TR_HP.maneD : ((((x + Math.floor(-y)) % 3) === 0) ? TR_HP.maneD : TR_HP.mane))));
+  trPx(ctx, -1, -53, 1, 2, TR_HP.maneH); trPx(ctx, -1, -48, 1, 2, TR_HP.maneH);
+  // nuca y orejas
+  H([[-3.4, 52], [-3.2, 54.6], [0, 55.6], [3.2, 54.6], [3.4, 52]], (x, y, x0, x1) => hTone(0.52 + ((x0 + x1) / 2 - x) * 0.1, x, y));
+  H([[-4.6, 52.6], [-4.2, 55.2], [-3.4, 58.6], [-2.6, 55.4], [-2.2, 52.6]], (x, y, x0, x1) => (x === x0 ? TR_HP.lit : (x >= x1 - 1 ? TR_HP.dark : TR_HP.mid)));
+  H([[4.6, 52.6], [4.2, 55.2], [3.4, 58.6], [2.6, 55.4], [2.2, 52.6]], (x, y, x0, x1) => (x === x0 ? TR_HP.lit : (x >= x1 - 1 ? TR_HP.dark : TR_HP.mid)));
+  trPx(ctx, -4, -56, 1, 2, TR_HP.deep); trPx(ctx, 3, -56, 1, 2, TR_HP.deep);
+  // grupa: huevo ancho, luces en los dos ijares
+  H([[-6.4, 20], [-9.4, 22.4], [-10.4, 26.4], [-10.8, 30.6], [-10.2, 34.6], [-8.8, 37.8], [-6.6, 40.0], [-4.0, 41.2], [0, 41.6], [4.0, 41.2], [6.6, 40.0], [8.8, 37.8], [10.2, 34.6], [10.8, 30.6], [10.4, 26.4], [9.4, 22.4], [6.4, 20], [0, 19.2]],
+    (x, y, x0, x1) => {
+      const vv = -y;
+      let t = 0.50 + ((x0 + x1) / 2 - x) * 0.14;
+      const dl = Math.hypot((x + 4.6) / 3.8, (vv - 31) / 6.6), dr = Math.hypot((x - 4.6) / 3.8, (vv - 31) / 6.6);
+      if (dl < 1) t += 0.24 * (1 - dl * 0.5);
+      if (dr < 1) t += 0.15 * (1 - dr * 0.5);
+      if (Math.abs(x) < 0.8 && vv > 19 && vv < 39) t -= 0.24;   // surco central
+      if (vv > 39.4) t += 0.16;
+      if (vv < 22.4) t -= 0.14;
+      return hTone(t, x, y);
+    });
+  // correa de grupa (breeching) con anillas de latón
+  H([[-9.6, 26.6], [-10.0, 24.6], [0, 23.6], [10.0, 24.6], [9.6, 26.6], [0, 25.6]],
+    (x, y, x0, x1) => (x === x0 || x === x1 - 1) ? TR_HP.out : ((x + Math.floor(-y * 0.6)) % 5 === 0 ? TR_HP.deep : '#6b4426'));
+  trPx(ctx, -10, -26, 2, 2, TR_HP.brass); trPx(ctx, -10, -26, 1, 1, TR_HP.brassL);
+  trPx(ctx, 8, -26, 2, 2, TR_HP.brass); trPx(ctx, 8, -26, 1, 1, TR_HP.brassL);
+  // cola: cuelga algo corrida a la derecha, con brillo y vaivén
+  const ts = fr === 0 ? 1.4 : -1.4;
+  H([[0.6, 36.8], [0.0, 33], [-0.2 + ts * 0.3, 28], [0.0 + ts * 0.6, 22], [0.4 + ts * 0.85, 16], [0.8 + ts, 11.4], [1.4 + ts, 8.8], [2.2 + ts, 8.2], [2.9 + ts, 9.6], [3.1 + ts, 13.4], [3.0 + ts * 0.8, 19], [3.0 + ts * 0.5, 25], [3.2 + ts * 0.2, 31], [3.4, 36.8]],
+    (x, y, x0, x1) => {
+      if (x <= x0 + 1) return TR_HP.maneL;
+      if (x >= x1 - 1) return TR_HP.maneD;
+      return (((x + Math.floor(-y / 3)) % 4) === 0) ? TR_HP.maneD : TR_HP.mane;
+    });
+  trPx(ctx, 1, -36, 2, 1, TR_HP.maneH); trPx(ctx, 1 + Math.round(ts), -30, 1, 2, TR_HP.maneH); trPx(ctx, 1 + Math.round(ts * 0.6), -22, 1, 2, TR_HP.maneL);
+  ctx.restore();
+}
+/* ---------- carreta de frente y de espaldas ---------- */
+function cartShadow(c, cx, gy, rx, ry) {
+  c.fillStyle = 'rgba(8,12,18,0.30)';
+  c.beginPath(); c.ellipse(cx, gy + 1, rx, ry, 0, 0, Math.PI * 2); c.fill();
+}
+function ellRows(c, cx, cy, rx, ry, col) {
+  c.fillStyle = col;
+  for (let dy = -Math.floor(ry); dy <= Math.floor(ry); dy++) {
+    const t = 1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5));
+    if (t <= 0) continue;
+    const hw = rx * Math.sqrt(t);
+    const x0 = Math.round(cx - hw), x1 = Math.round(cx + hw);
+    c.fillRect(x0, Math.round(cy + dy), Math.max(1, x1 - x0), 1);
+  }
+}
+function wheelEdge(c, x, gy, r, frame, lit) {
+  const cy = gy - r + 0.5;
+  ellRows(c, x, cy, 3.4, r + 0.6, '#22140d');
+  ellRows(c, x, cy, 2.4, r - 0.7, lit ? '#7a4e2e' : '#5a3a22');
+  ellRows(c, x - 0.9, cy, 0.7, r - 1.4, lit ? '#b07a45' : '#8a5a33');
+  ellRows(c, x + 1.4, cy, 0.6, r - 1.6, '#3d2718');
+  // radios insinuados: giran entre fotogramas
+  const a = frame % 2 ? 1 : -1;
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    const yy = Math.round(cy + i * (r * 0.27) + a * 1.2);
+    if (Math.abs(yy - cy) < r - 2) trPx(c, x - 0.4, yy, 1, 1, '#3d2718');
+  }
+  // cubo de la rueda
+  ellRows(c, x, cy, 2.8, 2.8, '#22140d');
+  ellRows(c, x, cy, 1.8, 1.8, '#c98452');
+  trPx(c, x - 0.6, cy - 0.8, 1, 1, '#e0a15a');
+}
+function cartArch(c, cx, yb, a, b, back) {
+  const poly = (aa, bb) => {
+    const p = [[cx - aa, yb + 1]];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, ang = Math.PI * (1 - t); p.push([cx + aa * Math.cos(ang), yb - bb * Math.pow(Math.sin(ang), 0.68)]); }
+    p.push([cx + aa, yb + 1]);
+    return p;
+  };
+  trPaintPoly(c, poly(a + 1.2, b + 1.2), () => '#3a2c1c');
+  trPaintPoly(c, poly(a, b), (x, y, x0, x1) => {
+    const u = (x - x0) / Math.max(1, x1 - x0);
+    const fold = (x - (cx - a)) % 6;
+    let col = TR_LINEN.base;
+    if (u < 0.2) col = TR_LINEN.hi; else if (u > 0.8) col = TR_LINEN.sh;
+    if (fold === 0) col = TR_LINEN.mid; else if (fold === 1) col = TR_LINEN.hi; else if (fold === 5) col = TR_LINEN.sh;
+    if (y <= yb - b * 0.86) col = (u < 0.6 ? TR_LINEN.hi : TR_LINEN.base);
+    if (back) { if (fold === 3) col = TR_LINEN.sh; }
+    return col;
+  });
+  // costuras / ataduras de la lona
+  if (back) {
+    // la solapa trasera va atada con dos cuerdas en cruz
+    trLinePx(c, cx - 12, yb - 5, cx + 12, yb - 19, '#8a5a33'); trLinePx(c, cx - 12, yb - 6, cx + 12, yb - 20, '#c98452');
+    trLinePx(c, cx + 12, yb - 5, cx - 12, yb - 19, '#6b4426'); trLinePx(c, cx + 12, yb - 6, cx - 12, yb - 20, '#a96633');
+    trPx(c, cx - 2, yb - 14, 4, 4, '#3a2c1c'); trPx(c, cx - 1, yb - 13, 2, 2, '#c98452');
+  } else {
+    // rollo delantero de la lona
+    trPx(c, cx - a, yb - 5, a * 2, 5, '#3a2c1c');
+    trPx(c, cx - a + 1, yb - 4, a * 2 - 2, 3, TR_LINEN.hi);
+    trPx(c, cx - a + 1, yb - 2, a * 2 - 2, 1, TR_LINEN.sh);
+    for (let k = -1; k <= 1; k += 2) { trPx(c, cx + k * 8 - 1, yb - 6, 2, 6, '#6b4426'); trPx(c, cx + k * 8 - 1, yb - 6, 1, 6, '#a96633'); }
+  }
+}
+function drawCartFront(c, cx, gy, frame) {
+  cartShadow(c, cx, gy, 23, 4.5);
+  // ruedas traseras asomando detrás
+  trPx(c, cx - 22, gy - 30, 4, 30, '#1a100a'); trPx(c, cx + 18, gy - 30, 4, 30, '#1a100a');
+  // ruedas de canto
+  wheelEdge(c, cx - 19, gy, 9.5, frame, true);
+  wheelEdge(c, cx + 19, gy, 9.5, frame, false);
+  // armazón y eje
+  trPx(c, cx - 14, gy - 19, 28, 6, '#22140d'); trPx(c, cx - 13, gy - 18, 26, 4, '#3d2718'); trPx(c, cx - 13, gy - 18, 26, 1, '#5a3a22');
+  trPx(c, cx - 20, gy - 14, 40, 2, '#1a100a'); trPx(c, cx - 20, gy - 14, 40, 1, '#3d2718');
+  // caja: tablero delantero
+  trPx(c, cx - 15, gy - 32, 30, 15, '#22140d');
+  trPx(c, cx - 14, gy - 31, 28, 13, '#7a4e2e');
+  for (let x = cx - 9; x < cx + 14; x += 5) trPx(c, x, gy - 30, 1, 12, '#523521');
+  trPx(c, cx - 14, gy - 31, 28, 1, '#b07a45'); trPx(c, cx - 14, gy - 19, 28, 1, '#523521');
+  trPx(c, cx - 14, gy - 31, 1, 13, '#32404f'); trPx(c, cx + 13, gy - 31, 1, 13, '#32404f');
+  trPx(c, cx - 13, gy - 30, 1, 1, '#c98452'); trPx(c, cx + 13, gy - 30, 1, 1, '#c98452');
+  trPx(c, cx - 13, gy - 20, 1, 1, '#c98452'); trPx(c, cx + 13, gy - 20, 1, 1, '#c98452');
+  // farol delantero
+  trPx(c, cx + 8, gy - 36, 1, 5, '#22140d'); trPx(c, cx + 6, gy - 36, 5, 1, '#22140d');
+  trPx(c, cx + 7, gy - 35, 4, 4, '#22140d'); trPx(c, cx + 8, gy - 34, 2, 2, '#f2b84b'); trPx(c, cx + 8, gy - 34, 1, 1, '#fde68a');
+  // lona en arco
+  cartArch(c, cx, gy - 31, 17, 15, false);
+}
+function drawCartBack(c, cx, gy, frame) {
+  cartShadow(c, cx, gy, 23, 4.5);
+  trPx(c, cx - 22, gy - 30, 4, 30, '#1a100a'); trPx(c, cx + 18, gy - 30, 4, 30, '#1a100a');
+  wheelEdge(c, cx - 19, gy, 9.5, frame, true);
+  wheelEdge(c, cx + 19, gy, 9.5, frame, false);
+  trPx(c, cx - 14, gy - 19, 28, 6, '#22140d'); trPx(c, cx - 13, gy - 18, 26, 4, '#3d2718'); trPx(c, cx - 13, gy - 18, 26, 1, '#5a3a22');
+  trPx(c, cx - 20, gy - 14, 40, 2, '#1a100a'); trPx(c, cx - 20, gy - 14, 40, 1, '#3d2718');
+  // compuerta trasera con bisagras
+  trPx(c, cx - 15, gy - 32, 30, 15, '#22140d');
+  trPx(c, cx - 14, gy - 31, 28, 13, '#6b4426');
+  for (let y = gy - 27; y < gy - 18; y += 4) trPx(c, cx - 13, y, 26, 1, '#4a2e19');
+  trPx(c, cx - 14, gy - 31, 28, 1, '#a96633'); trPx(c, cx - 14, gy - 30, 28, 1, '#8a5a33');
+  trPx(c, cx - 10, gy - 31, 2, 4, '#32404f'); trPx(c, cx + 8, gy - 31, 2, 4, '#32404f');
+  trPx(c, cx - 10, gy - 31, 1, 1, '#c98452'); trPx(c, cx + 8, gy - 31, 1, 1, '#c98452');
+  trPx(c, cx - 3, gy - 27, 6, 1, '#3d2718'); trPx(c, cx - 3, gy - 27, 6, 1, '#3d2718');
+  // farol trasero a la izquierda
+  trPx(c, cx - 9, gy - 36, 1, 5, '#22140d'); trPx(c, cx - 11, gy - 36, 5, 1, '#22140d');
+  trPx(c, cx - 10, gy - 35, 4, 4, '#22140d'); trPx(c, cx - 9, gy - 34, 2, 2, '#f2b84b'); trPx(c, cx - 9, gy - 34, 1, 1, '#fde68a');
+  // lona en arco, con la solapa atada
+  cartArch(c, cx, gy - 31, 17, 15, true);
+  // balde colgado
+  trPx(c, cx + 9, gy - 22, 5, 5, '#22140d'); trPx(c, cx + 10, gy - 21, 3, 3, '#7a4e2e'); trPx(c, cx + 10, gy - 21, 3, 1, '#b07a45'); trPx(c, cx + 11, gy - 24, 1, 3, '#22140d');
+}
+/* ---------- convoy completo en 4 direcciones ---------- */
+const TR_CONV4 = { w: 96, h: 156, gy: 148 };
+function shaftLine(c, x0, y0, x1, y1) {
+  trLinePx(c, x0, y0, x1, y1, '#22140d'); trLinePx(c, x0, y0 - 1, x1, y1 - 1, '#22140d');
+  trLinePx(c, x0, y0 - 1, x1, y1 - 1, '#8a5a33'); trLinePx(c, x0, y0 - 2, x1, y1 - 2, '#b07a45');
+}
+const TR_CONV4_CACHE = {};
+function trConvoySprite4(dir, frame) {
+  const k = frame % 2, key = dir + k;
+  if (TR_CONV4_CACHE[key]) return TR_CONV4_CACHE[key];
+  if (dir === 'E') return (TR_CONV4_CACHE[key] = trConvoySprite(k));
+  if (dir === 'W') {
+    const n = trCanvas(TR_CONV.w, TR_CONV.h), c = n.c;
+    c.translate(TR_CONV.w, 0); c.scale(-1, 1); c.drawImage(trConvoySprite(k), 0, 0);
+    return (TR_CONV4_CACHE[key] = n.cv);
+  }
+  const n = trCanvas(TR_CONV4.w, TR_CONV4.h), c = n.c, cx = 48, gy = TR_CONV4.gy;
+  c.imageSmoothingEnabled = false;
+  if (dir === 'S') {
+    // la carreta queda atrás (arriba); el caballo viene de frente (abajo)
+    cartShadow(c, cx, gy - 46, 23, 4.5);
+    drawCartFront(c, cx, gy - 46, k);
+    shaftLine(c, cx - 12, gy - 66, cx - 7, gy - 34);
+    shaftLine(c, cx + 12, gy - 66, cx + 7, gy - 34);
+    cartShadow(c, cx, gy, 13, 3.5);
+    drawHorseFront(c, cx, gy, k);
+  } else {
+    // el caballo va adelante (arriba, de espaldas); la carreta lo sigue (abajo)
+    const hgy = gy - 38;
+    cartShadow(c, cx, hgy, 13, 3.5);
+    drawHorseBack(c, cx, hgy, k);
+    shaftLine(c, cx - 6.2, hgy - 25, cx - 11, gy - 30);
+    shaftLine(c, cx + 6.2, hgy - 25, cx + 11, gy - 30);
+    cartShadow(c, cx, gy, 23, 4.5);
+    drawCartBack(c, cx, gy, k);
+  }
+  return (TR_CONV4_CACHE[key] = n.cv);
+}
+/* dir: 'E' costado (caja 120×88, suelo y=76) · 'W' costado espejado · 'S' de frente · 'N' de espaldas
+   (caja 96×156, suelo y=148: la carreta y el caballo se dibujan uno detrás del otro). */
+function drawCaravanConvoy(ctx, x, y, s, dir, frame = 0) {
+  const k = s / 32;
+  const cx = x + s * 0.5;          // centro del tile
+  const gy = y + s * 0.9375;       // línea del suelo (y=76 del costado, y=148 de frente/espaldas)
+  const d = (dir === 'N' || dir === 'S') ? dir : (dir === 'W' ? 'W' : 'E');
+  const sp = trConvoySprite4(d, frame || 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (d === 'N' || d === 'S') {
+    ctx.drawImage(sp, Math.round(cx - 48 * k), Math.round(gy - TR_CONV4.gy * k), Math.round(TR_CONV4.w * k), Math.round(TR_CONV4.h * k));
+  } else {
+    ctx.drawImage(sp, Math.round(cx - 60 * k), Math.round(gy - 76 * k), Math.round(120 * k), Math.round(88 * k));
+  }
+  ctx.restore();
+}
+
 /* =====================================================================
    Montañas y minas pixel art (32×32 lógicos).
    Porta la propuesta aprobada: suelo de roca con lajas y nieve en polvo,
@@ -17317,16 +19188,6 @@ function drawFactionsOverlay(canvas, ctx, state, lonSpan) {
 
 
 
-
-
-
-
-
-
-
-
-
-
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
   y: Math.random(),
@@ -17337,6 +19198,7 @@ const weatherDrops = Array.from({ length: 75 }, () => ({
 let cachedGridKey = '';
 let cachedGrid = null;
 let cachedMinimapKey = '';
+
 function screenToLocalTile(canvas, state, sx, sy) {
   const rect = canvas.getBoundingClientRect();
   const tileSize = Math.round(TILE_PX * state.localZoom);
@@ -17930,6 +19792,21 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
   const pierInfo = state.viewMode === 'local' ? getAnchoredPierTiles(state.anchoredShip, state.localOrigin) : null;
 
+  // Edificios visibles con su techo (se dibujan por edificio, no por tile, y
+  // ordenados de norte a sur para que el alero de uno tape al de atrás)
+  const roofList = [];
+  if (townLayout && townLayout.buildings && townLayout.buildings.length && !isUnderground) {
+    for (const b of townLayout.buildings) {
+      const bx = Math.floor(offsetX + (townLayout.anchorTx + b.rx[0] - startTx) * tileSize);
+      const by = Math.floor(offsetY + (townLayout.anchorTy + b.ry[0] - startTy) * tileSize);
+      const bw = (b.rx[1] - b.rx[0] + 1) * tileSize;
+      const bh = (b.ry[1] - b.ry[0] + 1) * tileSize;
+      if (bx + bw < -tileSize * 2 || by + bh < -tileSize * 4 || bx > w + tileSize * 2 || by > h + tileSize * 3) continue;
+      roofList.push({ b, bx, by });
+    }
+    roofList.sort((a, b) => (a.b.ry[1] - b.b.ry[1]) || (a.b.rx[0] - b.b.rx[0]));
+  }
+
   const structMap = new Map();
   const villagerList = [];
   if (state.showFactions) {
@@ -18016,7 +19893,6 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const tx = startTx + col;
       const screenX = Math.floor(offsetX + col * tileSize);
       const tile = grid[row + 1][col + 1];
-      const north = grid[row][col + 1];
       const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
       const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
       if (!tTile && !(pTile && pTile.isPier) && !isUnderground) {
@@ -18025,10 +19901,6 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           const entry = tgGetTile(id, tx, ty, tgNeighborIds(grid, row, col), tile.tempC);
           if (entry.frames) ctx.drawImage(entry.frames[waterFrame], screenX, screenY, tileSize, tileSize);
         }
-      }
-      if (tile.elev > 0 && north.elev <= 0) {
-        ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(screenX, screenY, tileSize, Math.max(2, Math.floor(tileSize * 0.12)));
       }
       if (state.showGrid && tileSize >= 20) {
         ctx.strokeStyle = 'rgba(0,0,0,0.08)';
@@ -18050,6 +19922,14 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
   let playerDrawn = false;
+
+  // 1c. Sombra proyectada de los edificios sobre la calle (va antes de la gente
+  // para que nadie quede tapado por la sombra)
+  for (let i = 0; i < roofList.length; i++) {
+    const r = roofList[i];
+    if (revealedBuildings.has(r.b.id)) continue;
+    drawTownBuildingRoofShadow(ctx, r.bx, r.by, tileSize, r.b);
+  }
 
   for (let row = 0; row < rows; row++) {
     const ty = startTy + row;
@@ -18083,9 +19963,9 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
       if (tTile) {
         if (tTile.wall || tTile.door) {
-          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx);
+          drawTownWall(ctx, screenX, screenY, tileSize, tTile.door, tTile.wallStyle, tx, Boolean(tTile.window));
         }
-        if (tTile.prop) {
+        if (tTile.prop && tTile.prop !== 'ship_bow') {
           if (tTile.prop === 'mountain_wall') {
             const esMacizo = (nx, ny) => {
               const q = townLayout.tiles.get(`${nx},${ny}`);
@@ -18230,20 +20110,23 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget);
   }
 
-  // 2b. Techos desmontables estilo Tibia (se ocultan cuando entrás al edificio)
-  if (townLayout) {
-    for (let row = 0; row < rows; row++) {
-      const ty = startTy + row;
-      const screenY = Math.floor(offsetY + row * tileSize);
-      for (let col = 0; col < cols; col++) {
-        const tx = startTx + col;
-        const screenX = Math.floor(offsetX + col * tileSize);
-        const tTile = townLayout.tiles.get(`${tx},${ty}`);
-        if (tTile && tTile.hasRoof && !revealedBuildings.has(tTile.buildingId)) {
-          drawTownRoof(ctx, screenX, screenY, tileSize, tTile.roofColor, tTile.isRoofTop);
-        }
-      }
+  // 2a. Barco mercante atracado en el muelle del pueblo (tiles 'V')
+  if (townLayout && townLayout.shipTiles && townLayout.shipTiles.length && !isUnderground) {
+    const shipFrame = reduceMotion ? 0 : Math.floor(nowMs / 520) % 2;
+    for (let i = 0; i < townLayout.shipTiles.length; i++) {
+      const st = townLayout.shipTiles[i];
+      const sx = Math.floor(offsetX + (st.tx - startTx) * tileSize);
+      const sy = Math.floor(offsetY + (st.ty - startTy) * tileSize);
+      if (sx < -tileSize * 3 || sx > w + tileSize * 3 || sy < -tileSize * 3 || sy > h + tileSize * 3) continue;
+      drawMerchantShip(ctx, sx, sy, tileSize, 'E', shipFrame);
     }
+  }
+
+  // 2b. Techos con relieve (se ocultan cuando entrás al edificio)
+  for (let i = 0; i < roofList.length; i++) {
+    const r = roofList[i];
+    if (revealedBuildings.has(r.b.id)) continue;
+    drawTownBuildingRoof(ctx, r.bx, r.by, tileSize, r.b);
   }
 
   // 3. Iluminación Día/Noche + farol nocturno
@@ -18303,8 +20186,12 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     for (const lc of state.localConvoys) {
       const cx = Math.floor(w / 2 + (lc.tx - px) * tileSize - tileSize / 2);
       const cy = Math.floor(h / 2 + (lc.ty - py) * tileSize - tileSize / 2);
-      if (cx < -tileSize * 2 || cx > w + tileSize * 2 || cy < -tileSize * 2 || cy > h + tileSize * 2) continue;
-      if (lc.kind === 'ship') {
+      const isShip = lc.kind === 'ship';
+      const upright = !isShip && (lc.dir === 'N' || lc.dir === 'S');   // caravana de frente/espaldas: caja 96×156, suelo en y=148
+      // El barco mide ~2.5×2.9 tiles, la caravana de costado ~3.75×2.75 y de frente/espaldas ~3×4.9: recorte acorde al tamaño
+      const margin = tileSize * (isShip ? 3 : (upright ? 5 : 4));
+      if (cx < -margin || cx > w + margin || cy < -margin || cy > h + margin) continue;
+      if (isShip) {
         drawMerchantShip(ctx, cx, cy, tileSize, lc.dir, frame);
       } else {
         drawCaravanConvoy(ctx, cx, cy, tileSize, lc.dir, frame);
@@ -18313,31 +20200,28 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(11,16,24,0.85)';
-      const tag = `${lc.kind === 'ship' ? '⛵' : '🐴'} → ${lc.toName}`;
+      const tag = `${isShip ? '⛵' : '🐴'} → ${lc.toName}`;
       const tw = ctx.measureText(tag).width + 8;
-      ctx.fillRect(cx + tileSize / 2 - tw / 2, cy - 14, tw, 12);
-      ctx.fillStyle = lc.kind === 'ship' ? '#38bdf8' : '#fbbf24';
-      ctx.fillText(tag, cx + tileSize / 2, cy - 5);
+      // La etiqueta va sobre el lomo del sprite, no sobre el tile. La vista de frente/espaldas
+      // de la caravana sube ~2.1 tiles desde el tile, así que la etiqueta se corre más arriba.
+      const tagY = cy - Math.round(tileSize * (isShip ? 1.25 : (upright ? 2.2 : 1.44))) - 14;
+      ctx.fillRect(cx + tileSize / 2 - tw / 2, tagY, tw, 12);
+      ctx.fillStyle = isShip ? '#38bdf8' : '#fbbf24';
+      ctx.fillText(tag, cx + tileSize / 2, tagY + 9);
       ctx.restore();
     }
   }
   if (pierInfo) {
     const sx = Math.floor(w / 2 + (pierInfo.shipTx - px) * tileSize - tileSize / 2);
     const sy = Math.floor(h / 2 + (pierInfo.shipTy - py) * tileSize - tileSize / 2);
-    const u = tileSize / 16;
-    ctx.save();
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(sx + u * 2, sy + u * 10, u * 12, u * 4);
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.moveTo(sx + u * 8, sy + u * 2);
-    ctx.lineTo(sx + u * 13, sy + u * 9.5);
-    ctx.lineTo(sx + u * 8, sy + u * 9.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(sx + u * 7.5, sy + u * 2, u * 1, u * 8);
-    ctx.restore();
+    // El barco amarra mirando hacia el agua: rumbo cardinal según el lado del océano del muelle
+    let shipDir = 'E';
+    if (state.anchoredShip) {
+      const odx = state.anchoredShip.oceanDx ?? 1, ody = state.anchoredShip.oceanDy ?? 0;
+      shipDir = odx > 0 ? 'E' : (odx < 0 ? 'W' : (ody >= 0 ? 'S' : 'N'));
+    }
+    const shipFrame = reduceMotion ? 0 : Math.floor(performance.now() / 520) % 2;
+    drawMerchantShip(ctx, sx, sy, tileSize, shipDir, shipFrame);
   }
   drawProjectiles(ctx, w / 2, h / 2, px, py, tileSize, state.projectiles);
   drawFloatingTexts(ctx, w / 2, h / 2 - tileSize * 0.9, state.floatingTexts);
@@ -18408,10 +20292,12 @@ function drawGroundFx(ctx, w, h, tileSize, visPx, visPy, list) {
       ctx.beginPath();
       ctx.ellipse(sx + Math.cos(fx.jitter) * 3, sy + tileSize * 0.12, rx, ry, fx.jitter * 0.25, 0, Math.PI * 2);
       ctx.fill();
+      // salpicadura chica
       ctx.beginPath();
       ctx.ellipse(sx + Math.cos(fx.jitter + 1.2) * tileSize * 0.16, sy + tileSize * 0.05, rx * 0.35, ry * 0.35, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
+      // Cadáver: mancha + silueta tumbada simple
       const bodyW = tileSize * 0.42;
       const bodyH = tileSize * 0.22;
       ctx.fillStyle = fx.color || 'rgba(127, 29, 29, 0.75)';

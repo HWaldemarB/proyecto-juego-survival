@@ -432,6 +432,7 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
   cfg = effectiveCfg;
 
   const tiles = new Map();
+  const shipTiles = [];
   const h = grid.length;
   const w = grid[0].length;
 
@@ -457,6 +458,7 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
         floorType = 'pier';
         prop = 'ship_bow';
         walkable = false;
+        shipTiles.push({ tx, ty });
       } else if (ch === 'W') {
         floorType = tType === 'elves' ? 'elf_moss' : 'cobble';
         prop = 'caravan_cart';
@@ -536,6 +538,9 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
       }
 
       const hasRoof = Boolean(b) && ly < b.ry[1] && !cfg.isUnderground;
+      // Ventana en la fachada sur (fila del frente, a un tile de cada esquina), fuera de puertas y empalizadas
+      const isWindow = Boolean(b) && !cfg.isUnderground && wall && !door && cfg.wallStyle !== 'palisade' &&
+        ly === b.ry[1] && (lx - b.rx[0] === 1 || lx - b.rx[0] === (b.rx[1] - b.rx[0] - 1));
       tiles.set(`${tx},${ty}`, {
         tx,
         ty,
@@ -547,6 +552,7 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
         wallStyle: cfg.wallStyle,
         wall,
         door,
+        window: isWindow,
         prop,
         walkable,
         buildingId: b ? b.id : null,
@@ -608,6 +614,7 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
           wallStyle: cfg.wallStyle,
           wall: false,
           door: false,
+          window: false,
           prop: null,
           walkable: true,
           buildingId: null,
@@ -639,6 +646,8 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
     anchorTx,
     anchorTy,
     tiles,
+    buildings: Object.values(cfg.buildings || {}),
+    shipTiles,
     villagers
   };
   townLayoutCache.set(key, layout);
