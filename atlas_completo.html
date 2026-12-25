@@ -2979,10 +2979,6 @@ function getCaravanRoutes(currentTownType, settlements) {
 
 
 // === regionalTrade.js ===
-
-
-
-
 /**
  * Comercio regional activo, contratos de carga con cooldown/plazo y convoyes vivos (v0.40).
  * Las rutas marítimas siguen waypoints oceánicos reales sin cruzar continentes,
@@ -3047,6 +3043,7 @@ function getEndpointForRoute(routeId) {
   cachedShipEndpoints.set(routeId, ep);
   return ep;
 }
+
 function getTradeRoutesGraph(settlements) {
   const byType = new Map();
   for (const s of settlements || []) {
@@ -3118,6 +3115,7 @@ function samplePolyline(pts, frac) {
   }
   return { lat: pts[pts.length - 1].lat, lon: pts[pts.length - 1].lon, dLat: 0, dLon: 1 };
 }
+
 function getActiveConvoys(totalMinutes, settlements) {
   const lines = getTradeRoutesGraph(settlements);
   const out = [];
@@ -3158,6 +3156,7 @@ function getActiveConvoys(totalMinutes, settlements) {
   }
   return out;
 }
+
 function getCargoOfferForTown(currentTownType, settlements, totalMinutes = 0) {
   const byType = new Map();
   for (const s of settlements || []) {
@@ -3217,6 +3216,7 @@ function buildPinnedLocalConvoy(convoy, localOrigin, playerX = 0, playerY = 0) {
     fy: chosenTy
   };
 }
+
 function buildLocalConvoyFromAtlas(convoy, localOrigin) {
   if (!convoy || !localOrigin) return null;
   const kmDist = haversineKm(localOrigin, { lat: convoy.lat, lon: convoy.lon });
@@ -3249,6 +3249,7 @@ function isWalkableForConvoy(kind, tile) {
   if (kind === 'ship') return tile.elev <= 0 && !tile.isAnomaly;
   return (tile.elev > 0 || tile.isAnomaly) && tile.elev <= 0.54 && !tile.isLake;
 }
+
 function stepLocalConvoy(localConvoy, dtSec, localOrigin) {
   if (!localConvoy) return;
   const speedTilesPerSec = localConvoy.kind === 'ship' ? 1.25 : 0.95;
@@ -3284,6 +3285,11 @@ function stepLocalConvoy(localConvoy, dtSec, localOrigin) {
     }
   }
 
+  // Guarda el tramo recorrido para que el render interpole entre ticks (avance de a píxeles).
+  localConvoy.prevFx = localConvoy.fx;
+  localConvoy.prevFy = localConvoy.fy;
+  localConvoy.stepAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  localConvoy.stepMs = Math.max(16, dtSec * 1000);
   localConvoy.fx = nextFx;
   localConvoy.fy = nextFy;
   localConvoy.tx = Math.round(localConvoy.fx);
@@ -5694,10 +5700,6 @@ function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey) {
 
 
 // === fauna.js ===
-
-
-
-
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
  */
@@ -5927,6 +5929,7 @@ function isFaunaDeadPending(id) {
   }
   return true;
 }
+
 function resetFauna() {
   faunaChunks.clear();
   townHostilesMap.clear();
@@ -6035,6 +6038,7 @@ function seedChunk(cx, cy, origin) {
   faunaChunks.set(key, list);
   return list;
 }
+
 function getVisibleFauna(origin, playerX, playerY, townLayout = null) {
   if (townLayout && townLayout.isUnderground) return [];
   const pcx = Math.floor(playerX / CHUNK_SIZE);
@@ -6055,17 +6059,20 @@ function getVisibleFauna(origin, playerX, playerY, townLayout = null) {
   }
   return result;
 }
+
 function getFaunaAt(origin, playerX, playerY, tx, ty, townLayout = null) {
   const list = getVisibleFauna(origin, playerX, playerY, townLayout);
   const exact = list.find(a => a.tx === tx && a.ty === ty);
   if (exact) return exact;
   return list.find(a => Math.hypot(a.tx - tx, a.ty - ty) <= 1.1) || null;
 }
+
 function getAnimalById(origin, playerX, playerY, animalId, townLayout = null) {
   if (!animalId) return null;
   const list = getVisibleFauna(origin, playerX, playerY, townLayout);
   return list.find(a => a.id === animalId && a.hp > 0) || null;
 }
+
 function findNearestTargetAnimal(origin, playerX, playerY, maxRange = 1.6, townLayout = null, excludeIds = null) {
   const list = getVisibleFauna(origin, playerX, playerY, townLayout);
   let best = null;
@@ -6081,6 +6088,7 @@ function findNearestTargetAnimal(origin, playerX, playerY, maxRange = 1.6, townL
   }
   return best;
 }
+
 /** Color de sangre / resto según especie (slimes futuros = verde, etc.) */
 function getSpeciesBloodColor(species) {
   if (!species) return 'rgba(153, 27, 27, 0.72)';
@@ -6090,6 +6098,7 @@ function getSpeciesBloodColor(species) {
   if (species === 'snake') return 'rgba(132, 204, 22, 0.55)';
   return 'rgba(153, 27, 27, 0.72)';
 }
+
 function damageAnimal(animal, dmg) {
   if (!animal || animal.hp <= 0) return { killed: false };
   const sp = FAUNA_SPECIES[animal.species];
@@ -6146,14 +6155,17 @@ function damageAnimal(animal, dmg) {
     ...fxMeta
   };
 }
+
 function describeFauna(animal) {
   const sp = FAUNA_SPECIES[animal.species];
   if (!sp) return 'Ves una criatura silvestre.';
   return `Ves ${sp.name} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
+
 function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
   const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
   let anyMoved = false;
+  let animMs = 0;
   let playerHitDamage = 0;
   let attackerName = '';
 
@@ -6195,7 +6207,8 @@ function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight 
     const isPrey = sp && !sp.hostile && !sp.retaliates && sp.atk === 0;
     const isScared = scaredByFire || (isPrey && (dist <= 3.2 || a.hp < a.maxHp));
     const nightRestMult = isNight && isPrey && !isScared ? 1.8 : 1.0;
-    a.nextMoveAt = now + Math.round((isAggressive ? (isNight && a.species === 'wolf' ? 820 : 980) : isScared ? 650 : 1600 + Math.floor(Math.random() * 1800)) * nightRestMult);
+    const moveInterval = Math.round((isAggressive ? (isNight && a.species === 'wolf' ? 820 : 980) : isScared ? 650 : 1600 + Math.floor(Math.random() * 1800)) * nightRestMult);
+    a.nextMoveAt = now + moveInterval;
 
     const dirs = [
       { dx: 1, dy: 0, d: 'E' },
@@ -6253,23 +6266,20 @@ function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight 
     a.prevTx = a.tx;
     a.prevTy = a.ty;
     a.moveAnimStart = now;
-    a.moveAnimMs = 220;
+    // La fauna agresiva recorre el cuadradito a lo largo de casi todo el intervalo: persigue deslizándose, sin saltito y pausa.
+    a.moveAnimMs = isAggressive ? Math.max(220, Math.round(moveInterval * 0.86)) : 220;
+    if (a.moveAnimMs > animMs) animMs = a.moveAnimMs;
     a.tx = ntx;
     a.ty = nty;
     a.dir = chosen.d;
     anyMoved = true;
   }
 
-  return { anyMoved, playerHitDamage, attackerName };
+  return { anyMoved, playerHitDamage, attackerName, animMs };
 }
 
 
 // === factions.js ===
-
-
-
-
-
 /**
  * Sistema de facciones y aldeas controladas (estilo WorldBox acotado).
  * Cada raza se asienta en biomas acordes, con tope de población, radio y expansión limitada.
@@ -6351,6 +6361,7 @@ const SEED_CANDIDATES = {
     { lat: 67.0, lon: 20.0 }
   ]
 };
+
 const factionState = {
   simDays: 1,
   settlements: [],
@@ -6364,12 +6375,14 @@ const factionState = {
   },
   events: []
 };
+
 function getDiplomacyStatus(f1, f2) {
   if (!f1 || !f2 || f1 === f2) return 'Propia';
   const k1 = `${f1}:${f2}`;
   const k2 = `${f2}:${f1}`;
   return factionState.diplomacy?.[k1] || factionState.diplomacy?.[k2] || 'Neutral';
 }
+
 function getReputationRank(rep = 0) {
   if (rep >= 50) return { label: 'Héroe', color: '#4ade80', buyMult: 0.75, sellMult: 1.2 };
   if (rep >= 25) return { label: 'Aliado', color: '#38bdf8', buyMult: 0.85, sellMult: 1.1 };
@@ -6434,6 +6447,7 @@ function pickSettlementName(factionId, idx) {
   const names = FACTION_DEFS[factionId].names;
   return names[idx % names.length];
 }
+
 function initFactions() {
   factionState.simDays = 1;
   factionState.settlements = [];
@@ -6494,12 +6508,14 @@ function initFactions() {
     });
   });
 }
+
 function pickFactionForBiome(biome) {
   for (const [id, def] of Object.entries(FACTION_DEFS)) {
     if (def.biomes.includes(biome)) return id;
   }
   return 'humans';
 }
+
 function seedSettlementAt(lat, lon) {
   const cell = sampleWorld(lat, lon, 5, 4);
   if (cell.elev <= 0 && !cell.isAnomaly) {
@@ -6535,6 +6551,7 @@ function seedSettlementAt(lat, lon) {
   factionState.settlements.push(s);
   return { ok: true, settlement: s, msg: `Fundado ${s.name} (${def.race}) con 2 colonos.` };
 }
+
 function stepFactions(days = 30) {
   factionState.simDays += days;
   if (!factionState.diplomacy) {
@@ -6620,9 +6637,11 @@ function stepFactions(days = 30) {
 
 // --- Materialización en Sector Local (Tibia 2.5D) ---
 const localSettlementCache = new Map();
+
 function resetLocalSettlements() {
   localSettlementCache.clear();
 }
+
 function findNearestSettlement(lat, lon, maxKm = 25) {
   let best = null;
   let bestDist = maxKm;
@@ -6703,11 +6722,13 @@ function buildLocalSettlementLayout(settlement, origin) {
   localSettlementCache.set(key, layout);
   return layout;
 }
+
 function getLocalSettlementData(origin, playerLat, playerLon) {
   const nearest = findNearestSettlement(playerLat, playerLon, 16);
   if (!nearest || nearest.isTown) return null;
   return buildLocalSettlementLayout(nearest, origin);
 }
+
 function updateVillagers(state, now) {
   const layout = getLocalSettlementData(state.localOrigin, state.player.coord.lat, state.player.coord.lon);
   if (!layout) return false;
@@ -6735,6 +6756,10 @@ function updateVillagers(state, now) {
     const nextTile = sampleLocalTile(lat, lon);
     if (!nextTile.walkable || nextTile.isRiver || nextTile.isLake) continue;
 
+    v.prevTx = v.tx;
+    v.prevTy = v.ty;
+    v.moveAnimStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    v.moveAnimMs = 240;
     v.tx = ntx;
     v.ty = nty;
     v.dir = chosen.d;
@@ -19186,8 +19211,6 @@ function drawFactionsOverlay(canvas, ctx, state, lonSpan) {
 
 // === localRenderer.js ===
 
-
-
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
   y: Math.random(),
@@ -20184,8 +20207,16 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (Array.isArray(state.localConvoys) && state.localConvoys.length > 0) {
     const frame = Math.floor(performance.now() / 280) % 2;
     for (const lc of state.localConvoys) {
-      const cx = Math.floor(w / 2 + (lc.tx - px) * tileSize - tileSize / 2);
-      const cy = Math.floor(h / 2 + (lc.ty - py) * tileSize - tileSize / 2);
+      // Posición fraccionaria (fx/fy) interpolada entre ticks: la caravana avanza de a píxeles, no a saltos de tile.
+      let lfx = typeof lc.fx === 'number' ? lc.fx : lc.tx;
+      let lfy = typeof lc.fy === 'number' ? lc.fy : lc.ty;
+      if (typeof lc.prevFx === 'number' && typeof lc.prevFy === 'number' && typeof lc.stepAt === 'number') {
+        const st = Math.min(1, Math.max(0, (nowMs - lc.stepAt) / (lc.stepMs || 75)));
+        lfx = lc.prevFx + (lfx - lc.prevFx) * st;
+        lfy = lc.prevFy + (lfy - lc.prevFy) * st;
+      }
+      const cx = Math.round(w / 2 + (lfx - visPx) * tileSize - tileSize / 2);
+      const cy = Math.round(h / 2 + (lfy - visPy) * tileSize - tileSize / 2);
       const isShip = lc.kind === 'ship';
       const upright = !isShip && (lc.dir === 'N' || lc.dir === 'S');   // caravana de frente/espaldas: caja 96×156, suelo en y=148
       // El barco mide ~2.5×2.9 tiles, la caravana de costado ~3.75×2.75 y de frente/espaldas ~3×4.9: recorte acorde al tamaño
@@ -21202,13 +21233,14 @@ function exitLocalMode() {
   render();
 }
 
-function movePlayer(dx, dy, dir) {
+function movePlayer(dx, dy, dir, silent = false) {
   if (state.viewMode !== 'local') return false;
   state.player.dir = dir;
 
   if ((state.realisticStamina || !FREE_EXPLORATION_MODE) && state.player.stamina <= 0) {
     state.player.lastStatus = 'Sin aguante — tocá Descansar (R)';
     state.player.walkTarget = null;
+    if (silent) return false;
     addLog('Agotado. Tocá Estado → Descansar (o R).', 'warn');
     showToast('Sin aguante: descansá para seguir');
     render();
@@ -21285,6 +21317,7 @@ function movePlayer(dx, dy, dir) {
 
   if (!step.allowed) {
     state.player.walkTarget = null;
+    if (silent) return false;
     const now = performance.now();
     if (!state._lastBlockTextAt || now - state._lastBlockTextAt > 900) {
       state._lastBlockTextAt = now;
@@ -21641,10 +21674,39 @@ document.getElementById('btnRest').addEventListener('click', () => {
 });
 
 // Joystick analógico continuo (apretar una vez y deslizar el dedo)
-const joyState = { active: false, pointerId: null, dx: 0, dy: 0, dir: null };
+const JOY_DEAD_ZONE = 9;      // zona muerta del centro (px)
+const JOY_HOLD_DELAY = 280;   // demora antes de repetir mientras se mantiene apretado (ms)
+const JOY_REPEAT_MS = 140;    // intervalo entre pasos al mantener (ms)
+const JOY_CORNER_MIN = 0.35;  // peso mínimo del eje secundario para deslizar en una esquina
+const JOY_DIR_VEC = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+const joyState = {
+  active: false,
+  pointerId: null,
+  dx: 0,
+  dy: 0,
+  dir: null,        // dirección principal (4 ejes)
+  altDir: null,     // dirección secundaria: se usa para deslizar si la principal está bloqueada
+  altWeight: 0,     // fuerza del eje secundario respecto del principal
+  nextStepAt: 0,    // próximo paso permitido mientras se mantiene
+  blockedMsgAt: 0
+};
 const joyBase = document.getElementById('joystickBase');
 const joyKnob = document.getElementById('joystickKnob');
-
+function pickJoyDirs(dx, dy, prevDir) {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const hDir = dx > 0 ? 'E' : 'W';
+  const vDir = dy > 0 ? 'S' : 'N';
+  // Histéresis: si ya veníamos empujando en un eje, el otro debe superarlo por un margen para cambiar.
+  const margin = 5;
+  let horiz;
+  if (prevDir === 'E' || prevDir === 'W') horiz = ax + margin >= ay;
+  else if (prevDir === 'N' || prevDir === 'S') horiz = ax >= ay + margin;
+  else horiz = ax >= ay;
+  const primary = horiz ? ax : ay;
+  const secondary = horiz ? ay : ax;
+  return { dir: horiz ? hDir : vDir, altDir: horiz ? vDir : hDir, weight: primary > 0 ? secondary / primary : 0 };
+}
 function updateJoystickFromEvent(e) {
   const rect = joyBase.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
@@ -21660,26 +21722,55 @@ function updateJoystickFromEvent(e) {
   joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
   joyState.dx = dx;
   joyState.dy = dy;
-
-  if (dist < 9) {
+  if (dist < JOY_DEAD_ZONE) {
+    // Centro: no camina y se reinicia la demora (el próximo empuje vuelve a dar un paso seco).
     joyState.dir = null;
-  } else if (Math.abs(dx) >= Math.abs(dy)) {
-    joyState.dir = dx > 0 ? 'E' : 'W';
-  } else {
-    joyState.dir = dy > 0 ? 'S' : 'N';
+    joyState.altDir = null;
+    joyState.altWeight = 0;
+    joyState.nextStepAt = 0;
+    return;
+  }
+  const prevDir = joyState.dir;
+  const picked = pickJoyDirs(dx, dy, prevDir);
+  joyState.dir = picked.dir;
+  joyState.altDir = picked.altDir;
+  joyState.altWeight = picked.weight;
+  if (picked.dir !== prevDir) {
+    // Empuje nuevo (o cambio de rumbo): un paso inmediato y recién después la demora de repetición.
+    joyState.nextStepAt = performance.now() + JOY_HOLD_DELAY;
+    stepWithJoystick();
   }
 }
-
+// Un paso del joystick: primero el eje principal; si está bloqueado y el empuje es diagonal, desliza por el libre.
+function stepWithJoystick() {
+  if (state.viewMode !== 'local' || !joyState.dir) return false;
+  const tryDir = dir => {
+    const v = JOY_DIR_VEC[dir];
+    return movePlayer(v[0], v[1], dir, true);
+  };
+  if (tryDir(joyState.dir)) return true;
+  if (joyState.altDir && joyState.altWeight >= JOY_CORNER_MIN && tryDir(joyState.altDir)) return true;
+  // Bloqueado de verdad: aviso con el mismo throttling que el resto de los choques.
+  const nowMs = performance.now();
+  if (nowMs - joyState.blockedMsgAt > 900) {
+    joyState.blockedMsgAt = nowMs;
+    const v = JOY_DIR_VEC[joyState.dir];
+    movePlayer(v[0], v[1], joyState.dir);
+  }
+  return false;
+}
 function resetJoystick() {
   joyState.active = false;
   joyState.pointerId = null;
   joyState.dx = 0;
   joyState.dy = 0;
   joyState.dir = null;
+  joyState.altDir = null;
+  joyState.altWeight = 0;
+  joyState.nextStepAt = 0;
   joyBase.classList.remove('active');
   joyKnob.style.transform = 'translate(0px, 0px)';
 }
-
 joyBase.addEventListener('pointerdown', e => {
   e.preventDefault();
   e.stopPropagation();
@@ -21693,17 +21784,18 @@ joyBase.addEventListener('pointerdown', e => {
   joyBase.classList.add('active');
   updateJoystickFromEvent(e);
 });
-
 joyBase.addEventListener('pointermove', e => {
   if (!joyState.active || e.pointerId !== joyState.pointerId) return;
   e.preventDefault();
   updateJoystickFromEvent(e);
 });
-
 joyBase.addEventListener('pointerup', e => {
   if (e.pointerId === joyState.pointerId) resetJoystick();
 });
 joyBase.addEventListener('pointercancel', e => {
+  if (e.pointerId === joyState.pointerId) resetJoystick();
+});
+joyBase.addEventListener('lostpointercapture', e => {
   if (e.pointerId === joyState.pointerId) resetJoystick();
 });
 
@@ -23497,6 +23589,10 @@ modal.addEventListener('click', e => {
 let animId = null;
 let lastTick = 0;
 let lastWalkStep = 0;
+// Ventana de animación continua en la vista local: mientras haya caravanas, fauna o aldeanos moviéndose,
+// se redibuja entre ticks (~30 fps) aunque el jugador esté quieto.
+let localMotionUntil = 0;
+let lastSmoothRender = 0;
 let lastAutoSave = 0;
 let lastManaRegen = 0;
 
@@ -23619,6 +23715,10 @@ function tick(now) {
       const hasEffects = state.projectiles.length > 0 || state.floatingTexts.length > 0 || (state.groundFx && state.groundFx.length > 0);
       if (pMoving || hasEffects || isCharacterLayerTransitionActive(state.player)) {
         render();
+      } else if (now < localMotionUntil && now - lastSmoothRender >= 30) {
+        // Redibujo fluido entre ticks: lo que se mueve solo (caravanas, fauna, aldeanos) avanza de a píxeles.
+        lastSmoothRender = now;
+        render();
       }
     }
     return;
@@ -23660,6 +23760,12 @@ function tick(now) {
     if (Array.isArray(state.localConvoys) && state.localConvoys.length > 0) {
       for (const lc of state.localConvoys) {
         stepLocalConvoy(lc, 0.075, state.localOrigin);
+        const cfx = typeof lc.fx === 'number' ? lc.fx : lc.tx;
+        const cfy = typeof lc.fy === 'number' ? lc.fy : lc.ty;
+        // Solo pide redibujo fluido si la caravana está a la vista.
+        if (Math.abs(cfx - state.player.x) <= 11 && Math.abs(cfy - state.player.y) <= 16) {
+          localMotionUntil = Math.max(localMotionUntil, now + 200);
+        }
       }
       convoyMoved = true;
     }
@@ -23674,6 +23780,7 @@ function tick(now) {
       }
       const fRes = updateFauna(state, now, inSafeTown, tLayout, solarFauna.isNight);
       faunaMoved = fRes.anyMoved;
+      if (fRes.anyMoved) localMotionUntil = Math.max(localMotionUntil, now + (fRes.animMs || 260) + 80);
       if (fRes.playerHitDamage > 0) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
@@ -23715,23 +23822,31 @@ function tick(now) {
       }
     }
     if (state.showFactions) {
-      if (updateVillagers(state, now)) faunaMoved = true;
+      if (updateVillagers(state, now)) {
+        faunaMoved = true;
+        localMotionUntil = Math.max(localMotionUntil, now + 320);
+      }
       const tLayoutVill = getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
       const solarTown = getSolarState(state.player.coord.lat, state.player.coord.lon, state.worldMinutes);
       if (tLayoutVill) {
-        if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) faunaMoved = true;
-        if (updateTownNpcs(tLayoutVill, now, state.player)) faunaMoved = true;
+        if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) {
+          faunaMoved = true;
+          localMotionUntil = Math.max(localMotionUntil, now + 320);
+        }
+        if (updateTownNpcs(tLayoutVill, now, state.player)) {
+          faunaMoved = true;
+          localMotionUntil = Math.max(localMotionUntil, now + 220);
+        }
       }
     }
   }
 
   let walkedThisTick = false;
-  if (state.viewMode === 'local' && joyState.active && joyState.dir && now - lastWalkStep > 145) {
+  if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
+    // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
-    if (joyState.dir === 'N') walkedThisTick = movePlayer(0, -1, 'N');
-    else if (joyState.dir === 'S') walkedThisTick = movePlayer(0, 1, 'S');
-    else if (joyState.dir === 'E') walkedThisTick = movePlayer(1, 0, 'E');
-    else if (joyState.dir === 'W') walkedThisTick = movePlayer(-1, 0, 'W');
+    joyState.nextStepAt = now + JOY_REPEAT_MS;
+    walkedThisTick = stepWithJoystick();
   } else if (state.viewMode === 'local' && state.player.walkTarget && now - lastWalkStep > 160) {
     lastWalkStep = now;
     const wt = state.player.walkTarget;

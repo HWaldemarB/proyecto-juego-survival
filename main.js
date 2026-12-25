@@ -815,13 +815,14 @@ function exitLocalMode() {
   render();
 }
 
-function movePlayer(dx, dy, dir) {
+function movePlayer(dx, dy, dir, silent = false) {
   if (state.viewMode !== 'local') return false;
   state.player.dir = dir;
 
   if ((state.realisticStamina || !FREE_EXPLORATION_MODE) && state.player.stamina <= 0) {
     state.player.lastStatus = 'Sin aguante — tocá Descansar (R)';
     state.player.walkTarget = null;
+    if (silent) return false;
     addLog('Agotado. Tocá Estado → Descansar (o R).', 'warn');
     showToast('Sin aguante: descansá para seguir');
     render();
@@ -898,6 +899,7 @@ function movePlayer(dx, dy, dir) {
 
   if (!step.allowed) {
     state.player.walkTarget = null;
+    if (silent) return false;
     const now = performance.now();
     if (!state._lastBlockTextAt || now - state._lastBlockTextAt > 900) {
       state._lastBlockTextAt = now;
@@ -1254,10 +1256,39 @@ document.getElementById('btnRest').addEventListener('click', () => {
 });
 
 // Joystick analógico continuo (apretar una vez y deslizar el dedo)
-const joyState = { active: false, pointerId: null, dx: 0, dy: 0, dir: null };
+const JOY_DEAD_ZONE = 9;      // zona muerta del centro (px)
+const JOY_HOLD_DELAY = 280;   // demora antes de repetir mientras se mantiene apretado (ms)
+const JOY_REPEAT_MS = 140;    // intervalo entre pasos al mantener (ms)
+const JOY_CORNER_MIN = 0.35;  // peso mínimo del eje secundario para deslizar en una esquina
+const JOY_DIR_VEC = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+const joyState = {
+  active: false,
+  pointerId: null,
+  dx: 0,
+  dy: 0,
+  dir: null,        // dirección principal (4 ejes)
+  altDir: null,     // dirección secundaria: se usa para deslizar si la principal está bloqueada
+  altWeight: 0,     // fuerza del eje secundario respecto del principal
+  nextStepAt: 0,    // próximo paso permitido mientras se mantiene
+  blockedMsgAt: 0
+};
 const joyBase = document.getElementById('joystickBase');
 const joyKnob = document.getElementById('joystickKnob');
-
+function pickJoyDirs(dx, dy, prevDir) {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const hDir = dx > 0 ? 'E' : 'W';
+  const vDir = dy > 0 ? 'S' : 'N';
+  // Histéresis: si ya veníamos empujando en un eje, el otro debe superarlo por un margen para cambiar.
+  const margin = 5;
+  let horiz;
+  if (prevDir === 'E' || prevDir === 'W') horiz = ax + margin >= ay;
+  else if (prevDir === 'N' || prevDir === 'S') horiz = ax >= ay + margin;
+  else horiz = ax >= ay;
+  const primary = horiz ? ax : ay;
+  const secondary = horiz ? ay : ax;
+  return { dir: horiz ? hDir : vDir, altDir: horiz ? vDir : hDir, weight: primary > 0 ? secondary / primary : 0 };
+}
 function updateJoystickFromEvent(e) {
   const rect = joyBase.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
@@ -1273,26 +1304,55 @@ function updateJoystickFromEvent(e) {
   joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
   joyState.dx = dx;
   joyState.dy = dy;
-
-  if (dist < 9) {
+  if (dist < JOY_DEAD_ZONE) {
+    // Centro: no camina y se reinicia la demora (el próximo empuje vuelve a dar un paso seco).
     joyState.dir = null;
-  } else if (Math.abs(dx) >= Math.abs(dy)) {
-    joyState.dir = dx > 0 ? 'E' : 'W';
-  } else {
-    joyState.dir = dy > 0 ? 'S' : 'N';
+    joyState.altDir = null;
+    joyState.altWeight = 0;
+    joyState.nextStepAt = 0;
+    return;
+  }
+  const prevDir = joyState.dir;
+  const picked = pickJoyDirs(dx, dy, prevDir);
+  joyState.dir = picked.dir;
+  joyState.altDir = picked.altDir;
+  joyState.altWeight = picked.weight;
+  if (picked.dir !== prevDir) {
+    // Empuje nuevo (o cambio de rumbo): un paso inmediato y recién después la demora de repetición.
+    joyState.nextStepAt = performance.now() + JOY_HOLD_DELAY;
+    stepWithJoystick();
   }
 }
-
+// Un paso del joystick: primero el eje principal; si está bloqueado y el empuje es diagonal, desliza por el libre.
+function stepWithJoystick() {
+  if (state.viewMode !== 'local' || !joyState.dir) return false;
+  const tryDir = dir => {
+    const v = JOY_DIR_VEC[dir];
+    return movePlayer(v[0], v[1], dir, true);
+  };
+  if (tryDir(joyState.dir)) return true;
+  if (joyState.altDir && joyState.altWeight >= JOY_CORNER_MIN && tryDir(joyState.altDir)) return true;
+  // Bloqueado de verdad: aviso con el mismo throttling que el resto de los choques.
+  const nowMs = performance.now();
+  if (nowMs - joyState.blockedMsgAt > 900) {
+    joyState.blockedMsgAt = nowMs;
+    const v = JOY_DIR_VEC[joyState.dir];
+    movePlayer(v[0], v[1], joyState.dir);
+  }
+  return false;
+}
 function resetJoystick() {
   joyState.active = false;
   joyState.pointerId = null;
   joyState.dx = 0;
   joyState.dy = 0;
   joyState.dir = null;
+  joyState.altDir = null;
+  joyState.altWeight = 0;
+  joyState.nextStepAt = 0;
   joyBase.classList.remove('active');
   joyKnob.style.transform = 'translate(0px, 0px)';
 }
-
 joyBase.addEventListener('pointerdown', e => {
   e.preventDefault();
   e.stopPropagation();
@@ -1306,17 +1366,18 @@ joyBase.addEventListener('pointerdown', e => {
   joyBase.classList.add('active');
   updateJoystickFromEvent(e);
 });
-
 joyBase.addEventListener('pointermove', e => {
   if (!joyState.active || e.pointerId !== joyState.pointerId) return;
   e.preventDefault();
   updateJoystickFromEvent(e);
 });
-
 joyBase.addEventListener('pointerup', e => {
   if (e.pointerId === joyState.pointerId) resetJoystick();
 });
 joyBase.addEventListener('pointercancel', e => {
+  if (e.pointerId === joyState.pointerId) resetJoystick();
+});
+joyBase.addEventListener('lostpointercapture', e => {
   if (e.pointerId === joyState.pointerId) resetJoystick();
 });
 
@@ -3109,6 +3170,10 @@ modal.addEventListener('click', e => {
 let animId = null;
 let lastTick = 0;
 let lastWalkStep = 0;
+// Ventana de animación continua en la vista local: mientras haya caravanas, fauna o aldeanos moviéndose,
+// se redibuja entre ticks (~30 fps) aunque el jugador esté quieto.
+let localMotionUntil = 0;
+let lastSmoothRender = 0;
 let lastAutoSave = 0;
 let lastManaRegen = 0;
 
@@ -3231,6 +3296,10 @@ function tick(now) {
       const hasEffects = state.projectiles.length > 0 || state.floatingTexts.length > 0 || (state.groundFx && state.groundFx.length > 0);
       if (pMoving || hasEffects || isCharacterLayerTransitionActive(state.player)) {
         render();
+      } else if (now < localMotionUntil && now - lastSmoothRender >= 30) {
+        // Redibujo fluido entre ticks: lo que se mueve solo (caravanas, fauna, aldeanos) avanza de a píxeles.
+        lastSmoothRender = now;
+        render();
       }
     }
     return;
@@ -3272,6 +3341,12 @@ function tick(now) {
     if (Array.isArray(state.localConvoys) && state.localConvoys.length > 0) {
       for (const lc of state.localConvoys) {
         stepLocalConvoy(lc, 0.075, state.localOrigin);
+        const cfx = typeof lc.fx === 'number' ? lc.fx : lc.tx;
+        const cfy = typeof lc.fy === 'number' ? lc.fy : lc.ty;
+        // Solo pide redibujo fluido si la caravana está a la vista.
+        if (Math.abs(cfx - state.player.x) <= 11 && Math.abs(cfy - state.player.y) <= 16) {
+          localMotionUntil = Math.max(localMotionUntil, now + 200);
+        }
       }
       convoyMoved = true;
     }
@@ -3286,6 +3361,7 @@ function tick(now) {
       }
       const fRes = updateFauna(state, now, inSafeTown, tLayout, solarFauna.isNight);
       faunaMoved = fRes.anyMoved;
+      if (fRes.anyMoved) localMotionUntil = Math.max(localMotionUntil, now + (fRes.animMs || 260) + 80);
       if (fRes.playerHitDamage > 0) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
@@ -3328,23 +3404,31 @@ function tick(now) {
       }
     }
     if (state.showFactions) {
-      if (updateVillagers(state, now)) faunaMoved = true;
+      if (updateVillagers(state, now)) {
+        faunaMoved = true;
+        localMotionUntil = Math.max(localMotionUntil, now + 320);
+      }
       const tLayoutVill = getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
       const solarTown = getSolarState(state.player.coord.lat, state.player.coord.lon, state.worldMinutes);
       if (tLayoutVill) {
-        if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) faunaMoved = true;
-        if (updateTownNpcs(tLayoutVill, now, state.player)) faunaMoved = true;
+        if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) {
+          faunaMoved = true;
+          localMotionUntil = Math.max(localMotionUntil, now + 320);
+        }
+        if (updateTownNpcs(tLayoutVill, now, state.player)) {
+          faunaMoved = true;
+          localMotionUntil = Math.max(localMotionUntil, now + 220);
+        }
       }
     }
   }
 
   let walkedThisTick = false;
-  if (state.viewMode === 'local' && joyState.active && joyState.dir && now - lastWalkStep > 145) {
+  if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
+    // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
-    if (joyState.dir === 'N') walkedThisTick = movePlayer(0, -1, 'N');
-    else if (joyState.dir === 'S') walkedThisTick = movePlayer(0, 1, 'S');
-    else if (joyState.dir === 'E') walkedThisTick = movePlayer(1, 0, 'E');
-    else if (joyState.dir === 'W') walkedThisTick = movePlayer(-1, 0, 'W');
+    joyState.nextStepAt = now + JOY_REPEAT_MS;
+    walkedThisTick = stepWithJoystick();
   } else if (state.viewMode === 'local' && state.player.walkTarget && now - lastWalkStep > 160) {
     lastWalkStep = now;
     const wt = state.player.walkTarget;

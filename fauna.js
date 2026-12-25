@@ -468,6 +468,7 @@ export function describeFauna(animal) {
 export function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
   const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
   let anyMoved = false;
+  let animMs = 0;
   let playerHitDamage = 0;
   let attackerName = '';
 
@@ -509,7 +510,8 @@ export function updateFauna(state, now, inSafeTown = false, townLayout = null, i
     const isPrey = sp && !sp.hostile && !sp.retaliates && sp.atk === 0;
     const isScared = scaredByFire || (isPrey && (dist <= 3.2 || a.hp < a.maxHp));
     const nightRestMult = isNight && isPrey && !isScared ? 1.8 : 1.0;
-    a.nextMoveAt = now + Math.round((isAggressive ? (isNight && a.species === 'wolf' ? 820 : 980) : isScared ? 650 : 1600 + Math.floor(Math.random() * 1800)) * nightRestMult);
+    const moveInterval = Math.round((isAggressive ? (isNight && a.species === 'wolf' ? 820 : 980) : isScared ? 650 : 1600 + Math.floor(Math.random() * 1800)) * nightRestMult);
+    a.nextMoveAt = now + moveInterval;
 
     const dirs = [
       { dx: 1, dy: 0, d: 'E' },
@@ -567,12 +569,14 @@ export function updateFauna(state, now, inSafeTown = false, townLayout = null, i
     a.prevTx = a.tx;
     a.prevTy = a.ty;
     a.moveAnimStart = now;
-    a.moveAnimMs = 220;
+    // La fauna agresiva recorre el cuadradito a lo largo de casi todo el intervalo: persigue deslizándose, sin saltito y pausa.
+    a.moveAnimMs = isAggressive ? Math.max(220, Math.round(moveInterval * 0.86)) : 220;
+    if (a.moveAnimMs > animMs) animMs = a.moveAnimMs;
     a.tx = ntx;
     a.ty = nty;
     a.dir = chosen.d;
     anyMoved = true;
   }
 
-  return { anyMoved, playerHitDamage, attackerName };
+  return { anyMoved, playerHitDamage, attackerName, animMs };
 }

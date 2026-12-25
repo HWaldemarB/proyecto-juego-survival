@@ -309,6 +309,11 @@ export function stepLocalConvoy(localConvoy, dtSec, localOrigin) {
     }
   }
 
+  // Guarda el tramo recorrido para que el render interpole entre ticks (avance de a píxeles).
+  localConvoy.prevFx = localConvoy.fx;
+  localConvoy.prevFy = localConvoy.fy;
+  localConvoy.stepAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  localConvoy.stepMs = Math.max(16, dtSec * 1000);
   localConvoy.fx = nextFx;
   localConvoy.fy = nextFy;
   localConvoy.tx = Math.round(localConvoy.fx);

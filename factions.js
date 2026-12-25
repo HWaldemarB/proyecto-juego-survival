@@ -480,6 +480,10 @@ export function updateVillagers(state, now) {
     const nextTile = sampleLocalTile(lat, lon);
     if (!nextTile.walkable || nextTile.isRiver || nextTile.isLake) continue;
 
+    v.prevTx = v.tx;
+    v.prevTy = v.ty;
+    v.moveAnimStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    v.moveAnimMs = 240;
     v.tx = ntx;
     v.ty = nty;
     v.dir = chosen.d;

@@ -1053,8 +1053,16 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (Array.isArray(state.localConvoys) && state.localConvoys.length > 0) {
     const frame = Math.floor(performance.now() / 280) % 2;
     for (const lc of state.localConvoys) {
-      const cx = Math.floor(w / 2 + (lc.tx - px) * tileSize - tileSize / 2);
-      const cy = Math.floor(h / 2 + (lc.ty - py) * tileSize - tileSize / 2);
+      // Posición fraccionaria (fx/fy) interpolada entre ticks: la caravana avanza de a píxeles, no a saltos de tile.
+      let lfx = typeof lc.fx === 'number' ? lc.fx : lc.tx;
+      let lfy = typeof lc.fy === 'number' ? lc.fy : lc.ty;
+      if (typeof lc.prevFx === 'number' && typeof lc.prevFy === 'number' && typeof lc.stepAt === 'number') {
+        const st = Math.min(1, Math.max(0, (nowMs - lc.stepAt) / (lc.stepMs || 75)));
+        lfx = lc.prevFx + (lfx - lc.prevFx) * st;
+        lfy = lc.prevFy + (lfy - lc.prevFy) * st;
+      }
+      const cx = Math.round(w / 2 + (lfx - visPx) * tileSize - tileSize / 2);
+      const cy = Math.round(h / 2 + (lfy - visPy) * tileSize - tileSize / 2);
       const isShip = lc.kind === 'ship';
       const upright = !isShip && (lc.dir === 'N' || lc.dir === 'S');   // caravana de frente/espaldas: caja 96×156, suelo en y=148
       // El barco mide ~2.5×2.9 tiles, la caravana de costado ~3.75×2.75 y de frente/espaldas ~3×4.9: recorte acorde al tamaño
