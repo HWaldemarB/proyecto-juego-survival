@@ -31,6 +31,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 - **Chispa Arcana** es hechizo real (no toggle de modo)
 - Skills de arma = habilidades aprendidas con el arma equipada
 - Barras de vida/maná con números; regeneración de maná + algunos consumibles
+- **IA de fauna por especie** (2026-12-25): cada hostil tiene radio de detección con línea de vista, aggro persistente con memoria de tu última posición y vuelta a su territorio. Lobo en manada (aúlla y suma lobos cercanos, ve más de noche), serpiente en emboscada (quieta hasta 1,9 cd, muerde y se recoge), jabalí territorial (entra al radio o si lo herís, embiste recto y persiste), yacaré anfibio (lento en tierra, rápido en agua, herido se repliega al agua), orcos en campamento (guerrero llama a los suyos, chamán mantiene distancia y cura, Grommash aguanta y embiste). Fauna pasiva con huida propia (ciervo en zigzag, cangrejo se esconde, garza vuela). Avisos: «!» rojo pulsante + texto flotante + registro + postura; la fogata y los pueblos seguros los calman.
 
 ### Calidad de vida
 - Recolección en tile actual + adyacentes
@@ -47,9 +48,9 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 | Baja | Hablar con NPCs “a través de la pared” | El radio de interacción no exige línea de entrada; aceptable por ahora |
 | Hecho | README alineado con v0.55.1+ | Describe las dos versiones y la estructura modular del repositorio |
 | Baja | `FREE_EXPLORATION_MODE = true` | Energía real opcional; definir cuándo es default |
-| Media | Joystick “trabado” al caminar y entrar a casas | Pedido del usuario (2026-12-25): al apretar una dirección el personaje se corre 1–2 cuadraditos, choca con paredes y cuesta entrar. Revisar zona muerta, umbral de repetición y paso por tile. |
-| Media | IA de monstruos irregular | Pedido del usuario (2026-12-25): un lobo al lado a veces no ataca y de golpe empieza a atacar; la agresión no es automática ni al entrar en rango. Ver que cada especie tenga su comportamiento (persecución, emboscada, pasiva). |
-| Media | Movimiento atado al input del jugador | Pedido del usuario (2026-12-25): caravanas y monstruos solo avanzan cuando el jugador se mueve; si se queda quieto, se frenan y dan un tirón de 1–2 cuadraditos. El bucle de simulación parece depender del tick de movimiento del jugador: desacoplar el avance de NPCs, fauna y convoyes. |
+| Hecho | Joystick “trabado” al caminar y entrar a casas | 2026-12-25: toque corto = un paso, mantener = avance continuo con demora inicial, asistencia para doblar esquinas; caravanas y fauna usan posición fraccionaria. |
+| Hecho | IA de monstruos irregular | 2026-12-25: IA por especie en `fauna.js` (detección con línea de vista, aggro con memoria, vuelta a casa, avisos «!» + texto + registro). Tabla de valores en `FAUNA_AI`. |
+| Hecho | Movimiento atado al input del jugador | 2026-12-25: la simulación corre aunque el jugador esté quieto; convoyes y fauna avanzan por píxel. |
 
 ---
 
@@ -87,9 +88,9 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
 
 ### F — Fluidez y comportamiento (pedido del usuario, 2026-12-25)
-1. **Joystick:** revisar por qué anda trabado al caminar y entrar a casas.
-2. **IA de monstruos:** agresión y ataque consistentes, y comportamientos distintos por especie.
-3. **Movimiento continuo:** caravanas, monstruos y fauna deben moverse solos aunque el jugador esté quieto.
+1. ~~**Joystick:** revisar por qué anda trabado al caminar y entrar a casas.~~ Hecho 2026-12-25.
+2. ~~**IA de monstruos:** agresión y ataque consistentes, y comportamientos distintos por especie.~~ Hecho 2026-12-25 (por especie: lobo, serpiente, jabalí, yacaré, orcos; pasivos huyen distinto).
+3. ~~**Movimiento continuo:** caravanas, monstruos y fauna deben moverse solos aunque el jugador esté quieto.~~ Hecho 2026-12-25.
 4. **Techos enanos con impronta propia** (Forja Alta): propuesta de techo tipo caverna/losa de piedra, a la altura de las copas élficas. El techo orco de Krag-Mor (fortaleza de madera) queda para después.
 5. **Caballo de la caravana en 4 direcciones** (hoy solo de costado, espejado); evaluar lo mismo para el barco si se mueve en más de un rumbo.
 6. **Lórien camuflada en el bosque** (idea del usuario, 2026-12-25): hoy el pueblo cae en un claro con calles verdes y tierra, sin un solo árbol alrededor. Rodearla de bosque y que los árboles crezcan de tamaño a medida que se acercan al pueblo, hasta confundirse con las copas de las casas, para que entrar a Lórien sea caminar bosque adentro y de golpe estar entre las casas.

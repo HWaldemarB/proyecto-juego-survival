@@ -3362,6 +3362,9 @@ function tick(now) {
       const fRes = updateFauna(state, now, inSafeTown, tLayout, solarFauna.isNight);
       faunaMoved = fRes.anyMoved;
       if (fRes.anyMoved) localMotionUntil = Math.max(localMotionUntil, now + (fRes.animMs || 260) + 80);
+      if (fRes.events && fRes.events.length) {
+        for (const ev of fRes.events) if (ev.log) addLog(ev.log, 'warn');
+      }
       if (fRes.playerHitDamage > 0) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)

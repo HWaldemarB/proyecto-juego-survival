@@ -208,6 +208,80 @@ export const FAUNA_SPECIES = {
   }
 };
 
+/**
+ * Comportamiento (IA) por especie. Cada bicho entra en combate a su manera:
+ *  kind: 'prey' | 'pack' | 'ambush' | 'territorial' | 'amphibious' | 'camp' | 'caster' | 'boss'
+ *  detect / detectNight: radio de detección en tiles (de día / de noche)
+ *  leash: cuántos tiles se aleja de su territorio antes de volver a casa
+ *  memoryMs: cuánto recuerda tu última posición si te pierde de vista
+ *  chaseMs / chaseNightMs / waterChaseMs: intervalo entre pasos al perseguir
+ *  attackMs: enfriamiento entre ataques
+ *  persistMs: cuánto insiste antes de volver (jabalí, serpiente)
+ *  chargeSteps / chargeMs / chargeEveryMs: embestida recta (jabalí, jefe orco)
+ *  packRadius / callRadius: a quiénes arrastra al combate (manada de lobos / orcos del campamento)
+ *  keepDist / healMs / healAmt / healRadius: chamán (mantiene distancia y cura aliados)
+ *  retreatHp: yacaré herido se repliega al agua
+ *  still: no deambula (serpiente en emboscada, guardias orcos en su puesto)
+ *  flee / fleeRadius / steps / stepMs / hideMs: huida de la fauna pasiva
+ */
+export const FAUNA_AI = {
+  deer: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
+  goat: { kind: 'prey', flee: 'run', fleeRadius: 3.2, stepMs: 540, steps: 4 },
+  camel: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 640, steps: 3 },
+  heron: { kind: 'prey', flee: 'fly', fleeRadius: 4.6, stepMs: 340, steps: 6 },
+  crab: { kind: 'prey', flee: 'hide', fleeRadius: 2.4, stepMs: 420, steps: 2, hideMs: 3200 },
+  penguin: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 460, steps: 4 },
+  fish: { kind: 'prey', flee: 'dart', fleeRadius: 2.6, stepMs: 360, steps: 3 },
+  boar: {
+    kind: 'territorial', detect: 3.0, leash: 8.5, memoryMs: 2500, stepMs: 1500, returnMs: 800,
+    chaseMs: 620, attackMs: 1900, persistMs: 6500, reaggroMs: 3500,
+    chargeSteps: 3, chargeMs: 330, chargeEveryMs: 2800,
+    alert: '🐗 ¡Resopla y carga!', alertColor: '#fdba74',
+    log: '🐗 El jabalí resopla y carga contra vos.'
+  },
+  wolf: {
+    kind: 'pack', detect: 5.0, detectNight: 6.6, leash: 10.0, memoryMs: 3500, stepMs: 1600, returnMs: 800,
+    chaseMs: 780, chaseNightMs: 700, attackMs: 1800, reaggroMs: 3200, packRadius: 5.5,
+    alert: '🐺 ¡Aúlla a la manada!', alertColor: '#e5e7eb',
+    log: '🐺 Un lobo gris aúlla y te fija como presa.',
+    packLog: '🐺 La manada responde al aullido.'
+  },
+  snake: {
+    kind: 'ambush', detect: 1.9, leash: 2.8, memoryMs: 1400, stepMs: 4000, returnMs: 620,
+    chaseMs: 460, attackMs: 1500, persistMs: 2400, reaggroMs: 1400, still: true,
+    alert: '🐍 ¡Sisea y se enrosca!', alertColor: '#bef264',
+    log: '🐍 La serpiente venenosa se enrosca para morder.'
+  },
+  gator: {
+    kind: 'amphibious', detect: 3.6, leash: 6.5, memoryMs: 3000, stepMs: 1300, returnMs: 700,
+    chaseMs: 1150, waterChaseMs: 520, attackMs: 1700, retreatHp: 0.55,
+    alert: '🐊 ¡Abre las fauces!', alertColor: '#86efac',
+    log: '🐊 El yacaré abre las fauces y sale a atacarte.'
+  },
+  orc_warrior: {
+    kind: 'camp', detect: 5.0, leash: 10.0, memoryMs: 4500, stepMs: 1800, returnMs: 900,
+    chaseMs: 760, attackMs: 1600, callRadius: 4.5, still: true,
+    alert: '🪓 ¡Al ataque!', alertColor: '#fca5a5',
+    log: '🪓 Un Guerrero Orco te vio y va al ataque.'
+  },
+  orc_shaman: {
+    kind: 'caster', detect: 6.0, leash: 10.0, memoryMs: 4500, stepMs: 2200, returnMs: 1000,
+    chaseMs: 900, attackMs: 1800, keepDist: 3.2, healMs: 5000, healAmt: 10, healRadius: 5.0, callRadius: 4.5, still: true,
+    alert: '🔮 ¡El chamán te ha visto!', alertColor: '#d8b4fe',
+    log: '🔮 El Chamán Orco te detectó y prepara su magia.'
+  },
+  orc_warchief: {
+    kind: 'boss', detect: 5.5, leash: 11.0, memoryMs: 5000, stepMs: 1800, returnMs: 900,
+    chaseMs: 760, attackMs: 1400, callRadius: 5.5,
+    chargeSteps: 3, chargeMs: 320, chargeEveryMs: 3800, still: true,
+    alert: '👑 ¡Grommash ruge!', alertColor: '#fde047',
+    log: '👑 Grommash ruge y embiste.'
+  }
+};
+for (const aiKey of Object.keys(FAUNA_AI)) {
+  if (FAUNA_SPECIES[aiKey]) FAUNA_SPECIES[aiKey].ai = FAUNA_AI[aiKey];
+}
+
 const CHUNK_SIZE = 14;
 const MAX_CHUNKS = 64;
 const faunaChunks = new Map();
@@ -263,6 +337,9 @@ function getTownHostiles(townLayout) {
         species: st.sp,
         tx: townLayout.anchorTx + st.lx,
         ty: townLayout.anchorTy + st.ly,
+        homeTx: townLayout.anchorTx + st.lx,
+        homeTy: townLayout.anchorTy + st.ly,
+        aiState: 'idle',
         hp: sp.maxHp,
         maxHp: sp.maxHp,
         aggro: false,
@@ -289,6 +366,27 @@ function isTileValidForSpecies(tile, speciesKey) {
   return onLand && tile.elev <= 0.52 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
 }
 
+function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
+  if (findNearestWater(origin, tx, ty, 2)) return { tx, ty };
+  const w = findNearestWater(origin, tx, ty, 5);
+  if (!w) return { tx, ty };
+  let best = null;
+  let bestD = 99;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = w.tx + dx;
+      const ny = w.ty + dy;
+      const ll = metersToLatLon(origin.lat, origin.lon, nx * TILE_METERS, -ny * TILE_METERS);
+      const t = sampleLocalTile(ll.lat, ll.lon);
+      if (!isTileValidForSpecies(t, spKey)) continue;
+      const d = Math.hypot(nx - tx, ny - ty);
+      if (d < bestD) { bestD = d; best = { tx: nx, ty: ny }; }
+    }
+  }
+  return best || { tx, ty };
+}
+
 function seedChunk(cx, cy, origin) {
   const key = `${cx},${cy}`;
   if (faunaChunks.has(key)) return faunaChunks.get(key);
@@ -302,8 +400,8 @@ function seedChunk(cx, cy, origin) {
     const h2 = hash2(cx * 11.7 + i * 7.1, cy * 19.9 + i * 2.9);
     if (h1 < 0.36) continue;
 
-    const tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
-    const ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    let tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    let ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
     const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
     const tile = sampleLocalTile(lat, lon);
     if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
@@ -315,16 +413,24 @@ function seedChunk(cx, cy, origin) {
 
     const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
     if (!isTileValidForSpecies(tile, spKey)) continue;
-
     const globalId = `w_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}_${i}`;
     if (isFaunaDeadPending(globalId)) continue;
     const sp = FAUNA_SPECIES[spKey];
+    // Yacaré y garza: si hay agua a pocos tiles, se ubican en la orilla (así el yacaré puede replegarse al agua).
+    if (sp.habitat === 'amphibious') {
+      const near = relocateAmphibiousNearWater(origin, tx, ty, spKey);
+      tx = near.tx;
+      ty = near.ty;
+    }
     list.push({
       id: globalId,
       chunkKey: key,
       species: spKey,
       tx,
       ty,
+      homeTx: tx,
+      homeTy: ty,
+      aiState: 'idle',
       hp: sp.maxHp,
       maxHp: sp.maxHp,
       aggro: false,
@@ -465,118 +571,565 @@ export function describeFauna(animal) {
   return `Ves ${sp.name} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
 
-export function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
-  const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
-  let anyMoved = false;
-  let animMs = 0;
-  let playerHitDamage = 0;
-  let attackerName = '';
+// ---------------------------------------------------------------------------
+// IA de la fauna: máquina de estados simple y legible, distinta por especie.
+// Estados: 'idle' (deambula o está en su puesto), 'chase' (persigue), 'return'
+// (vuelve a su territorio), 'flee' (fauna pasiva), 'retreat' (yacaré herido al
+// agua) y 'lurk' (yacaré agazapado en el agua).
+// ---------------------------------------------------------------------------
+const FAUNA_PACK_LOG_AT = {};
+const FAUNA_DIRS = [
+  { dx: 1, dy: 0, d: 'E' },
+  { dx: -1, dy: 0, d: 'W' },
+  { dx: 0, dy: 1, d: 'S' },
+  { dx: 0, dy: -1, d: 'N' }
+];
 
-  for (let i = 0; i < list.length; i++) {
-    const a = list[i];
-    if (a.hp <= 0) continue;
-    const sp = FAUNA_SPECIES[a.species];
-    const dist = Math.hypot(a.tx - state.player.x, a.ty - state.player.y);
+function faunaTileAt(state, tx, ty) {
+  const { lat, lon } = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+  return sampleLocalTile(lat, lon);
+}
 
-    // Fogata encendida ahuyenta lobos/serpientes cercanos que no estén en combate directo
-    const campActive = state.campfire && now < state.campfire.expiresAt;
-    const distCamp = campActive ? Math.hypot(a.tx - state.campfire.tx, a.ty - state.campfire.ty) : 99;
-    const scaredByFire = campActive && !a.aggro && !a.isTownHostile && distCamp <= 4.2 && sp && sp.hostile;
+function tileIsWater(t) {
+  return Boolean(t && (t.isRiver || t.isLake || (t.elev <= 0 && t.biome !== 'Banquisa Polar')));
+}
 
-    // Jabalí territorial se vuelve agresivo si invadís su radio cercano (<= 2.0)
-    if (!inSafeTown && a.species === 'boar' && dist <= 2.0 && !scaredByFire) {
-      a.aggro = true;
-    }
+function isWaterAt(state, tx, ty) {
+  return tileIsWater(faunaTileAt(state, tx, ty));
+}
 
-    const wolfNightRange = a.species === 'wolf' && isNight ? 6.2 : 4.5;
-    const isAggressive = !inSafeTown && !scaredByFire && sp && sp.atk > 0 && ((sp.hostile && dist <= wolfNightRange) || (a.aggro && dist <= 5.5));
-
-    // Ataque cuerpo a cuerpo si está al lado del jugador
-    if (isAggressive && dist <= 1.55) {
-      const dx = a.tx - state.player.x;
-      const dy = a.ty - state.player.y;
-      if (Math.abs(dx) >= Math.abs(dy)) a.dir = dx > 0 ? 'W' : 'E';
-      else a.dir = dy > 0 ? 'N' : 'S';
-      if (now >= a.nextAttackAt) {
-        a.nextAttackAt = now + 1850;
-        playerHitDamage += sp.atk;
-        attackerName = sp.name;
+function findNearestWater(origin, tx, ty, maxR = 8) {
+  let best = null;
+  let bestD = 99;
+  for (let r = 1; r <= maxR; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const ll = metersToLatLon(origin.lat, origin.lon, (tx + dx) * TILE_METERS, -(ty + dy) * TILE_METERS);
+        if (!tileIsWater(sampleLocalTile(ll.lat, ll.lon))) continue;
+        const d = Math.hypot(dx, dy);
+        if (d < bestD) { bestD = d; best = { tx: tx + dx, ty: ty + dy }; }
       }
-      continue;
     }
+    if (best) break;
+  }
+  return best;
+}
 
-    if (now < a.nextMoveAt) continue;
-
-    const isPrey = sp && !sp.hostile && !sp.retaliates && sp.atk === 0;
-    const isScared = scaredByFire || (isPrey && (dist <= 3.2 || a.hp < a.maxHp));
-    const nightRestMult = isNight && isPrey && !isScared ? 1.8 : 1.0;
-    const moveInterval = Math.round((isAggressive ? (isNight && a.species === 'wolf' ? 820 : 980) : isScared ? 650 : 1600 + Math.floor(Math.random() * 1800)) * nightRestMult);
-    a.nextMoveAt = now + moveInterval;
-
-    const dirs = [
-      { dx: 1, dy: 0, d: 'E' },
-      { dx: -1, dy: 0, d: 'W' },
-      { dx: 0, dy: 1, d: 'S' },
-      { dx: 0, dy: -1, d: 'N' }
-    ];
-
-    let chosen;
-    let chaseTarget = null;
-    if (!isAggressive && !isScared && a.species === 'wolf') {
-      const prey = list.find(other => other !== a && other.species === 'deer' && Math.hypot(other.tx - a.tx, other.ty - a.ty) <= 3.5);
-      if (prey) chaseTarget = prey;
+/** Línea de visión de un bicho hacia el jugador: muros del pueblo, cerros y agua (según especie) la cortan. */
+function faunaSight(state, x0, y0, x1, y1, speciesKey, townLayout) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  const ignoresWater = Boolean(sp && (sp.habitat === 'amphibious' || sp.habitat === 'water'));
+  const sx0 = Math.round(x0);
+  const sy0 = Math.round(y0);
+  const ex = Math.round(x1);
+  const ey = Math.round(y1);
+  let cx = sx0;
+  let cy = sy0;
+  const dx = Math.abs(ex - cx);
+  const dy = Math.abs(ey - cy);
+  const sx = cx < ex ? 1 : -1;
+  const sy = cy < ey ? 1 : -1;
+  let err = dx - dy;
+  let guard = 0;
+  while ((cx !== ex || cy !== ey) && guard++ < 80) {
+    if (!(cx === sx0 && cy === sy0) && !(cx === ex && cy === ey)) {
+      if (townLayout) {
+        const tt = townLayout.tiles.get(`${cx},${cy}`);
+        if (tt && tt.wall) return false;
+      } else {
+        const tile = faunaTileAt(state, cx, cy);
+        if (tile) {
+          if (tile.elev > 0.56 && !tile.isAnomaly) return false;
+          if (!ignoresWater && (tile.isRiver || tile.isLake)) return false;
+        }
+      }
     }
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; cx += sx; }
+    if (e2 < dx) { err += dx; cy += sy; }
+  }
+  return true;
+}
 
-    if (isAggressive) {
-      dirs.sort((d1, d2) => {
-        const n1 = Math.hypot(a.tx + d1.dx - state.player.x, a.ty + d1.dy - state.player.y);
-        const n2 = Math.hypot(a.tx + d2.dx - state.player.x, a.ty + d2.dy - state.player.y);
-        return n1 - n2;
-      });
-      chosen = dirs[0];
-    } else if (isScared) {
-      const threatX = scaredByFire ? state.campfire.tx : state.player.x;
-      const threatY = scaredByFire ? state.campfire.ty : state.player.y;
-      dirs.sort((d1, d2) => {
-        const n1 = Math.hypot(a.tx + d1.dx - threatX, a.ty + d1.dy - threatY);
-        const n2 = Math.hypot(a.tx + d2.dx - threatX, a.ty + d2.dy - threatY);
-        return n2 - n1;
-      });
-      chosen = dirs[0];
-    } else if (chaseTarget) {
-      dirs.sort((d1, d2) => {
-        const n1 = Math.hypot(a.tx + d1.dx - chaseTarget.tx, a.ty + d1.dy - chaseTarget.ty);
-        const n2 = Math.hypot(a.tx + d2.dx - chaseTarget.tx, a.ty + d2.dy - chaseTarget.ty);
-        return n1 - n2;
-      });
-      chosen = dirs[0];
-    } else {
-      chosen = dirs[Math.floor(Math.random() * dirs.length)];
+function ensureFaunaAi(a, sp) {
+  if (a.aiState === undefined) a.aiState = 'idle';
+  if (a.homeTx === undefined || a.homeTy === undefined) { a.homeTx = a.tx; a.homeTy = a.ty; }
+  if (!a.aiCfg) a.aiCfg = (sp && sp.ai) || {};
+  return a.aiCfg;
+}
+
+function canFaunaStep(state, a, ntx, nty, townLayout) {
+  if (ntx === Math.round(state.player.x) && nty === Math.round(state.player.y)) return false;
+  if (townLayout) {
+    const tt = townLayout.tiles.get(`${ntx},${nty}`);
+    if (tt) {
+      if (!tt.walkable) return false;
+      return true;
     }
+  }
+  const nextTile = faunaTileAt(state, ntx, nty);
+  // El yacaré nada en ríos, lagos y mar: puede entrar al agua aunque no sea un tile caminable.
+  if (a.species === 'gator' && tileIsWater(nextTile)) return true;
+  return isTileValidForSpecies(nextTile, a.species);
+}
 
-    const ntx = a.tx + chosen.dx;
-    const nty = a.ty + chosen.dy;
-    if (ntx === Math.round(state.player.x) && nty === Math.round(state.player.y)) continue;
+/** Elige un paso válido: hacia el objetivo, escapando de él (con zigzag opcional) o al azar. */
+function pickFaunaStep(state, a, tx, ty, mode, townLayout, zigzag) {
+  const opts = [];
+  for (let i = 0; i < FAUNA_DIRS.length; i++) {
+    const d = FAUNA_DIRS[i];
+    const nx = a.tx + d.dx;
+    const ny = a.ty + d.dy;
+    if (!canFaunaStep(state, a, nx, ny, townLayout)) continue;
+    opts.push({ d, dist: Math.hypot(nx - tx, ny - ty), dx: nx - tx, dy: ny - ty });
+  }
+  if (!opts.length) return null;
+  if (mode === 'random') return opts[Math.floor(Math.random() * opts.length)].d;
+  if (mode === 'toward') {
+    opts.sort((p, q) => p.dist - q.dist);
+    return opts[0].d;
+  }
+  opts.sort((p, q) => q.dist - p.dist);
+  if (zigzag) {
+    const best = opts[0];
+    const side = opts.filter(o => (o.dx * best.dx + o.dy * best.dy) <= 0);
+    if (side.length) return side[Math.floor(Math.random() * side.length)].d;
+  }
+  return opts[0].d;
+}
 
-    const { lat, lon } = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, ntx * TILE_METERS, -nty * TILE_METERS);
-    const nextTile = sampleLocalTile(lat, lon);
-    if (townLayout) {
-      const tt = townLayout.tiles.get(`${ntx},${nty}`);
-      if (tt && !tt.walkable) continue;
+function stepFauna(a, d, now, animMs) {
+  a.prevTx = a.tx;
+  a.prevTy = a.ty;
+  a.moveAnimStart = now;
+  a.moveAnimMs = animMs;
+  a.tx += d.dx;
+  a.ty += d.dy;
+  a.dir = d.d;
+}
+
+function markFaunaMoved(ctx, animMs) {
+  ctx.res.anyMoved = true;
+  if (animMs > ctx.res.animMs) ctx.res.animMs = animMs;
+}
+
+function setFaunaAlert(a, text, color, ms, now) {
+  a.alertText = text;
+  a.alertColor = color || '#fde047';
+  a.alertUntil = now + ms;
+  a.alertDur = ms;
+}
+
+function calmFauna(a, now) {
+  a.aiState = 'idle';
+  a.aggro = false;
+  a.chargeUntil = 0;
+  a.helpAt = 0;
+  a.reaggroAt = now + 1800;
+  a.nextMoveAt = now + 800;
+}
+
+/** Entra en combate: fija tu última posición conocida, avisa con texto sobre el bicho y llama a su grupo. */
+function beginFaunaChase(a, sp, ai, now, ctx, reason) {
+  a.aiState = 'chase';
+  a.aggro = true;
+  a.aggroSince = now;
+  a.lastSeenTx = ctx.px;
+  a.lastSeenTy = ctx.py;
+  a.lastSeenAt = now;
+  a.helpAt = 0;
+  a.nextMoveAt = 0;
+  a.nextThinkAt = 0;
+  a.chargeUntil = 0;
+  if (ai.persistMs) a.persistUntil = now + ai.persistMs;
+  if (ai.chargeSteps) a.nextChargeAt = now + (reason === 'sight' ? 650 : 1600);
+  setFaunaAlert(a, ai.alert || '¡Al ataque!', ai.alertColor, 1800, now);
+  const ev = { type: 'aggro', species: a.species, id: a.id, name: sp.name, reason };
+  if (reason === 'help') {
+    if (now - (FAUNA_PACK_LOG_AT[a.species] || -99999) > 2500) {
+      FAUNA_PACK_LOG_AT[a.species] = now;
+      ev.log = ai.packLog || `¡${sp.name} se suma al ataque!`;
     }
-    if (a.species !== 'orc_warrior' && a.species !== 'orc_shaman' && a.species !== 'orc_warchief' && !isTileValidForSpecies(nextTile, a.species)) continue;
+  } else if (now - (a.lastAggroLogAt || -99999) > 6000) {
+    // Un mismo bicho no repite el aviso en el registro si vuelve a agredir a los pocos segundos.
+    a.lastAggroLogAt = now;
+    ev.log = ai.log || `${sp.name} te ha detectado.`;
+  }
+  ctx.res.events.push(ev);
 
-    a.prevTx = a.tx;
-    a.prevTy = a.ty;
-    a.moveAnimStart = now;
-    // La fauna agresiva recorre el cuadradito a lo largo de casi todo el intervalo: persigue deslizándose, sin saltito y pausa.
-    a.moveAnimMs = isAggressive ? Math.max(220, Math.round(moveInterval * 0.86)) : 220;
-    if (a.moveAnimMs > animMs) animMs = a.moveAnimMs;
-    a.tx = ntx;
-    a.ty = nty;
-    a.dir = chosen.d;
-    anyMoved = true;
+  // Manada de lobos o llamado del campamento orco: los compañeros cercanos se suman con un pequeño retraso.
+  const radius = ai.packRadius || ai.callRadius || 0;
+  if (radius > 0 && reason !== 'help') {
+    const list = ctx.list;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o === a || o.hp <= 0) continue;
+      const sameGroup = ai.packRadius ? o.species === a.species : o.species.startsWith('orc_');
+      if (!sameGroup) continue;
+      if (o.aiState === 'chase' || o.helpAt) continue;
+      if (Math.hypot(o.tx - a.tx, o.ty - a.ty) > radius) continue;
+      o.helpAt = now + 220 + Math.random() * 450;
+    }
+  }
+}
+
+function findWoundedOrcAlly(a, ctx, ai) {
+  let best = null;
+  let bestRatio = 0.999;
+  const r = ai.healRadius || 5;
+  const list = ctx.list;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (o === a || o.hp <= 0 || !o.species.startsWith('orc_')) continue;
+    if (o.hp >= o.maxHp) continue;
+    if (Math.hypot(o.tx - a.tx, o.ty - a.ty) > r) continue;
+    const ratio = o.hp / o.maxHp;
+    if (ratio < bestRatio) { bestRatio = ratio; best = o; }
+  }
+  return best;
+}
+
+function thinkPreyFauna(a, ai, now, ctx, dist) {
+  if (a.aiState === 'flee') {
+    if (now >= a.fleeUntil) {
+      a.aiState = 'idle';
+      a.fleeCooldownUntil = now + 1500;
+      if (ai.flee === 'hide') {
+        a.hideUntil = now + (ai.hideMs || 3000);
+        setFaunaAlert(a, '🦀 Se esconde', '#fca5a5', 1200, now);
+      }
+      a.nextMoveAt = now + 900 + Math.random() * 1200;
+    }
+    return;
+  }
+  if (now < (a.fleeCooldownUntil || 0)) return;
+  if (a.hideUntil && now < a.hideUntil) return;
+  const campThreat = ctx.campActive && Math.hypot(a.tx - ctx.campfire.tx, a.ty - ctx.campfire.ty) <= 4.2;
+  const hurt = a.hp < a.maxHp;
+  if (dist <= (ai.fleeRadius || 3.5) || hurt || campThreat) {
+    a.aiState = 'flee';
+    a.fleeUntil = now + (ai.steps || 4) * (ai.stepMs || 500);
+    a.fleeIndex = 0;
+    a.fleeFromX = campThreat ? ctx.campfire.tx : ctx.px;
+    a.fleeFromY = campThreat ? ctx.campfire.ty : ctx.py;
+    a.hideUntil = 0;
+    a.nextMoveAt = 0;
+  }
+}
+
+function thinkFauna(state, a, now, ctx) {
+  const sp = FAUNA_SPECIES[a.species];
+  if (!sp) return;
+  const ai = ensureFaunaAi(a, sp);
+  const px = ctx.px;
+  const py = ctx.py;
+  const dist = Math.hypot(a.tx - px, a.ty - py);
+
+  if (ai.kind === 'prey') { thinkPreyFauna(a, ai, now, ctx, dist); return; }
+
+  if (ctx.inSafeTown) {
+    if (a.aiState === 'chase') calmFauna(a, now);
+    return;
   }
 
-  return { anyMoved, playerHitDamage, attackerName, animMs };
+  // Yacaré herido: se repliega al agua (o se agazapa si ya está en ella).
+  if (a.aiState === 'chase' && ai.retreatHp && a.hp <= a.maxHp * ai.retreatHp) {
+    a.aggro = false;
+    a.chargeUntil = 0;
+    a.nextMoveAt = 0;
+    if (isWaterAt(state, a.tx, a.ty)) {
+      a.aiState = 'lurk';
+      a.calmUntil = now + 8000;
+    } else {
+      const w = a.retreatTx != null ? { tx: a.retreatTx, ty: a.retreatTy } : findNearestWater(state.localOrigin, a.tx, a.ty, 12);
+      if (w) {
+        a.aiState = 'retreat';
+        a.retreatTx = w.tx;
+        a.retreatTy = w.ty;
+        setFaunaAlert(a, '🐊 ¡Se repliega al agua!', '#7dd3fc', 1600, now);
+        ctx.res.events.push({ type: 'retreat', species: a.species, id: a.id, log: '🐊 El yacaré, herido, se repliega al agua.' });
+      } else {
+        a.aiState = 'return';
+        a.returnStartedAt = now;
+        a.reaggroAt = now + 9000;
+      }
+    }
+    return;
+  }
+
+  if (a.aiState === 'chase') {
+    // Mientras persigue: te ve si estás cerca o si hay línea de visión; si no, va a tu última posición.
+    const maxSee = (ai.detect || 5) + 3 + (ai.detectNight && ctx.isNight ? ai.detectNight - (ai.detect || 5) : 0);
+    const sees = dist <= 1.8 || (dist <= maxSee && faunaSight(state, a.tx, a.ty, px, py, a.species, ctx.townLayout));
+    if (sees) {
+      a.lastSeenTx = px;
+      a.lastSeenTy = py;
+      a.lastSeenAt = now;
+    }
+    const dHome = Math.hypot(a.tx - a.homeTx, a.ty - a.homeTy);
+    const leash = ai.leash || 9;
+    const lostFor = now - (a.lastSeenAt || 0);
+    const gaveUp = dHome > leash
+      || dist > leash + 2.5
+      || lostFor > (ai.memoryMs || 3000)
+      || (ai.persistMs && a.persistUntil && now > a.persistUntil);
+    if (gaveUp) {
+      a.aiState = 'return';
+      a.aggro = false;
+      a.chargeUntil = 0;
+      a.returnStartedAt = now;
+      a.reaggroAt = now + (ai.reaggroMs || 2600);
+      a.nextMoveAt = 0;
+    }
+    return;
+  }
+
+  if (a.aiState === 'lurk') {
+    if (now >= (a.calmUntil || 0)) { a.aiState = 'idle'; a.reaggroAt = now + 2500; }
+    return;
+  }
+
+  if (a.aiState === 'retreat') return;
+
+  // Volviendo a casa: no se distrae, pero si lo lastimás reacciona.
+  if (a.aggro && a.aiState !== 'chase') { beginFaunaChase(a, sp, ai, now, ctx, 'hurt'); return; }
+  if (a.aiState === 'return') {
+    if (now - (a.returnStartedAt || now) > 14000) calmFauna(a, now);
+    return;
+  }
+
+  // En reposo (o en su puesto): ¿te detecta?
+  if (ctx.campActive && Math.hypot(a.tx - ctx.campfire.tx, a.ty - ctx.campfire.ty) <= 4.2) return;
+  if (a.helpAt) {
+    if (now >= a.helpAt) beginFaunaChase(a, sp, ai, now, ctx, 'help');
+    return;
+  }
+  if (now < (a.reaggroAt || 0)) return;
+  if (now < (a.nextThinkAt || 0)) return;
+  a.nextThinkAt = now + 110;
+  let detect = ai.detect || 4.5;
+  if (ai.detectNight && ctx.isNight) detect = ai.detectNight;
+  if (dist <= detect) {
+    const sees = dist <= 1.8 || faunaSight(state, a.tx, a.ty, px, py, a.species, ctx.townLayout);
+    if (sees) beginFaunaChase(a, sp, ai, now, ctx, 'sight');
+  }
+}
+
+function actPreyFauna(state, a, ai, now, ctx) {
+  const px = ctx.px;
+  const py = ctx.py;
+  const dist = Math.hypot(a.tx - px, a.ty - py);
+  if (a.aiState === 'flee') {
+    if (a.hideUntil && now < a.hideUntil) return;
+    if (now >= a.fleeUntil) return;
+    if (now < a.nextMoveAt) return;
+    a.nextMoveAt = now + (ai.stepMs || 500);
+    const near = dist <= (ai.fleeRadius || 3.5) + 2;
+    const threatX = near ? px : a.fleeFromX;
+    const threatY = near ? py : a.fleeFromY;
+    a.fleeIndex = (a.fleeIndex || 0) + 1;
+    const zig = ai.flee === 'zigzag' && a.fleeIndex % 2 === 0;
+    const d = pickFaunaStep(state, a, threatX, threatY, 'away', ctx.townLayout, zig);
+    if (d) {
+      stepFauna(a, d, now, 220);
+      markFaunaMoved(ctx, 220);
+    }
+    return;
+  }
+  if (a.hideUntil && now < a.hideUntil) return;
+  if (now < a.nextMoveAt) return;
+  const nightRest = ctx.isNight ? 1.8 : 1;
+  a.nextMoveAt = now + Math.round((1600 + Math.random() * 1800) * nightRest);
+  const d = pickFaunaStep(state, a, 0, 0, 'random', ctx.townLayout, false);
+  if (d) {
+    stepFauna(a, d, now, 220);
+    markFaunaMoved(ctx, 220);
+  }
+}
+
+function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
+  const px = ctx.px;
+  const py = ctx.py;
+  const seenRecently = now - (a.lastSeenAt || 0) <= 260;
+  const tgtX = seenRecently ? px : (a.lastSeenTx ?? a.tx);
+  const tgtY = seenRecently ? py : (a.lastSeenTy ?? a.ty);
+  const dTgt = Math.hypot(a.tx - tgtX, a.ty - tgtY);
+
+  // Chamán orco: cura al aliado más herido antes que nada.
+  if (ai.healMs && now >= (a.nextHealAt || 0)) {
+    const ally = findWoundedOrcAlly(a, ctx, ai);
+    if (ally) {
+      a.nextHealAt = now + ai.healMs;
+      const heal = Math.min(ai.healAmt || 8, ally.maxHp - ally.hp);
+      if (heal > 0) {
+        ally.hp += heal;
+        setFaunaAlert(ally, `+${heal} ❤️`, '#4ade80', 1300, now);
+        setFaunaAlert(a, '✨ Cura', '#86efac', 900, now);
+        ctx.res.events.push({ type: 'heal', species: a.species, id: a.id, log: `✨ El ${sp.name} cura a un aliado (+${heal} ❤️).` });
+        markFaunaMoved(ctx, 200);
+      }
+    } else {
+      a.nextHealAt = now + 1200;
+    }
+  }
+
+  // Ataque cuerpo a cuerpo si está pegado.
+  if (dist <= 1.55) {
+    const dx = a.tx - px;
+    const dy = a.ty - py;
+    if (Math.abs(dx) >= Math.abs(dy)) a.dir = dx > 0 ? 'W' : 'E';
+    else a.dir = dy > 0 ? 'N' : 'S';
+    if (now >= (a.nextAttackAt || 0)) {
+      a.nextAttackAt = now + (ai.attackMs || 1850);
+      ctx.res.playerHitDamage += sp.atk;
+      ctx.res.attackerName = sp.name;
+      setFaunaAlert(a, '💢', '#f87171', 450, now);
+      markFaunaMoved(ctx, 120);
+    }
+    return;
+  }
+
+  // Chamán: mantiene distancia (se aleja si te acercás demasiado, se arrima si estás lejos).
+  if (ai.keepDist) {
+    if (now < a.nextMoveAt) return;
+    if (seenRecently && dist < ai.keepDist - 0.4) {
+      a.nextMoveAt = now + (ai.chaseMs || 900);
+      const d = pickFaunaStep(state, a, px, py, 'away', ctx.townLayout, false);
+      if (d) { stepFauna(a, d, now, 240); markFaunaMoved(ctx, 240); }
+    } else if (!seenRecently || dist > ai.keepDist + 0.6) {
+      a.nextMoveAt = now + (ai.chaseMs || 900);
+      const d = pickFaunaStep(state, a, tgtX, tgtY, 'toward', ctx.townLayout, false);
+      if (d) { stepFauna(a, d, now, 240); markFaunaMoved(ctx, 240); }
+    }
+    return;
+  }
+
+  // Velocidad según especie / terreno.
+  let stepMs = ai.chaseMs || 760;
+  if (a.species === 'wolf' && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
+  if (a.species === 'gator') stepMs = isWaterAt(state, a.tx, a.ty) ? (ai.waterChaseMs || 520) : (ai.chaseMs || 1150);
+
+  // Embestida recta (jabalí territorial, jefe orco): unos pasos seguidos y rápidos.
+  if (ai.chargeSteps) {
+    if (a.chargeUntil && now < a.chargeUntil) {
+      stepMs = ai.chargeMs;
+    } else if (a.chargeUntil) {
+      a.chargeUntil = 0;
+      a.nextChargeAt = now + (ai.chargeEveryMs || 3000);
+    } else if (seenRecently && dTgt >= 1.8 && dTgt <= 6 && now >= (a.nextChargeAt || 0)) {
+      a.chargeUntil = now + ai.chargeSteps * ai.chargeMs;
+      stepMs = ai.chargeMs;
+      setFaunaAlert(a, '💢 ¡Embiste!', '#f87171', 900, now);
+    }
+  }
+
+  if (now < a.nextMoveAt) return;
+  a.nextMoveAt = now + stepMs;
+  const d = pickFaunaStep(state, a, tgtX, tgtY, 'toward', ctx.townLayout, false);
+  if (!d) return;
+  const animMs = Math.max(180, Math.round(stepMs * 0.86));
+  stepFauna(a, d, now, animMs);
+  markFaunaMoved(ctx, animMs);
+}
+
+function actRetreatFauna(state, a, ai, now, ctx) {
+  if (isWaterAt(state, a.tx, a.ty)) {
+    a.aiState = 'lurk';
+    a.aggro = false;
+    a.calmUntil = now + 8000;
+    a.retreatTx = null;
+    return;
+  }
+  if (a.retreatTx == null) {
+    const w = findNearestWater(state.localOrigin, a.tx, a.ty, 12);
+    if (!w) { a.aiState = 'return'; a.aggro = false; a.returnStartedAt = now; a.reaggroAt = now + 9000; a.nextMoveAt = 0; return; }
+    a.retreatTx = w.tx;
+    a.retreatTy = w.ty;
+  }
+  if (now < a.nextMoveAt) return;
+  a.nextMoveAt = now + (ai.waterChaseMs || 520);
+  const d = pickFaunaStep(state, a, a.retreatTx, a.retreatTy, 'toward', ctx.townLayout, false);
+  if (!d) { a.retreatTx = null; a.nextMoveAt = now + 400; return; }
+  stepFauna(a, d, now, 240);
+  markFaunaMoved(ctx, 240);
+  if (isWaterAt(state, a.tx, a.ty)) {
+    a.aiState = 'lurk';
+    a.calmUntil = now + 8000;
+    a.retreatTx = null;
+  }
+}
+
+function actReturnFauna(state, a, ai, now, ctx) {
+  if (Math.hypot(a.tx - a.homeTx, a.ty - a.homeTy) <= 0.6) {
+    a.aiState = 'idle';
+    a.nextMoveAt = now + 1200 + Math.random() * 1500;
+    return;
+  }
+  if (now < a.nextMoveAt) return;
+  a.nextMoveAt = now + (ai.returnMs || 800);
+  const d = pickFaunaStep(state, a, a.homeTx, a.homeTy, 'toward', ctx.townLayout, false);
+  if (!d) return;
+  stepFauna(a, d, now, 240);
+  markFaunaMoved(ctx, 240);
+}
+
+function actFauna(state, a, now, ctx) {
+  const sp = FAUNA_SPECIES[a.species];
+  if (!sp) return;
+  const ai = ensureFaunaAi(a, sp);
+  if (ai.kind === 'prey') { actPreyFauna(state, a, ai, now, ctx); return; }
+  const dist = Math.hypot(a.tx - ctx.px, a.ty - ctx.py);
+
+  if (a.aiState === 'chase') { actChaseFauna(state, a, ai, sp, now, ctx, dist); return; }
+  if (a.aiState === 'retreat') { actRetreatFauna(state, a, ai, now, ctx); return; }
+  if (a.aiState === 'lurk') return;
+  if (a.aiState === 'return') { actReturnFauna(state, a, ai, now, ctx); return; }
+
+  // En reposo: la fogata los ahuyenta; el resto deambula (o se queda en su puesto).
+  if (ctx.inSafeTown) return;
+  if (ctx.campActive && Math.hypot(a.tx - ctx.campfire.tx, a.ty - ctx.campfire.ty) <= 4.2) {
+    if (now < a.nextMoveAt) return;
+    a.nextMoveAt = now + 700;
+    const d = pickFaunaStep(state, a, ctx.campfire.tx, ctx.campfire.ty, 'away', ctx.townLayout, false);
+    if (d) { stepFauna(a, d, now, 240); markFaunaMoved(ctx, 240); }
+    return;
+  }
+  if (ai.still) return;
+  if (now < a.nextMoveAt) return;
+  a.nextMoveAt = now + 1600 + Math.floor(Math.random() * 1800);
+  let d = null;
+  if (a.species === 'wolf') {
+    const prey = ctx.list.find(o => o !== a && o.hp > 0 && o.species === 'deer' && Math.hypot(o.tx - a.tx, o.ty - a.ty) <= 3.5);
+    if (prey) d = pickFaunaStep(state, a, prey.tx, prey.ty, 'toward', ctx.townLayout, false);
+  }
+  if (!d) d = pickFaunaStep(state, a, 0, 0, 'random', ctx.townLayout, false);
+  if (d) { stepFauna(a, d, now, 220); markFaunaMoved(ctx, 220); }
+}
+
+export function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
+  const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
+  const res = { anyMoved: false, playerHitDamage: 0, attackerName: '', animMs: 0, events: [] };
+  const ctx = {
+    res,
+    px: state.player.x,
+    py: state.player.y,
+    list,
+    townLayout,
+    inSafeTown,
+    isNight,
+    campActive: Boolean(state.campfire && now < state.campfire.expiresAt),
+    campfire: state.campfire || null
+  };
+  // 1) Decisiones: quién te ve, quién te recuerda, quién se repliega o huye.
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a.hp > 0) thinkFauna(state, a, now, ctx);
+  }
+  // 2) Acciones: atacar, perseguir, volver a casa o deambular.
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a.hp > 0) actFauna(state, a, now, ctx);
+  }
+  return res;
 }

@@ -3881,6 +3881,49 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
       ctx.restore();
     }
   }
+
+  // Aviso de combate: "!" rojo sobre el bicho que te fijó como presa y texto flotante al detectarte
+  // (aúlla, resopla, se enrosca, abre las fauces, embiste...). Se desvanece solo.
+  const nowAlert = nowFlash;
+  const inFight = animal.aggro || animal.aiState === 'chase' || animal.aiState === 'retreat';
+  if (inFight && animal.hp > 0 && !isBoss) {
+    const pulse = 1 + Math.sin(nowAlert / 140) * 0.1;
+    const ey = baseY - u * (isNewFauna ? 18.4 : 12.6);
+    const rw = u * 2.6 * pulse;
+    const rh = u * 3.4 * pulse;
+    ctx.save();
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#450a0a';
+    ctx.lineWidth = Math.max(1, u * 0.45);
+    ctx.fillRect(cx - rw / 2, ey - rh, rw, rh);
+    ctx.strokeRect(cx - rw / 2, ey - rh, rw, rh);
+    ctx.fillStyle = '#fff7ed';
+    ctx.font = `900 ${Math.round(u * 2.7 * pulse)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', cx, ey - rh * 0.5 + u * 0.15);
+    ctx.restore();
+  }
+  if (animal.alertText && animal.alertUntil && nowAlert < animal.alertUntil) {
+    const dur = animal.alertDur || 1800;
+    const remain = animal.alertUntil - nowAlert;
+    const prog = Math.max(0, Math.min(1, 1 - remain / dur));
+    const alpha = Math.min(1, remain / 350);
+    const rise = prog * Math.max(10, s * 0.36);
+    const ty = baseY - u * (isNewFauna ? 20.4 : 14.6) - rise;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `800 ${Math.max(10, Math.round(s * 0.27))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2.5, s * 0.085);
+    ctx.strokeStyle = 'rgba(8,10,16,0.92)';
+    ctx.strokeText(animal.alertText, cx, ty);
+    ctx.fillStyle = animal.alertColor || '#fde047';
+    ctx.fillText(animal.alertText, cx, ty);
+    ctx.restore();
+  }
 }
 
 // El Explorador es la apariencia base/fallback y usa el mismo compositor de capas que las variantes.
