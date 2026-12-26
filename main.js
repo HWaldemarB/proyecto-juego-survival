@@ -3,7 +3,7 @@ import { formatCoord, getSectorId, haversineKm, metersToLatLon } from './coords.
 import { sampleLocalTile, sampleWorld } from './worldGen.js';
 import { SEA_ROUTES, findSafeLandingNear, getAnchoredPierTiles } from './seaRoutes.js';
 import { getCaravanRoutes } from './caravans.js';
-import { buildLocalConvoyFromAtlas, buildPinnedLocalConvoy, getActiveConvoys, getCargoOfferForTown, stepLocalConvoy } from './regionalTrade.js';
+import { buildLocalConvoyFromAtlas, buildPinnedLocalConvoy, getActiveConvoys, getCargoOfferForTown, isWalkableForConvoy, stepLocalConvoy } from './regionalTrade.js';
 import { createWorldState } from './worldState.js';
 import { clearSavedGame, loadGameState, saveGameState } from './storage.js';
 import { buyFromSettlementShop, ensureSettlementEconomy, getDynamicSellPreview, getProsperityBadge, getUrbanTier, sellResourcesToSettlement } from './economy.js';
@@ -27,6 +27,7 @@ import {
   updateVillagers
 } from './factions.js';
 import { describeTownTile, getTempleSpawnCoord, getTownLayout, resetTowns, updateTownNpcs, updateTownVillagers } from './towns.js';
+import { getLorienForest, lorienForestIsObstacle } from './lorienForest.js';
 import {
   checkLandmarkDiscovery,
   claimSideReward,
@@ -251,6 +252,35 @@ function travelByCaravan(route) {
   return { ok: true, msg, closeModal: true };
 }
 
+/**
+ * ¿Este tile frena a una caravana o a un barco? Además del terreno natural,
+ * mira el layout del pueblo que cubre ese tile: muros, props (macizo rocoso,
+ * carro estacionado, estante, mostrador…), casas enteras aunque la puerta sea
+ * caminable, el muelle para las caravanas y todo el pueblo para los barcos.
+ * En Lórien bloquea también las copas decorativas del bosque que lo rodea.
+ */
+function isConvoyTileBlocked(tx, ty, kind) {
+  if (!state.localOrigin) return false;
+  const coord = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+  const tile = sampleLocalTile(coord.lat, coord.lon);
+  if (!isWalkableForConvoy(kind, tile)) return true;
+  if (!state.showFactions) return false;
+  const tl = getTownLayout(factionState.settlements, state.localOrigin, coord.lat, coord.lon, 0);
+  if (!tl) return false;
+  const tt = tl.tiles.get(`${tx},${ty}`);
+  if (tt) {
+    if (kind === 'ship') return true;
+    if (!tt.walkable || tt.buildingId) return true;
+    if (tt.floorType === 'pier') return true;
+  } else if (kind !== 'ship' && tl.townType === 'elves' && !tl.isUnderground) {
+    // Fuera de la rejilla del pueblo: el manto de copas del bosque es pared.
+    // Adentro mandan las reglas del pueblo (las calles quedan transitables).
+    const forest = getLorienForest(tl);
+    if (forest && lorienForestIsObstacle(forest, tx, ty, tile)) return true;
+  }
+  return false;
+}
+
 function syncLocalConvoys(forceReset = false) {
   if (state.viewMode !== 'local') return;
   const active = getActiveConvoys(state.totalMinutes || 0, factionState.settlements);
@@ -258,7 +288,7 @@ function syncLocalConvoys(forceReset = false) {
   const nextList = [];
   for (const c of active) {
     if (state.pinnedConvoyId && c.id === state.pinnedConvoyId) {
-      const pinned = buildPinnedLocalConvoy(c, state.localOrigin, state.player.x, state.player.y);
+      const pinned = buildPinnedLocalConvoy(c, state.localOrigin, state.player.x, state.player.y, isConvoyTileBlocked);
       if (pinned) nextList.push(pinned);
       continue;
     }
@@ -269,7 +299,7 @@ function syncLocalConvoys(forceReset = false) {
       prev.cargoLabel = c.cargoLabel;
       nextList.push(prev);
     } else {
-      const built = buildLocalConvoyFromAtlas(c, state.localOrigin);
+      const built = buildLocalConvoyFromAtlas(c, state.localOrigin, isConvoyTileBlocked);
       if (built) nextList.push(built);
     }
   }
@@ -3383,7 +3413,7 @@ function tick(now) {
   if (state.viewMode === 'local') {
     if (Array.isArray(state.localConvoys) && state.localConvoys.length > 0) {
       for (const lc of state.localConvoys) {
-        stepLocalConvoy(lc, 0.075, state.localOrigin);
+        stepLocalConvoy(lc, 0.075, state.localOrigin, isConvoyTileBlocked);
         const cfx = typeof lc.fx === 'number' ? lc.fx : lc.tx;
         const cfy = typeof lc.fy === 'number' ? lc.fy : lc.ty;
         // Solo pide redibujo fluido si la caravana está a la vista.

@@ -53,6 +53,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 | Hecho | Joystick “trabado” al caminar y entrar a casas | 2026-12-25: toque corto = un paso, mantener = avance continuo con demora inicial, asistencia para doblar esquinas; caravanas y fauna usan posición fraccionaria. |
 | Hecho | IA de monstruos irregular | 2026-12-25: IA por especie en `fauna.js` (detección con línea de vista, aggro con memoria, vuelta a casa, avisos «!» + texto + registro). Tabla de valores en `FAUNA_AI`. |
 | Hecho | Movimiento atado al input del jugador | 2026-12-25: la simulación corre aunque el jugador esté quieto; convoyes y fauna avanzan por píxel. |
+| Hecho | Caravanas atravesaban casas y copas | 2026-12-25: `stepLocalConvoy` consulta `isConvoyTileBlocked` (terreno + muros, props, casas y muelle del pueblo; los barcos no entran al pueblo; en Lórien el manto de copas es pared fuera de la rejilla del pueblo, y las calles de adentro siguen transitables); al chocar rodea con tirada libre y memoria reciente, media vuelta si no hay lateral, y nace en tile libre (`findFreeTileNear`). |
 
 ---
 

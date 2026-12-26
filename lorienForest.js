@@ -232,3 +232,14 @@ export function lorienForestTerrain(forest, tx, ty, tile) {
   const cell = lorienForestCell(forest, tx, ty, tile);
   return cell ? cell.terrain : null;
 }
+
+/**
+ * ¿El tile es parte del manto de bosque de Lórien? (suelo de bosque con sus
+ * copas; no el sendero de tierra ni el callejón). Lo usan las caravanas para
+ * rodear el bosque en vez de cruzar por debajo de las copas: así el manto es
+ * una masa continua con una sola boca, el sendero del sur, y no un laberinto.
+ */
+export function lorienForestIsObstacle(forest, tx, ty, tile) {
+  const cell = lorienForestCell(forest, tx, ty, tile);
+  return Boolean(cell && cell.terrain === 'forest');
+}

@@ -216,7 +216,7 @@ export function getCargoOfferForTown(currentTownType, settlements, totalMinutes 
  * Sincroniza un convoy visible en el mapa local: si bajaste al sector justo
  * sobre el convoy en el Atlas (<15 km), lo ubica a ~3 casillas del jugador.
  */
-export function buildPinnedLocalConvoy(convoy, localOrigin, playerX = 0, playerY = 0) {
+export function buildPinnedLocalConvoy(convoy, localOrigin, playerX = 0, playerY = 0, isBlockedAt = null) {
   if (!convoy || !localOrigin) return null;
   const offsets = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2]];
   let chosenTx = playerX + 3;
@@ -226,11 +226,18 @@ export function buildPinnedLocalConvoy(convoy, localOrigin, playerX = 0, playerY
     const ty = playerY + oy;
     const c = metersToLatLon(localOrigin.lat, localOrigin.lon, tx * TILE_METERS, -ty * TILE_METERS);
     const t = sampleLocalTile(c.lat, c.lon);
-    if (isWalkableForConvoy(convoy.kind, t)) {
+    const blocked = !isWalkableForConvoy(convoy.kind, t) || (typeof isBlockedAt === 'function' && isBlockedAt(tx, ty, convoy.kind));
+    if (!blocked) {
       chosenTx = tx;
       chosenTy = ty;
       break;
     }
+  }
+  // Si el punto elegido cae dentro de una casa o entre árboles, busca el tile libre más cercano.
+  if (typeof isBlockedAt === 'function') {
+    const free = findFreeTileNear(chosenTx, chosenTy, isBlockedAt, convoy.kind, 6);
+    chosenTx = free.tx;
+    chosenTy = free.ty;
   }
   return {
     ...convoy,
@@ -241,7 +248,7 @@ export function buildPinnedLocalConvoy(convoy, localOrigin, playerX = 0, playerY
   };
 }
 
-export function buildLocalConvoyFromAtlas(convoy, localOrigin) {
+export function buildLocalConvoyFromAtlas(convoy, localOrigin, isBlockedAt = null) {
   if (!convoy || !localOrigin) return null;
   const kmDist = haversineKm(localOrigin, { lat: convoy.lat, lon: convoy.lon });
   if (kmDist > 120) return null;
@@ -259,6 +266,12 @@ export function buildLocalConvoyFromAtlas(convoy, localOrigin) {
     tx = Math.round(Math.cos(ang) * 12);
     ty = Math.round(Math.sin(ang) * 12);
   }
+  // No nacer dentro de una casa, una muralla o una copa de árbol.
+  if (typeof isBlockedAt === 'function') {
+    const free = findFreeTileNear(tx, ty, isBlockedAt, convoy.kind, 10);
+    tx = free.tx;
+    ty = free.ty;
+  }
   return {
     ...convoy,
     tx,
@@ -268,44 +281,104 @@ export function buildLocalConvoyFromAtlas(convoy, localOrigin) {
   };
 }
 
-function isWalkableForConvoy(kind, tile) {
+/** Primer tile libre alrededor de (tx, ty), en anillos crecientes. */
+function findFreeTileNear(tx, ty, isBlockedAt, kind, maxR = 8) {
+  if (typeof isBlockedAt !== 'function') return { tx, ty };
+  if (!isBlockedAt(tx, ty, kind)) return { tx, ty };
+  for (let r = 1; r <= maxR; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (!isBlockedAt(tx + dx, ty + dy, kind)) return { tx: tx + dx, ty: ty + dy };
+      }
+    }
+  }
+  return { tx, ty };
+}
+
+export function isWalkableForConvoy(kind, tile) {
   if (!tile) return false;
   if (kind === 'ship') return tile.elev <= 0 && !tile.isAnomaly;
   return (tile.elev > 0 || tile.isAnomaly) && tile.elev <= 0.54 && !tile.isLake;
 }
 
-export function stepLocalConvoy(localConvoy, dtSec, localOrigin) {
+/**
+ * Avanza un convoy local. `isBlockedAt(tx, ty, kind)` es opcional y, si se pasa,
+ * reemplaza el chequeo de terreno por uno completo (terreno + pueblos + bosque):
+ * lo arma main.js con isConvoyTileBlocked. Si el convoy choca, rodea el obstáculo
+ * eligiendo el giro con más tirada libre (la dirección que sigue despejada más
+ * tiles), con preferencia de mano fija para bordear casas y murallas; si no hay
+ * ninguna salida, se detiene sin atravesar.
+ */
+export function stepLocalConvoy(localConvoy, dtSec, localOrigin, isBlockedAt = null) {
   if (!localConvoy) return;
   const speedTilesPerSec = localConvoy.kind === 'ship' ? 1.25 : 0.95;
   const step = speedTilesPerSec * dtSec;
+  const RUN_MAX = 14;
   const dirVec = d => (d === 'E' ? [1, 0] : d === 'W' ? [-1, 0] : d === 'S' ? [0, 1] : [0, -1]);
+  const blocked = (tx, ty) => {
+    if (typeof isBlockedAt === 'function') return Boolean(isBlockedAt(tx, ty, localConvoy.kind));
+    if (!localOrigin) return false;
+    const c = metersToLatLon(localOrigin.lat, localOrigin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    return !isWalkableForConvoy(localConvoy.kind, sampleLocalTile(c.lat, c.lon));
+  };
+  // Tiles libres seguidos en línea recta desde el tile actual, hasta RUN_MAX.
+  const freeRun = (dx, dy) => {
+    let x = Math.round(localConvoy.fx), y = Math.round(localConvoy.fy), n = 0;
+    for (let k = 0; k < RUN_MAX; k++) {
+      x += dx; y += dy;
+      if (blocked(x, y)) break;
+      n++;
+    }
+    return n;
+  };
   let [vx, vy] = dirVec(localConvoy.dir);
   let nextFx = localConvoy.fx + vx * step;
   let nextFy = localConvoy.fy + vy * step;
 
-  if (localOrigin) {
+  if (localOrigin || typeof isBlockedAt === 'function') {
     const ntx = Math.round(nextFx);
     const nty = Math.round(nextFy);
-    const nextCoord = metersToLatLon(localOrigin.lat, localOrigin.lon, ntx * TILE_METERS, -nty * TILE_METERS);
-    const nextTile = sampleLocalTile(nextCoord.lat, nextCoord.lon);
-    if (!isWalkableForConvoy(localConvoy.kind, nextTile)) {
-      const alts = (localConvoy.dir === 'E' || localConvoy.dir === 'W') ? ['N', 'S'] : ['E', 'W'];
-      let found = false;
-      for (const alt of alts) {
-        const [ax, ay] = dirVec(alt);
-        const atx = Math.round(localConvoy.fx + ax * Math.max(1, step));
-        const aty = Math.round(localConvoy.fy + ay * Math.max(1, step));
-        const ac = metersToLatLon(localOrigin.lat, localOrigin.lon, atx * TILE_METERS, -aty * TILE_METERS);
-        const at = sampleLocalTile(ac.lat, ac.lon);
-        if (isWalkableForConvoy(localConvoy.kind, at)) {
-          localConvoy.dir = alt;
-          nextFx = localConvoy.fx + ax * step;
-          nextFy = localConvoy.fy + ay * step;
-          found = true;
-          break;
+    if (blocked(ntx, nty)) {
+      // Giro de rodeo: derecha, izquierda o media vuelta (callejón sin salida).
+      const RIGHT = { E: 'S', S: 'W', W: 'N', N: 'E' };
+      const LEFT = { E: 'N', N: 'W', W: 'S', S: 'E' };
+      const BACK = { E: 'W', W: 'E', N: 'S', S: 'N' };
+      const bias = localConvoy.avoidBias === -1 ? -1 : 1;
+      const first = bias > 0 ? RIGHT : LEFT;
+      const second = bias > 0 ? LEFT : RIGHT;
+      const cur = localConvoy.dir;
+      const recent = Array.isArray(localConvoy.recent) ? localConvoy.recent : (localConvoy.recent = []);
+      let picked = null, bestScore = -Infinity;
+      // Primero los giros laterales (rodear); la media vuelta queda sólo para cuando no hay lateral libre.
+      const tryPick = (list) => {
+        for (const alt of list) {
+          const [ax, ay] = dirVec(alt);
+          const atx = Math.round(localConvoy.fx) + ax;
+          const aty = Math.round(localConvoy.fy) + ay;
+          if (blocked(atx, aty)) continue;
+          // Preferir la tirada más larga evita meterse en huecos sin salida; la mano fija desempata
+          // y no volver sobre los últimos tiles evita oscilar entre cuatro casillas.
+          let score = Math.min(freeRun(ax, ay), 12) * 10;
+          if (alt === first[cur]) score += 3;
+          else if (alt === second[cur]) score += 1;
+          if (recent.includes(`${atx},${aty}`)) score -= 6;
+          if (score > bestScore) { bestScore = score; picked = alt; }
         }
+      };
+      tryPick([first[cur], second[cur]]);
+      if (!picked) tryPick([BACK[cur]]);
+      if (!picked) {
+        // Encerrado: espera en el borde (no atraviesa ni salta). Cambia de mano para el próximo intento.
+        localConvoy.blockedTicks = (localConvoy.blockedTicks || 0) + 1;
+        if (localConvoy.blockedTicks % 8 === 0) localConvoy.avoidBias = -bias;
+        return;
       }
-      if (!found) return;
+      localConvoy.blockedTicks = 0;
+      localConvoy.dir = picked;
+      [vx, vy] = dirVec(picked);
+      nextFx = localConvoy.fx + vx * step;
+      nextFy = localConvoy.fy + vy * step;
     }
   }
 
@@ -318,4 +391,10 @@ export function stepLocalConvoy(localConvoy, dtSec, localOrigin) {
   localConvoy.fy = nextFy;
   localConvoy.tx = Math.round(localConvoy.fx);
   localConvoy.ty = Math.round(localConvoy.fy);
+  const recent = Array.isArray(localConvoy.recent) ? localConvoy.recent : (localConvoy.recent = []);
+  const here = `${localConvoy.tx},${localConvoy.ty}`;
+  if (recent[recent.length - 1] !== here) {
+    recent.push(here);
+    if (recent.length > 24) recent.shift();
+  }
 }
