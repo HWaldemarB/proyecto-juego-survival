@@ -96,6 +96,7 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 1. **Construir tu base** (estilo Frostborn): con ciertos materiales poder levantar una forja, un telar, un baúl o cobertizo en el mundo, y guardar cosas ahí. Definir cómo se elige el lugar, cómo se construye y cómo se vuelve a ella desde lejos (enlazarla con el transporte de la sección C).
 2. **Cultivo y trasplante de plantas:** juntar semillas o plantas silvestres y poder trasplantarlas cerca de la base para armar tu propio bosque, huerto de algodón/lino o de hierbas de alquimia. Definir qué plantas se pueden trasplantar, cómo crecen y cuánto tardan.
 3. Baúles y almacenamiento con capacidad (se relaciona con la sección B).
+4. **Trofeos y objetos decorativos** (idea del usuario, 2026-12-26): botines tipo trofeo al estilo de las cabezas de jefe de Tibia, como la Reliquia del Minotauro. Cosas para mirar y colgar en la base: cabeza de dragón, cuernos, trofeos de jefes, y que se puedan exponer en la casa o base propia.
 
 ### E — Progresión y oficios (pendiente)
 1. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
