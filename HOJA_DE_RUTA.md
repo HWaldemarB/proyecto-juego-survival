@@ -32,6 +32,8 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 - Skills de arma = habilidades aprendidas con el arma equipada
 - Barras de vida/maná con números; regeneración de maná + algunos consumibles
 - **IA de fauna por especie** (2026-12-25): cada hostil tiene radio de detección con línea de vista, aggro persistente con memoria de tu última posición y vuelta a su territorio. Lobo en manada (aúlla y suma lobos cercanos, ve más de noche), serpiente en emboscada (quieta hasta 1,9 cd, muerde y se recoge), jabalí territorial (entra al radio o si lo herís, embiste recto y persiste), yacaré anfibio (lento en tierra, rápido en agua, herido se repliega al agua), orcos en campamento (guerrero llama a los suyos, chamán mantiene distancia y cura, Grommash aguanta y embiste). Fauna pasiva con huida propia (ciervo en zigzag, cangrejo se esconde, garza vuela). Avisos: «!» rojo pulsante + texto flotante + registro + postura; la fogata y los pueblos seguros los calman.
+- **Monstruos nivelados por zona** (2026-12-26, `zones.js`): cada asentamiento tiene 3 anillos de nivel (Campiña 0–40 tiles, Campos 40–85, Frontera 85+) y las tierras salvajes (>300 km de todo pueblo) 3 escalones. Bandas: Puerto Alba 1–3 / 4–6 / 7–9, Vado del Sauce 2–4 / 5–6 / 7–8, Lórien 6–8 / 9–11 / 12–14, Forja Alta 11–13 / 14–16 / 17–19, Colmillo Gris 14–16 / 17–18 / 19–20, Krag-Mor 18–20 / 21–23 / 24–26, Pico de Hierro y Yunque Oscuro 12–14 / 15–16 / 17–18, tierras salvajes 8–10 / 11–13 / 14–16; tope Nv.30. El nivel de cada bicho sale de su tile dentro del rango. Escalado: vida +16 %/nivel, ataque +14 %/nivel, XP +50 %/nivel. Orcos de Krag-Mor fijos: guerrero Nv.20, chamán Nv.22, Grommash Nv.26 (475 vida, 54 ataque, 1215 XP). Los campamentos orcos salvajes ya no nacen en la campiña de ningún pueblo: sólo en Campos/Frontera (en Puerto Alba, Nv.7–9). Fauna de farmeo propia por zona (lobos y jabalíes, cabras en la montaña) que se mezcla en la campiña/campos de cada pueblo, y fauna en los pases de montaña de Forja Alta (elevación ≤0,64). El nombre muestra el nivel («Lobo gris Nv.3») en la píldora de objetivo, el toast, la etiqueta sobre el bicho y el registro; píldora de zona arriba a la izquierda («⚓ Campiña de Puerto Alba · Nv.1–3») que se pone roja con «⚠️ Peligro» y avisa con toast + registro al entrar a una zona de nivel mucho mayor (enfriamiento 60 s), y se pone verde en zona tranquila.
+- **Ataque y defensa** (2026-12-26): ataque sin arma 5 + (nivel−1) (antes 5 + 2×nivel) y el bono del arma crece ×(1 + 0,15×(nivel−1)); XP para subir ×1,35 por nivel (antes ×1,5). Defensa por mitigación: daño recibido × def/(def+15) (cuero 11 → −42 %, placas con escudo 17 → −53 %, tope práctica ~67 % a 30). El panel de Personaje muestra el porcentaje. Guardados viejos compatibles (bichos sin nivel toman Nv.1, `xpToNext` viejo se respeta).
 
 ### Estética y mundo visual (hecho 2026-12-24/25)
 - Terreno, pisos de pueblos, montañas y cumbres nevadas con relieve natural (sin efecto ladrillo)
@@ -68,10 +70,8 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 
 ## 3. Próximas prioridades (orden sugerido)
 
-### A — Balance de combate y progresión (pedido del usuario, 2026-12-26)
-1. **Nivelar monstruos por zona:** hoy todos tienen más o menos el mismo poder; se puede matar orcos (incluido Grommash) sin arma y sin curarse. Definir bandas de nivel por región (ej. Puerto Alba y alrededores 1–20, Lórien 15–30, Krag-Mor 25–40, Forja Alta 35–50, o mezcladas) y escalar vida, ataque y XP de cada especie según su banda. Que el arma y la armadura importen de verdad.
-2. **Zonas de farmeo cercanas:** que cada ciudad tenga fauna y campamentos de su nivel alrededor, para no cruzar el mundo entero para subir.
-3. **Revisar ataque del jugador sin arma** (5 + 2 por nivel) y la defensa, que con 0 de armadura casi no se nota.
+### A — Balance de combate y progresión (hecho 2026-12-26)
+Nivelación por zonas, fauna de farmeo cerca de cada pueblo, ataque sin arma y defensa: ver «Monstruos nivelados por zona» y «Ataque y defensa» en Estado actual. Pendiente para más adelante: sumar fauna de farmeo propia a las tierras salvajes (hoy manda el bioma) y revisar el costo de la magia a nivel alto.
 
 ### B — Capacidad y peso (idea del usuario, 2026-12-26)
 1. **Sistema de capacidad tipo Tibia:** cada ítem pesa y la mochila tiene un límite de carga; pasarse no deja llevar más. Las armaduras pesadas pesan más y los tanques tendrían más capacidad. El peso de la armadura ya resta velocidad (tope 15 %); evaluar si la carga total también afecta el paso o solo limita.
@@ -92,7 +92,12 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 2. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
 3. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
 
-### F — Contenido e historia (más adelante)
+### F — Próxima pasada visual (guía Pixelblog 65 de Slynyrd, Game Boy Color; idea del usuario, 2026-12-26)
+1. **Techo en dos capas:** separar la fila de arriba de los techos en su propia capa para que los sprites (y los árboles) pasen por detrás y dé sensación de profundidad en Puerto Alba, Lórien y Forja Alta.
+2. **Ciclo de caminata de 3 fotogramas por dirección** (uno repetido, ~200 ms por fotograma), que sirve para caminar, correr y quedar quieto; alternativa más liviana para NPCs y bichos.
+3. **Árboles como objeto entero superpuesto** para variar el bosque de Lórien, y **variantes de pasto** para que no se note la repetición del tile.
+
+### G — Contenido e historia (más adelante)
 1. Capítulos 5+ de campaña, nuevos jefes de región.
 2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
@@ -108,6 +113,6 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 ---
 
 ## 5. Idea de sesión siguiente
-Arrancamos por **nivelar los monstruos por zona** (bandas de nivel y zonas de farmeo cerca de cada ciudad). Después, **capacidad y peso**, **más transporte y monturas**, y **base propia con trasplante de plantas**.
+Ya quedó la nivelación por zonas. Seguimos por **capacidad y peso** (sistema tipo Tibia), después **más transporte y monturas**, y **base propia con trasplante de plantas**.
 
 Cuando vuelvas, decime por cuál arrancamos.
