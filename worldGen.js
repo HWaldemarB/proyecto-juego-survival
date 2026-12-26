@@ -85,6 +85,10 @@ export function sampleLocalTile(lat, lon) {
       isPass = true;
       walkable = true;
       if (micro2 < 0.08) feature = 'pebble';
+      else if (micro2 > 0.92 && (base.biome.includes('Bosque') || base.biome.includes('Pradera') || base.biome.includes('Estepa') || base.biome.includes('Sabana') || base.biome.includes('Matorral'))) {
+        /* claros templados de pie de monte (p. ej. el bosque que rodea Lórien) */
+        feature = micro2 > 0.97 ? 'flax' : 'cotton';
+      }
     } else if ((base.elev > 0.56 && micro > 0.52) || (base.elev <= 0.56 && base.elev > 0.43 && micro > 0.56)) {
       walkable = false;
       feature = 'cliff_wall';
@@ -104,6 +108,7 @@ export function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Pantano / Humedal') {
     if (micro > 0.78) feature = 'swampTree';
     else if (micro > 0.56) feature = 'reeds';
+    else if (micro > 0.52) feature = micro2 > 0.45 ? 'flax' : 'cotton';
     else if (micro2 > 0.88) feature = 'mushroom';
     else if (micro2 < 0.05) feature = 'twig';
   } else if (base.biome.includes('Selva') || base.biome.includes('Bosque')) {
@@ -111,6 +116,9 @@ export function sampleLocalTile(lat, lon) {
       feature = base.tempC < 9 ? 'pine' : micro2 > 0.65 ? 'birch' : 'tree';
     } else if (micro > 0.63) {
       feature = micro2 > 0.5 ? 'berryBush' : 'mushroom';
+    } else if (micro > 0.585) {
+      /* claros de sotobosque con algodón y lino silvestres */
+      feature = micro2 > 0.5 ? 'cotton' : 'flax';
     } else if (micro2 > 0.93) {
       feature = 'twig';
     } else if (micro2 < 0.04) {
@@ -126,6 +134,7 @@ export function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Sabana' || base.biome === 'Matorral Seco') {
     if (micro > 0.88) feature = 'acacia';
     else if (micro2 > 0.91) feature = 'spice_bush';
+    else if (micro > 0.82) feature = micro2 > 0.55 ? 'cotton' : 'flax';
     else if (micro > 0.76) feature = 'berryBush';
     else if (micro2 > 0.94) feature = 'pebble';
     else if (micro2 < 0.04) feature = 'twig';
@@ -133,6 +142,7 @@ export function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Pradera / Pampa' || base.biome === 'Estepa Templada') {
     if (micro > 0.94) feature = micro2 > 0.5 ? 'birch' : 'tree';
     else if (micro > 0.89) feature = 'berryBush';
+    else if (micro > 0.855) feature = micro2 > 0.5 ? 'flax' : 'cotton';
     else if (micro2 > 0.94) feature = 'twig';
     else if (micro2 < 0.05) feature = 'pebble';
     else if (micro2 > 0.62) feature = 'grass';
@@ -140,6 +150,7 @@ export function sampleLocalTile(lat, lon) {
     if (micro > 0.92 && base.tempC > 16) feature = 'palm';
     else if (micro2 > 0.90) feature = 'rock';
     else if (micro2 > 0.83) feature = 'pebble';
+    else if (micro > 0.78 && micro2 > 0.55 && base.tempC > 12) feature = micro2 > 0.78 ? 'flax' : 'cotton';
     else if (micro < 0.04) feature = 'twig';
   } else if (base.biome === 'Desierto Árido') {
     if (micro > 0.91) feature = 'cactus';

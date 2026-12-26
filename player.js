@@ -114,6 +114,8 @@ export function describeTile(tile) {
     berryBush: ' con arbusto de bayas',
     mushroom: ' con hongos silvestres',
     reeds: ' con juncales',
+    cotton: ' con matas de algodón',
+    flax: ' con lino en flor',
     cactus: ' con un cactus del desierto',
     twig: ' con una ramita caída',
     pebble: ' con piedritas sueltas'
@@ -480,7 +482,8 @@ export const TRADE_DEFS = [
   { key: 'fishing', name: 'Pesca', icon: '🎣' },
   { key: 'smithing', name: 'Herrería', icon: '⚒️' },
   { key: 'alchemy', name: 'Alquimia', icon: '🧪' },
-  { key: 'cooking', name: 'Cocina', icon: '🍳' }
+  { key: 'cooking', name: 'Cocina', icon: '🍳' },
+  { key: 'textil', name: 'Textil', icon: '🧵' }
 ];
 
 export function getWeaponType(inv, itemsMap = null) {
@@ -746,10 +749,10 @@ export function getPlayerAttackDamage(player, inv) {
   return dmg;
 }
 
-export function getSpellDamage(player, branch = 'arcane') {
+export function getSpellDamage(player, branch = 'arcane', bonus = 0) {
   ensurePlayerSkills(player);
   const mLvl = player.skills[branch]?.level || 1;
-  let dmg = 7 + (mLvl - 1) * 2 + Math.floor((player.level - 1) * 1.5);
+  let dmg = 7 + (mLvl - 1) * 2 + Math.floor((player.level - 1) * 1.5) + (bonus || 0);
   const stanceMul = getStanceAttackMultiplier(player);
   if (stanceMul !== 1) dmg = Math.max(1, Math.round(dmg * stanceMul));
   return dmg;

@@ -65,7 +65,11 @@ export function buildSavePayload(state, factionState) {
       depot: { ...state.inventory.depot },
       equippedTool: state.inventory.equippedTool,
       equippedWeapon: state.inventory.equippedWeapon,
-      equippedArmor: state.inventory.equippedArmor
+      equippedHead: state.inventory.equippedHead || null,
+      equippedArmor: state.inventory.equippedArmor,
+      equippedLegs: state.inventory.equippedLegs || null,
+      equippedBoots: state.inventory.equippedBoots || null,
+      equippedShield: state.inventory.equippedShield || null
     },
     worldState: {
       nodes: { ...(state.worldState?.nodes || {}) },

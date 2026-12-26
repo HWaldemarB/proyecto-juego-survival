@@ -44,6 +44,7 @@ import {
   craftRecipe,
   getItemCount,
   getPlayerDefense,
+  getSpellPowerBonus,
   getSellPreview,
   toggleEquipItem,
   getNodeState,
@@ -1497,7 +1498,7 @@ function renderInventoryUI() {
             </button>`;
           }
           if (def.category === 'weapon' || def.category === 'tool' || def.category === 'armor') {
-            const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id;
+            const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id || inv.equippedHead === id || inv.equippedLegs === id || inv.equippedBoots === id || inv.equippedShield === id;
             return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'}">
               ${isEq ? '<span class="inv-slot-eq">✓</span>' : ''}
               <span class="inv-slot-qty">${qty}</span>
@@ -2143,8 +2144,18 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo y néctar dorado. Compro bayas, hongos, juncos y carne.${ecoLine}`;
-    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne'];
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón y lino.${ecoLine}`;
+    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino'];
+    const sylvaTextil = [
+      { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
+      { id: 'fibra_lino', name: 'Hilado de Lino', price: 6 },
+      { id: 'tela_algodon', name: 'Tejido de Algodón', price: 10 },
+      { id: 'tela_lino', name: 'Tejido de Lino', price: 10 },
+      { id: 'tunica_lino', name: 'Túnica de Lino', price: 24 },
+      { id: 'capucha_lino', name: 'Capucha de Lino', price: 16 },
+      { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
+      { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -2168,7 +2179,18 @@ function openNpcModal(npc, feedback = null) {
           if (!state.player.knownRecipes.includes('pocion_vida')) state.player.knownRecipes.push('pocion_vida');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
         }
-      }] : [])
+      }] : []),
+      ...sylvaTextil.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `🧵 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧵 Textil.` };
+        }
+      }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
     descEl.textContent = `Arcos de madera viva y capas tejidas con hojas. Compro madera, juncos, pieles y plumas.${ecoLine}`;
@@ -4018,19 +4040,19 @@ function executeAbility(abilityId) {
   else if (ab.kind === 'instant_crush') dmg = Math.round(dmg * 1.55);
   else if (ab.kind === 'instant_shot') { dmg = Math.round(dmg * 1.5); projColor = '#fde047'; }
   else if (ab.kind === 'instant_nature_shot') {
-    dmg = getSpellDamage(state.player, 'nature') + 3;
+    dmg = getSpellDamage(state.player, 'nature', getSpellPowerBonus(state.inventory)) + 3;
     projColor = '#4ade80';
     const heal = Math.min(6, state.player.maxHp - state.player.hp);
     state.player.hp += heal;
     if (heal > 0) spawnFloatingText(`+${heal} 💚`, '#4ade80');
   } else if (ab.kind === 'instant_spark') {
-    dmg = getSpellDamage(state.player, 'arcane') + 2;
+    dmg = getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) + 2;
     projColor = '#38bdf8';
   } else if (ab.kind === 'instant_fireball') {
-    dmg = getSpellDamage(state.player, 'arcane') + 5;
+    dmg = getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) + 5;
     projColor = '#fb923c';
   } else if (ab.kind === 'instant_lightning') {
-    dmg = Math.round(getSpellDamage(state.player, 'arcane') * 1.55);
+    dmg = Math.round(getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) * 1.55);
     projColor = '#38bdf8';
   }
 

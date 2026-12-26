@@ -56,6 +56,8 @@ const VG_PAL = {
   coco: vgRamp(['#241610', '#3a2418', '#553620', '#704a2c', '#8a6038']),
   reed: vgRamp(['#1c2a14', '#2b3f1c', '#3d5624', '#52702c', '#6b8a36', '#8aa548', '#a9bf5f']),
   cattail: vgRamp(['#2a1a0e', '#432a16', '#5e3c1f', '#7a502a', '#96663a']),
+  cotton: vgRamp(['#85857a', '#a8a696', '#c9c6b5', '#e6e2d2', '#fbf8ee']),
+  flax: vgRamp(['#232558', '#38448f', '#5365ba', '#7e92df', '#b4c5f5']),
   outline: vgRamp(['#0a100e', '#080c0b'])
 };
 function vgRampIdx(ramp, t) {
@@ -516,6 +518,90 @@ function vgBuildReeds() {
   vgOutline(b, VG_PAL.outline[0]);
   return vgCanvas(b);
 }
+/* ================= Algodón (mata baja con cápsulas blancas) ================= */
+function vgCottonBoll(b, bx, by, full) {
+  const c = VG_PAL.cotton;
+  if (full) {
+    vgSet(b, bx, by, c[4]); vgSet(b, bx + 1, by, c[4]); vgSet(b, bx + 2, by, c[3]);
+    vgSet(b, bx, by + 1, c[4]); vgSet(b, bx + 1, by + 1, c[3]); vgSet(b, bx + 2, by + 1, c[2]);
+    vgSet(b, bx, by + 2, c[2]); vgSet(b, bx + 1, by + 2, c[1]);
+  } else {
+    /* cápsula abierta y vacía: solo el cáliz marrón y una hebra suelta */
+    vgSet(b, bx, by + 2, VG_PAL.bark[4]); vgSet(b, bx + 1, by + 2, VG_PAL.bark[3]);
+    vgSet(b, bx + 1, by + 1, VG_PAL.bark[5]);
+  }
+  vgSet(b, bx - 1, by + 2, VG_PAL.bark[4]); vgSet(b, bx + 2, by + 2, VG_PAL.bark[3]);
+  vgSet(b, bx - 1, by + 3, VG_PAL.bark[2]); vgSet(b, bx, by + 3, VG_PAL.bark[3]);
+  vgSet(b, bx + 1, by + 3, VG_PAL.bark[2]); vgSet(b, bx + 2, by + 3, VG_PAL.bark[1]);
+}
+function vgBuildCotton(depleted) {
+  const b = vgBuf();
+  const ramp = VG_PAL.leaf;
+  const o = depleted ? -0.16 : 0;
+  const blobs = [
+    [16, 23.6, 8.8, 5.2, 0.44 + o],
+    [9.2, 24.4, 4.8, 3.8, 0.48 + o],
+    [22.8, 24.4, 4.8, 3.8, 0.41 + o],
+    [12.6, 20.2, 5.4, 3.8, 0.57 + o],
+    [19.4, 20.2, 5.4, 3.8, 0.51 + o],
+    [16, 26.4, 7.2, 2.4, 0.35 + o]
+  ];
+  vgCanopy(b, blobs, ramp, 5.3);
+  if (!depleted) {
+    vgDab(b, 11, 15, 2, ramp, 8); vgDab(b, 17, 14, 2, ramp, 8); vgDab(b, 5, 21, 2, ramp, 6);
+  }
+  const bolls = [[9, 19], [14.5, 16.5], [20.5, 19.5], [12.5, 23.5], [18, 24.5], [23, 22], [7.5, 22.5]];
+  const list = depleted ? bolls.slice(0, 4) : bolls;
+  for (let i = 0; i < list.length; i++) {
+    const q = list[i];
+    vgCottonBoll(b, Math.round(q[0]), Math.round(q[1]), !depleted);
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Lino (varas altas con flor azul-violeta) ================= */
+function vgBuildFlax(depleted) {
+  const b = vgBuf();
+  const leaf = VG_PAL.reed;
+  const fl = VG_PAL.flax;
+  const stalks = [[6.5, 28, 11, -2.6], [9.5, 28, 15, -1.2], [12.6, 28, 19, -0.4], [16, 28, 21, 0.5], [19.4, 28, 18, 1.0], [22.6, 28, 14, 1.8], [25.6, 28, 10, 2.8]];
+  for (let i = 0; i < stalks.length; i++) {
+    const st = stalks[i];
+    const h = depleted ? Math.max(4, Math.round(st[2] * 0.42)) : st[2];
+    const x0 = st[0], y0 = st[1], bend = st[3];
+    for (let k = 0; k <= h; k++) {
+      const t = k / Math.max(1, h);
+      const x = Math.round(x0 + bend * t * t * 2.2);
+      const y = y0 - k;
+      vgSet(b, x, y, vgRampIdx(leaf, 0.5 + (i % 2) * 0.08 - t * 0.1));
+      if (k > 2 && k < h - 1) vgSet(b, x + 1, y, vgRampIdx(leaf, 0.3 + (i % 2) * 0.06));
+    }
+    const tipX = Math.round(x0 + bend * 2.2), tipY = y0 - h;
+    if (depleted) {
+      /* tallo cortado: punta seca y clara */
+      vgSet(b, tipX, tipY, VG_PAL.cotton[2]); vgSet(b, tipX + 1, tipY, leaf[4]);
+    } else {
+      /* flor azul-violeta de cinco pétalos en la punta */
+      vgSet(b, tipX - 1, tipY, fl[3]); vgSet(b, tipX, tipY - 1, fl[4]); vgSet(b, tipX + 1, tipY - 1, fl[3]);
+      vgSet(b, tipX + 2, tipY, fl[2]); vgSet(b, tipX + 1, tipY, fl[4]); vgSet(b, tipX, tipY, fl[3]);
+      vgSet(b, tipX - 1, tipY + 1, fl[1]); vgSet(b, tipX, tipY + 1, fl[2]); vgSet(b, tipX + 1, tipY + 1, fl[1]);
+      vgSet(b, tipX + 2, tipY + 1, fl[1]);
+      if (i % 2 === 0) { vgSet(b, tipX + 2, tipY + 3, fl[3]); vgSet(b, tipX + 3, tipY + 3, fl[2]); vgSet(b, tipX + 2, tipY + 4, fl[1]); }
+    }
+  }
+  /* hojas angostas en la base */
+  const blades = [[4.5, 28, 7, -2.6], [11, 28, 6, 3.2], [18, 28, 6, -2.8], [24, 28, 7, 2.8]];
+  for (let i = 0; i < blades.length; i++) {
+    const q = blades[i];
+    for (let k = 0; k < q[2]; k++) {
+      const t = k / q[2];
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k, vgRampIdx(leaf, t > 0.5 ? 0.64 : 0.44));
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k + 1, vgRampIdx(leaf, 0.3));
+    }
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
 /* ================= Cactus ================= */
 function vgCactusBar(b, x0, y0, x1, y1, hw, ramp, seed) {
   const vertical = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
@@ -683,7 +769,9 @@ const VG_SHADOW = {
   acacia: [0, 29.5, 12, 3.0, 0.28], palm: [0, 29.5, 10, 2.8, 0.28],
   bush: [0, 28, 10.5, 2.6, 0.26], bushDep: [0, 28, 10.5, 2.6, 0.26], reeds: [0, 29, 10, 2.2, 0.22],
   cactus: [0, 29.5, 7, 2.2, 0.26], mushroom: [0, 28.5, 8.5, 2.2, 0.24], twig: [0, 26.5, 8, 1.6, 0.20],
-  pebble: [0, 27.5, 7.5, 1.8, 0.22], stump: [0, 28, 8, 2.2, 0.24]
+  pebble: [0, 27.5, 7.5, 1.8, 0.22], stump: [0, 28, 8, 2.2, 0.24],
+  cotton: [0, 28, 9.5, 2.4, 0.24], cottonDep: [0, 28, 9.5, 2.4, 0.24],
+  flax: [0, 28.5, 8.5, 2.2, 0.22], flaxDep: [0, 28.5, 8.5, 2.2, 0.22]
 };
 /* Caché de sprites: se construyen una sola vez (48×72 lógicos) y se reutilizan */
 const VG_CACHE = new Map();
@@ -699,6 +787,10 @@ const VG_BUILDERS = {
   bush: () => vgBuildBush(false),
   bushDep: () => vgBuildBush(true),
   reeds: () => vgBuildReeds(),
+  cotton: () => vgBuildCotton(false),
+  cottonDep: () => vgBuildCotton(true),
+  flax: () => vgBuildFlax(false),
+  flaxDep: () => vgBuildFlax(true),
   cactus: () => vgBuildCactus(),
   mushroom: () => vgBuildMushroom(),
   twig: () => vgBuildTwig(),
@@ -771,6 +863,16 @@ export function drawCactus(ctx, x, y, s) {
 // Juncos / cañas de pantano y costa fluvial
 export function drawReeds(ctx, x, y, s) {
   vgDrawSprite(ctx, x, y, s, 'reeds');
+}
+
+// Matas de algodón con cápsulas blancas (variante agotada: cápsulas abiertas y vacías)
+export function drawCottonPlant(ctx, x, y, s, depleted = false) {
+  vgDrawSprite(ctx, x, y, s, depleted ? 'cottonDep' : 'cotton');
+}
+
+// Lino en flor: varas altas con flores azul-violeta (variante agotada: tallos cortados)
+export function drawFlaxPlant(ctx, x, y, s, depleted = false) {
+  vgDrawSprite(ctx, x, y, s, depleted ? 'flaxDep' : 'flax');
 }
 
 // Arbusto de bayas (variante agotada: sin frutos y con ramitas peladas)

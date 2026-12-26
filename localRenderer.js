@@ -32,7 +32,9 @@ import {
   mtnTundraColor,
   mtnTundraDetail,
   drawCactus,
+  drawCottonPlant,
   drawFaunaSprite,
+  drawFlaxPlant,
   drawMushroom,
   drawPebble,
   drawReeds,
@@ -986,6 +988,12 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             break;
           case 'berryBush':
             drawBerryBush(ctx, screenX, screenY, tileSize, nodeState.depleted);
+            break;
+          case 'cotton':
+            drawCottonPlant(ctx, screenX, screenY, tileSize, nodeState.depleted);
+            break;
+          case 'flax':
+            drawFlaxPlant(ctx, screenX, screenY, tileSize, nodeState.depleted);
             break;
           case 'mushroom':
             if (!nodeState.depleted) drawMushroom(ctx, screenX, screenY, tileSize);

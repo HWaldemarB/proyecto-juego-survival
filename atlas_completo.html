@@ -1318,11 +1318,21 @@ html, body {
 
 .inv-slot-eq {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  color: #4ade80;
+  top: 2px;
+  left: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: rgba(20, 83, 45, 0.95);
+  border: 1px solid #4ade80;
+  color: #d1fae5;
   font-size: 10px;
   font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 .rpg-controls-cluster {
@@ -1945,6 +1955,7 @@ html, body {
               <button class="craft-cat-btn" data-craft-cat="tools">🪓 Herram.</button>
               <button class="craft-cat-btn" data-craft-cat="alchemy">🧪 Alquimia</button>
               <button class="craft-cat-btn" data-craft-cat="cooking">🍖 Cocina</button>
+              <button class="craft-cat-btn" data-craft-cat="textil">🧵 Textil</button>
             </div>
             <div id="craftList" class="craft-list"></div>
           </div>
@@ -2554,11 +2565,6 @@ function classifyBiome(elevData, climateData, hydroData) {
 
 // === worldGen.js ===
 
-
-
-
-
-
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
 
@@ -2568,6 +2574,7 @@ const MAX_LOCAL_CACHE = 12000;
 function getZoomBucket(zoom) {
   return zoom < 3 ? 0 : zoom < 8 ? 1 : 2;
 }
+
 function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
   const wLon = wrapLon(lon);
   const qLat = Math.round(lat * 10000);
@@ -2638,6 +2645,10 @@ function sampleLocalTile(lat, lon) {
       isPass = true;
       walkable = true;
       if (micro2 < 0.08) feature = 'pebble';
+      else if (micro2 > 0.92 && (base.biome.includes('Bosque') || base.biome.includes('Pradera') || base.biome.includes('Estepa') || base.biome.includes('Sabana') || base.biome.includes('Matorral'))) {
+        /* claros templados de pie de monte (p. ej. el bosque que rodea Lórien) */
+        feature = micro2 > 0.97 ? 'flax' : 'cotton';
+      }
     } else if ((base.elev > 0.56 && micro > 0.52) || (base.elev <= 0.56 && base.elev > 0.43 && micro > 0.56)) {
       walkable = false;
       feature = 'cliff_wall';
@@ -2657,6 +2668,7 @@ function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Pantano / Humedal') {
     if (micro > 0.78) feature = 'swampTree';
     else if (micro > 0.56) feature = 'reeds';
+    else if (micro > 0.52) feature = micro2 > 0.45 ? 'flax' : 'cotton';
     else if (micro2 > 0.88) feature = 'mushroom';
     else if (micro2 < 0.05) feature = 'twig';
   } else if (base.biome.includes('Selva') || base.biome.includes('Bosque')) {
@@ -2664,6 +2676,9 @@ function sampleLocalTile(lat, lon) {
       feature = base.tempC < 9 ? 'pine' : micro2 > 0.65 ? 'birch' : 'tree';
     } else if (micro > 0.63) {
       feature = micro2 > 0.5 ? 'berryBush' : 'mushroom';
+    } else if (micro > 0.585) {
+      /* claros de sotobosque con algodón y lino silvestres */
+      feature = micro2 > 0.5 ? 'cotton' : 'flax';
     } else if (micro2 > 0.93) {
       feature = 'twig';
     } else if (micro2 < 0.04) {
@@ -2679,6 +2694,7 @@ function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Sabana' || base.biome === 'Matorral Seco') {
     if (micro > 0.88) feature = 'acacia';
     else if (micro2 > 0.91) feature = 'spice_bush';
+    else if (micro > 0.82) feature = micro2 > 0.55 ? 'cotton' : 'flax';
     else if (micro > 0.76) feature = 'berryBush';
     else if (micro2 > 0.94) feature = 'pebble';
     else if (micro2 < 0.04) feature = 'twig';
@@ -2686,6 +2702,7 @@ function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Pradera / Pampa' || base.biome === 'Estepa Templada') {
     if (micro > 0.94) feature = micro2 > 0.5 ? 'birch' : 'tree';
     else if (micro > 0.89) feature = 'berryBush';
+    else if (micro > 0.855) feature = micro2 > 0.5 ? 'flax' : 'cotton';
     else if (micro2 > 0.94) feature = 'twig';
     else if (micro2 < 0.05) feature = 'pebble';
     else if (micro2 > 0.62) feature = 'grass';
@@ -2693,6 +2710,7 @@ function sampleLocalTile(lat, lon) {
     if (micro > 0.92 && base.tempC > 16) feature = 'palm';
     else if (micro2 > 0.90) feature = 'rock';
     else if (micro2 > 0.83) feature = 'pebble';
+    else if (micro > 0.78 && micro2 > 0.55 && base.tempC > 12) feature = micro2 > 0.78 ? 'flax' : 'cotton';
     else if (micro < 0.04) feature = 'twig';
   } else if (base.biome === 'Desierto Árido') {
     if (micro > 0.91) feature = 'cactus';
@@ -3438,10 +3456,13 @@ const RESOURCE_CATALOG = {
   bayas_silvestres: { id: 'bayas_silvestres', name: 'Bayas Silvestres', category: 'Alimento' },
   hongo_humedo: { id: 'hongo_humedo', name: 'Hongo Comestible', category: 'Alimento' },
   junco_fibra: { id: 'junco_fibra', name: 'Juncos / Fibra Vegetal', category: 'Fibra' },
+  algodon_silvestre: { id: 'algodon_silvestre', name: 'Algodón Silvestre', category: 'Fibra' },
+  lino_silvestre: { id: 'lino_silvestre', name: 'Lino en Flor', category: 'Fibra' },
   pulpa_cactus: { id: 'pulpa_cactus', name: 'Pulpa de Cactus (Agua)', category: 'Alimento' },
   agua_dulce: { id: 'agua_dulce', name: 'Agua Dulce', category: 'Agua' },
   sal_marina: { id: 'sal_marina', name: 'Agua Salada / Pesca', category: 'Agua' }
 };
+
 function getTileResource(tile) {
   if (tile.isRiver || tile.isLake) return RESOURCE_CATALOG.agua_dulce;
   if (tile.elev <= 0 && !tile.isAnomaly) return RESOURCE_CATALOG.sal_marina;
@@ -3458,6 +3479,8 @@ function getTileResource(tile) {
     case 'berryBush': return RESOURCE_CATALOG.bayas_silvestres;
     case 'mushroom': return RESOURCE_CATALOG.hongo_humedo;
     case 'reeds': return RESOURCE_CATALOG.junco_fibra;
+    case 'cotton': return RESOURCE_CATALOG.algodon_silvestre;
+    case 'flax': return RESOURCE_CATALOG.lino_silvestre;
     case 'cactus': return RESOURCE_CATALOG.pulpa_cactus;
     case 'twig': return RESOURCE_CATALOG.ramita_suelo;
     case 'pebble': return RESOURCE_CATALOG.piedrita_suelo;
@@ -3554,7 +3577,11 @@ function buildSavePayload(state, factionState) {
       depot: { ...state.inventory.depot },
       equippedTool: state.inventory.equippedTool,
       equippedWeapon: state.inventory.equippedWeapon,
-      equippedArmor: state.inventory.equippedArmor
+      equippedHead: state.inventory.equippedHead || null,
+      equippedArmor: state.inventory.equippedArmor,
+      equippedLegs: state.inventory.equippedLegs || null,
+      equippedBoots: state.inventory.equippedBoots || null,
+      equippedShield: state.inventory.equippedShield || null
     },
     worldState: {
       nodes: { ...(state.worldState?.nodes || {}) },
@@ -3605,6 +3632,7 @@ function clearSavedGame() {
 
 
 // === player.js ===
+
 function metersToZLevel(meters) {
   if (meters <= 350) return 7;
   if (meters <= 750) return 6;
@@ -3612,6 +3640,7 @@ function metersToZLevel(meters) {
   if (meters <= 2200) return 4;
   return 3;
 }
+
 function createPlayer(lat, lon) {
   return {
     name: 'Explorador',
@@ -3684,6 +3713,7 @@ function createPlayer(lat, lon) {
     coord: { lat, lon }
   };
 }
+
 function describeTile(tile) {
   const z = metersToZLevel(tile.meters);
   const res = getTileResource(tile);
@@ -3716,6 +3746,8 @@ function describeTile(tile) {
     berryBush: ' con arbusto de bayas',
     mushroom: ' con hongos silvestres',
     reeds: ' con juncales',
+    cotton: ' con matas de algodón',
+    flax: ' con lino en flor',
     cactus: ' con un cactus del desierto',
     twig: ' con una ramita caída',
     pebble: ' con piedritas sueltas'
@@ -3723,6 +3755,7 @@ function describeTile(tile) {
   const featText = featNames[tile.feature] || '';
   return `Ves ${tile.biome.toLowerCase()}${featText} (${tile.meters} m, Z:${z}).${resTag}`;
 }
+
 function hasColdProtection(inv) {
   if (!inv) return false;
   return (
@@ -3732,6 +3765,7 @@ function hasColdProtection(inv) {
     (inv.bag?.chaleco_lobo || 0) > 0
   );
 }
+
 function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) {
   const deltaMeters = nextTile.meters - currTile.meters;
   const nextZ = metersToZLevel(nextTile.meters);
@@ -3861,11 +3895,13 @@ function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) 
     status
   };
 }
+
 function restPlayer(player) {
   player.stamina = player.maxStamina;
   player.mana = player.maxMana;
   player.lastStatus = 'Descansado';
 }
+
 const SKILL_DEFS = [
   { key: 'sword', name: 'Espada', icon: '⚔️' },
   { key: 'mace', name: 'Maza', icon: '🔨' },
@@ -3875,6 +3911,7 @@ const SKILL_DEFS = [
   { key: 'nature', name: 'Mag. Natural', icon: '🌿' },
   { key: 'arcane', name: 'Mag. Elemental', icon: '🔮' }
 ];
+
 const WEAPON_TYPE_META = {
   unarmed: { label: 'Sin arma', icon: '✊' },
   sword: { label: 'Espada', icon: '⚔️' },
@@ -3884,6 +3921,7 @@ const WEAPON_TYPE_META = {
   nature: { label: 'Vara (Druida)', icon: '🌿' },
   arcane: { label: 'Báculo (Mago)', icon: '🔮' }
 };
+
 const ABILITY_CATALOG = {
   corte_preciso: {
     id: 'corte_preciso',
@@ -4068,6 +4106,7 @@ const ABILITY_CATALOG = {
     teacherHint: 'Chamán Orco (tregua) o Lyra (26 💰)'
   }
 };
+
 const TRADE_DEFS = [
   { key: 'gathering', name: 'Recolección', icon: '🌿' },
   { key: 'logging', name: 'Tala', icon: '🪓' },
@@ -4075,8 +4114,10 @@ const TRADE_DEFS = [
   { key: 'fishing', name: 'Pesca', icon: '🎣' },
   { key: 'smithing', name: 'Herrería', icon: '⚒️' },
   { key: 'alchemy', name: 'Alquimia', icon: '🧪' },
-  { key: 'cooking', name: 'Cocina', icon: '🍳' }
+  { key: 'cooking', name: 'Cocina', icon: '🍳' },
+  { key: 'textil', name: 'Textil', icon: '🧵' }
 ];
+
 function getWeaponType(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return 'unarmed';
   const wId = inv.equippedWeapon;
@@ -4089,6 +4130,7 @@ function getWeaponType(inv, itemsMap = null) {
   if (wId === 'baculo_elemental' || wId === 'baculo_igneo') return 'arcane';
   return 'unarmed';
 }
+
 function getInnateAbilityForWeapon(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return null;
   const wId = inv.equippedWeapon;
@@ -4098,6 +4140,7 @@ function getInnateAbilityForWeapon(inv, itemsMap = null) {
   if (wId === 'baculo_igneo') return 'bola_fuego';
   return null;
 }
+
 function getAvailableAbilitiesForWeapon(player, inv, itemsMap = null) {
   ensurePlayerSkills(player);
   const wType = getWeaponType(inv, itemsMap);
@@ -4114,6 +4157,7 @@ function getAvailableAbilitiesForWeapon(player, inv, itemsMap = null) {
   }
   return out;
 }
+
 function ensurePlayerSkills(player) {
   if (!player) return;
   if (!player.skills || typeof player.skills !== 'object') player.skills = {};
@@ -4196,6 +4240,7 @@ function ensurePlayerSkills(player) {
   if (typeof player.orcsSlain !== 'number') player.orcsSlain = 0;
   if (typeof player.orcsClaimed !== 'number') player.orcsClaimed = 0;
 }
+
 function grantTradeXp(player, tradeKey, amount = 6) {
   ensurePlayerSkills(player);
   const tr = player.trades[tradeKey];
@@ -4209,9 +4254,11 @@ function grantTradeXp(player, tradeKey, amount = 6) {
   }
   return { leveledUp, level: tr.level, tradeKey };
 }
+
 function getSkillXpToNext(level = 1) {
   return 20 + (level - 1) * 15;
 }
+
 function grantSkillXp(player, skillKey, amount = 5) {
   ensurePlayerSkills(player);
   const sk = player.skills[skillKey];
@@ -4230,11 +4277,13 @@ function grantSkillXp(player, skillKey, amount = 5) {
   }
   return { leveledUp, level: sk.level, skillKey };
 }
+
 function getWeaponSkillKey(inv) {
   if (!inv) return null;
   const wt = getWeaponType(inv);
   return wt === 'unarmed' ? null : wt;
 }
+
 function getShieldDefenseBonus(player, inv) {
   if (!inv || (!inv.equippedShield && inv.equippedArmor !== 'escudo_madera')) return 0;
   ensurePlayerSkills(player);
@@ -4279,6 +4328,10 @@ function getStanceAttackMultiplier(player) {
   return getFightStance(player).atkMul;
 }
 
+/**
+ * Bonus (o penalización) de defensa por estancia.
+ * Con escudo equipado el modo defensivo rinde más; el ofensivo es más arriesgado.
+ */
 function getStanceDefenseBonus(player, inv) {
   const stance = getFightStance(player);
   const hasShield = Boolean(inv?.equippedShield || inv?.equippedArmor === 'escudo_madera');
@@ -4302,6 +4355,7 @@ function getPlayerAttackRange(inv, player = null) {
   if (wt === 'arcane' || wt === 'nature') return 4.6;
   return 1.65;
 }
+
 function getPlayerAttackDamage(player, inv) {
   ensurePlayerSkills(player);
   let dmg = 5 + (player.level - 1) * 2;
@@ -4326,19 +4380,22 @@ function getPlayerAttackDamage(player, inv) {
   if (stanceMul !== 1) dmg = Math.max(1, Math.round(dmg * stanceMul));
   return dmg;
 }
-function getSpellDamage(player, branch = 'arcane') {
+
+function getSpellDamage(player, branch = 'arcane', bonus = 0) {
   ensurePlayerSkills(player);
   const mLvl = player.skills[branch]?.level || 1;
-  let dmg = 7 + (mLvl - 1) * 2 + Math.floor((player.level - 1) * 1.5);
+  let dmg = 7 + (mLvl - 1) * 2 + Math.floor((player.level - 1) * 1.5) + (bonus || 0);
   const stanceMul = getStanceAttackMultiplier(player);
   if (stanceMul !== 1) dmg = Math.max(1, Math.round(dmg * stanceMul));
   return dmg;
 }
+
 function getHealSpellAmount(player) {
   ensurePlayerSkills(player);
   const nLvl = player.skills.nature?.level || 1;
   return 22 + (nLvl - 1) * 5;
 }
+
 function grantXp(player, amount) {
   player.xp += amount;
   let leveledUp = false;
@@ -4352,6 +4409,8 @@ function grantXp(player, amount) {
   }
   return { leveledUp, level: player.level };
 }
+
+
 function getAbilityEstimatedEffect(player, inv, ab) {
   if (!ab) return '';
   ensurePlayerSkills(player);
@@ -4591,6 +4650,7 @@ function claimSideReward(contractId, player, inv, grantXpFn, adjustRepFn) {
 /**
  * Sistema de inventario, recolección con límites por nodo, crafteo básico y comercio con NPCs.
  */
+
 const ITEMS = {
   ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', sellPrice: 1 },
   piedra: { id: 'piedra', name: 'Piedra', icon: '🪨', category: 'material', sellPrice: 2 },
@@ -4641,8 +4701,19 @@ const ITEMS = {
   perla_coral: { id: 'perla_coral', name: 'Perla del Coral', icon: '🐚', category: 'resource', sellPrice: 12 },
   tonico_colmillo: { id: 'tonico_colmillo', name: 'Tónico de Colmillo', icon: '🧬', category: 'consumable', healHp: 55, feedHunger: 20, restoreMana: 14, sellPrice: 8 },
   equipo_escalada: { id: 'equipo_escalada', name: 'Cuerda y Crampones', icon: '🧗', category: 'tool', sellPrice: 18 },
-  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 }
+  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 },
+  algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
+  lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
+  fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
+  fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
+  tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
+  tela_lino: { id: 'tela_lino', name: 'Tela de Lino', icon: '🧵', category: 'material', desc: 'Tela fresca y liviana, base de las vestiduras de mago.', sellPrice: 12 },
+  tunica_lino: { id: 'tunica_lino', name: 'Túnica de Lino', icon: '👘', category: 'armor', equipSlot: 'body', defense: 2, spellPower: 1, desc: 'Vestidura liviana de mago (+2 🛡️, +1 ✨ poder mágico).', sellPrice: 34 },
+  capucha_lino: { id: 'capucha_lino', name: 'Capucha de Lino', icon: '👒', category: 'armor', equipSlot: 'head', defense: 1, spellPower: 1, desc: 'Capucha que canaliza el maná (+1 🛡️, +1 ✨ poder mágico).', sellPrice: 20 },
+  pantalon_lino: { id: 'pantalon_lino', name: 'Pantalón de Lino', icon: '👖', category: 'armor', equipSlot: 'legs', defense: 2, desc: 'Pantalón liviano y resistente (+2 🛡️).', sellPrice: 24 },
+  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 }
 };
+
 const CRAFT_RECIPES = [
   {
     id: 'flecha',
@@ -4910,10 +4981,93 @@ const CRAFT_RECIPES = [
     repeatable: false,
     desc: 'Permite cruzar lagos profundos y ríos',
     cost: { madera: 4, junco: 3, ramita: 2 }
+  },
+  /* ---------- Oficio Textil: algodón / lino → fibra → tela → vestiduras de mago ---------- */
+  {
+    id: 'fibra_algodon',
+    name: 'Hilado de Algodón',
+    icon: '🧶',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (6 💰)',
+    desc: '2 ☁️ Algodón → 1 Fibra de Algodón',
+    cost: { algodon: 2 }
+  },
+  {
+    id: 'fibra_lino',
+    name: 'Hilado de Lino',
+    icon: '🧶',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (6 💰)',
+    desc: '2 🌾 Lino → 1 Fibra de Lino',
+    cost: { lino: 2 }
+  },
+  {
+    id: 'tela_algodon',
+    name: 'Tejido de Algodón',
+    icon: '🧵',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (10 💰)',
+    desc: '2 Fibra de Algodón → 1 Tela de Algodón',
+    cost: { fibra_algodon: 2 }
+  },
+  {
+    id: 'tela_lino',
+    name: 'Tejido de Lino',
+    icon: '🧵',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (10 💰)',
+    desc: '2 Fibra de Lino → 1 Tela de Lino',
+    cost: { fibra_lino: 2 }
+  },
+  {
+    id: 'tunica_lino',
+    name: 'Túnica de Lino',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Vestidura de mago (+2 🛡️, +1 ✨ poder mágico)',
+    cost: { tela_lino: 2, tela_algodon: 1 }
+  },
+  {
+    id: 'capucha_lino',
+    name: 'Capucha de Lino',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (16 💰)',
+    desc: 'Capucha de mago (+1 🛡️, +1 ✨ poder mágico)',
+    cost: { tela_lino: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'pantalon_lino',
+    name: 'Pantalón de Lino',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (18 💰)',
+    desc: 'Pantalón liviano (+2 🛡️)',
+    cost: { tela_lino: 2 }
+  },
+  {
+    id: 'botas_lino',
+    name: 'Botas de Lino',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (14 💰)',
+    desc: 'Botas livianas (+1 🛡️)',
+    cost: { tela_lino: 1, tela_algodon: 1 }
   }
 ];
+
 const REGEN_MINUTES = 360; // 6 horas de juego para regenerar un nodo agotado
 const FISHING_NODE_USES = 3;
+
 const GATHERABLE_FEATURES = new Set([
   'twig',
   'pebble',
@@ -4926,6 +5080,8 @@ const GATHERABLE_FEATURES = new Set([
   'mine_shaft',
   'high_mine',
   'spice_bush',
+  'cotton',
+  'flax',
   'tree',
   'birch',
   'pine',
@@ -4935,6 +5091,7 @@ const GATHERABLE_FEATURES = new Set([
 ]);
 
 const TREE_FEATURES = new Set(['tree', 'birch', 'pine', 'swampTree', 'acacia', 'palm']);
+
 function getMaxUsesForFeature(feature, hasAxe = false) {
   if (feature === 'twig' || feature === 'pebble') return 1;
   if (feature === 'mushroom') return 2;
@@ -4946,12 +5103,15 @@ function getMaxUsesForFeature(feature, hasAxe = false) {
   if (feature === 'mine_shaft') return 5;
   if (feature === 'high_mine') return 5;
   if (feature === 'spice_bush') return 3;
+  if (feature === 'cotton' || feature === 'flax') return 3;
   if (TREE_FEATURES.has(feature)) return hasAxe ? 4 : 2;
   return 0;
 }
+
 function isFishingWaterTile(tile) {
   return Boolean(tile && ((tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake));
 }
+
 function createInventoryState() {
   return {
     gold: 25,
@@ -4969,6 +5129,7 @@ function createInventoryState() {
     equippedShield: null
   };
 }
+
 function ensureInventorySlots(inv) {
   if (!inv || typeof inv !== 'object') return inv;
   if (inv.equippedHead === undefined) inv.equippedHead = null;
@@ -4984,13 +5145,16 @@ function ensureInventorySlots(inv) {
   }
   return inv;
 }
+
 function getItemCount(container, itemId) {
   return (container && container[itemId]) || 0;
 }
+
 function addItem(container, itemId, qty = 1) {
   if (qty <= 0) return;
   container[itemId] = (container[itemId] || 0) + qty;
 }
+
 function removeItem(container, itemId, qty = 1) {
   const curr = getItemCount(container, itemId);
   if (curr < qty) return false;
@@ -4999,6 +5163,7 @@ function removeItem(container, itemId, qty = 1) {
   else container[itemId] = next;
   return true;
 }
+
 function getNodeState(inv, worldState, tile, totalMinutes = 0) {
   const isFishingSpot = isFishingWaterTile(tile);
   if (!tile || (!GATHERABLE_FEATURES.has(tile.feature) && !isFishingSpot)) {
@@ -5038,6 +5203,7 @@ function getNodeState(inv, worldState, tile, totalMinutes = 0) {
     key
   };
 }
+
 function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) {
   if (!tile) return { ok: false, msg: 'No hay nada para recolectar aquí' };
 
@@ -5063,6 +5229,10 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
   const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
   const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
   const node = getNodeState(inv, worldState, tile, totalMinutes);
+  const PICK_REQUIRED_FEATURES = new Set(['rock', 'quarry_rock', 'iron_vein', 'mine_shaft', 'high_mine']);
+  if (PICK_REQUIRED_FEATURES.has(f) && !hasPick) {
+    return { ok: false, needPick: true, msg: 'Necesitás un ⛏️ Pico (de Piedra o de Hierro) para picar roca, vetas y minas' };
+  }
   if (node.depleted) {
     return {
       ok: false,
@@ -5143,54 +5313,39 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
     return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra` };
   }
   if (f === 'rock' || f === 'quarry_rock') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = (f === 'quarry_rock' ? 3 : 2) + tradeBonus('mining');
-      addItem(inv.bag, 'piedra', qty);
-      let extraIron = '';
-      if (f === 'quarry_rock' || Math.random() < 0.45) {
-        addItem(inv.bag, 'mineral_hierro', 1);
-        extraIron = ' + 1 🪨 Mineral de Hierro';
-      }
-      if (player) grantTradeXp(player, 'mining', 5);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotada)';
-      return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra${extraIron}${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = (f === 'quarry_rock' ? 3 : 2) + tradeBonus('mining');
+    addItem(inv.bag, 'piedra', qty);
+    let extraIron = '';
+    if (f === 'quarry_rock' || Math.random() < 0.45) {
+      addItem(inv.bag, 'mineral_hierro', 1);
+      extraIron = ' + 1 🪨 Mineral de Hierro';
     }
-    addItem(inv.bag, 'piedra', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; fabricá Pico)` : ' (agotada)';
-    return { ok: true, itemId: 'piedra', qty: 1, msg: `+1 🪨 Piedra${leftTxt}` };
+    if (player) grantTradeXp(player, 'mining', 5);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotada)';
+    return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra${extraIron}${leftTxt}` };
   }
   if (f === 'high_mine') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = 2 + tradeBonus('mining');
-      addItem(inv.bag, 'hierro_enano', qty);
-      addItem(inv.bag, 'mineral_hierro', 1);
-      if (player) grantTradeXp(player, 'mining', 10);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mina agotada)';
-      return { ok: true, itemId: 'hierro_enano', qty, msg: `+${qty} ⛓️ Hierro Enano + 1 🪨 Mineral de Hierro${leftTxt}` };
-    }
-    addItem(inv.bag, 'hierro_enano', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; usá Pico para más mineral)` : ' (mina agotada)';
-    return { ok: true, itemId: 'hierro_enano', qty: 1, msg: `+1 ⛓️ Hierro Enano${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = 2 + tradeBonus('mining');
+    addItem(inv.bag, 'hierro_enano', qty);
+    addItem(inv.bag, 'mineral_hierro', 1);
+    if (player) grantTradeXp(player, 'mining', 10);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mina agotada)';
+    return { ok: true, itemId: 'hierro_enano', qty, msg: `+${qty} ⛓️ Hierro Enano + 1 🪨 Mineral de Hierro${leftTxt}` };
   }
   if (f === 'iron_vein' || f === 'mine_shaft') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = (f === 'mine_shaft' ? 2 : 1) + tradeBonus('mining');
-      addItem(inv.bag, 'mineral_hierro', qty);
-      let dwarfTxt = '';
-      if (tile.elev >= 0.44 || tile.biome === 'Alta Montaña' || f === 'mine_shaft') {
-        addItem(inv.bag, 'hierro_enano', 1);
-        dwarfTxt = ' + 1 ⛓️ Hierro Enano';
-      }
-      if (player) grantTradeXp(player, 'mining', 7);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (veta agotada)';
-      return { ok: true, itemId: 'mineral_hierro', qty, msg: `+${qty} 🪨 Mineral de Hierro${dwarfTxt}${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = (f === 'mine_shaft' ? 2 : 1) + tradeBonus('mining');
+    addItem(inv.bag, 'mineral_hierro', qty);
+    let dwarfTxt = '';
+    if (tile.elev >= 0.44 || tile.biome === 'Alta Montaña' || f === 'mine_shaft') {
+      addItem(inv.bag, 'hierro_enano', 1);
+      dwarfTxt = ' + 1 ⛓️ Hierro Enano';
     }
-    addItem(inv.bag, 'mineral_hierro', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; usá Pico para Hierro Enano)` : ' (agotada)';
-    return { ok: true, itemId: 'mineral_hierro', qty: 1, msg: `+1 🪨 Mineral de Hierro${leftTxt}` };
+    if (player) grantTradeXp(player, 'mining', 7);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (veta agotada)';
+    return { ok: true, itemId: 'mineral_hierro', qty, msg: `+${qty} 🪨 Mineral de Hierro${dwarfTxt}${leftTxt}` };
   }
   if (f === 'spice_bush') {
     const qty = 1 + tradeBonus('gathering');
@@ -5218,9 +5373,24 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
     if (player) grantTradeXp(player, 'gathering', 3);
     return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
   }
+  if (f === 'cotton') {
+    const qty = 2 + tradeBonus('gathering');
+    addItem(inv.bag, 'algodon', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mata deshilachada)';
+    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${leftTxt}` };
+  }
+  if (f === 'flax') {
+    const qty = 2 + tradeBonus('gathering');
+    addItem(inv.bag, 'lino', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (tallos cortados)';
+    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${leftTxt}` };
+  }
 
   return { ok: false, msg: 'No hay nada para recolectar aquí' };
 }
+
 function craftStoneAxe(inv) {
   if (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0) {
     return { ok: false, msg: 'Ya tenés un Hacha de Piedra' };
@@ -5234,6 +5404,7 @@ function craftStoneAxe(inv) {
   inv.equippedTool = 'hacha_piedra';
   return { ok: true, msg: '¡Fabricaste y equipaste 🪓 Hacha de Piedra!' };
 }
+
 function consumeItem(inv, player, itemId) {
   const def = ITEMS[itemId];
   if (!def || def.category !== 'consumable') {
@@ -5266,6 +5437,7 @@ function consumeItem(inv, player, itemId) {
   const healTxt = heal > 0 ? `+${heal} ❤️` : '';
   return { ok: true, msg: `Usaste ${def.icon} ${def.name} (${healTxt}${feedTxt}${manaTxt})` };
 }
+
 function buyFromNpc(inv, itemId, cost) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
@@ -5290,6 +5462,7 @@ function buyFromNpc(inv, itemId, cost) {
   if (itemId === 'hacha_piedra' || itemId === 'pico_piedra' || itemId === 'cana_pescar') inv.equippedTool = itemId;
   return { ok: true, msg: `Compraste ${def.icon} ${def.name} (-${cost} 💰)` };
 }
+
 function sellResourcesToNpc(inv, filterIds) {
   let totalGold = 0;
   let count = 0;
@@ -5308,6 +5481,7 @@ function sellResourcesToNpc(inv, filterIds) {
   inv.gold += totalGold;
   return { ok: true, totalGold, count, msg: `Vendiste ${count} objetos (+${totalGold} 💰)` };
 }
+
 function depositAllToDepot(inv) {
   let count = 0;
   for (const [id, qty] of Object.entries(inv.bag)) {
@@ -5323,6 +5497,7 @@ function depositAllToDepot(inv) {
   }
   return { ok: true, count, msg: `Guardaste ${count} materiales en tu Depósito` };
 }
+
 function withdrawAllFromDepot(inv) {
   let count = 0;
   for (const [id, qty] of Object.entries(inv.depot)) {
@@ -5337,6 +5512,7 @@ function withdrawAllFromDepot(inv) {
   }
   return { ok: true, count, msg: `Retiraste ${count} materiales del Depósito` };
 }
+
 function getSellPreview(inv, filterIds) {
   const parts = [];
   let totalGold = 0;
@@ -5351,6 +5527,7 @@ function getSellPreview(inv, filterIds) {
   }
   return { totalGold, parts };
 }
+
 function getPlayerDefense(inv) {
   if (!inv) return 0;
   ensureInventorySlots(inv);
@@ -5361,6 +5538,7 @@ function getPlayerDefense(inv) {
   }
   return total;
 }
+
 function craftRecipe(inv, recipeId, player = null) {
   const recipe = CRAFT_RECIPES.find(r => r.id === recipeId);
   if (!recipe) return { ok: false, msg: 'Receta desconocida' };
@@ -5387,7 +5565,13 @@ function craftRecipe(inv, recipeId, player = null) {
     removeItem(inv.bag, matId, qty);
   }
   const qtyOut = recipe.outputQty || 1;
-  addItem(inv.bag, recipeId, qtyOut);
+  let extraOut = 0;
+  if (recipe.trade === 'textil' && recipe.repeatable && player) {
+    ensurePlayerSkills(player);
+    const tLvl = player.trades.textil?.level || 1;
+    if (tLvl > 1 && Math.random() < Math.min(0.45, (tLvl - 1) * 0.12)) extraOut = 1;
+  }
+  addItem(inv.bag, recipeId, qtyOut + extraOut);
   const itemDef = ITEMS[recipeId];
   if (itemDef && itemDef.category === 'tool') inv.equippedTool = recipeId;
   if (itemDef && itemDef.category === 'armor') {
@@ -5401,8 +5585,10 @@ function craftRecipe(inv, recipeId, player = null) {
       return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)` };
     }
   }
-  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!` };
+  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (¡hilo de sobra!)` : '';
+  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}` };
 }
+
 function toggleEquipItem(inv, itemId) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
@@ -5436,13 +5622,28 @@ function toggleEquipItem(inv, itemId) {
   }
   return { ok: false, msg: 'Este objeto no se puede equipar' };
 }
+
+
 function getRecipeCategory(recipe) {
   if (!recipe) return 'equipment';
   const def = ITEMS[recipe.id];
+  if (recipe.trade === 'textil') return 'textil';
   if (recipe.trade === 'cooking') return 'cooking';
   if (recipe.trade === 'alchemy' || def?.weaponType === 'nature' || def?.weaponType === 'arcane') return 'alchemy';
   if (def?.category === 'tool') return 'tools';
   return 'equipment';
+}
+
+/* Bono de poder mágico por piezas textiles equipadas (túnica y capucha de lino). */
+function getSpellPowerBonus(inv) {
+  if (!inv) return 0;
+  ensureInventorySlots(inv);
+  let total = 0;
+  for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots']) {
+    const id = inv[key];
+    if (id && ITEMS[id]?.spellPower) total += ITEMS[id].spellPower;
+  }
+  return total;
 }
 
 
@@ -8238,6 +8439,8 @@ const VG_PAL = {
   coco: vgRamp(['#241610', '#3a2418', '#553620', '#704a2c', '#8a6038']),
   reed: vgRamp(['#1c2a14', '#2b3f1c', '#3d5624', '#52702c', '#6b8a36', '#8aa548', '#a9bf5f']),
   cattail: vgRamp(['#2a1a0e', '#432a16', '#5e3c1f', '#7a502a', '#96663a']),
+  cotton: vgRamp(['#85857a', '#a8a696', '#c9c6b5', '#e6e2d2', '#fbf8ee']),
+  flax: vgRamp(['#232558', '#38448f', '#5365ba', '#7e92df', '#b4c5f5']),
   outline: vgRamp(['#0a100e', '#080c0b'])
 };
 function vgRampIdx(ramp, t) {
@@ -8698,6 +8901,90 @@ function vgBuildReeds() {
   vgOutline(b, VG_PAL.outline[0]);
   return vgCanvas(b);
 }
+/* ================= Algodón (mata baja con cápsulas blancas) ================= */
+function vgCottonBoll(b, bx, by, full) {
+  const c = VG_PAL.cotton;
+  if (full) {
+    vgSet(b, bx, by, c[4]); vgSet(b, bx + 1, by, c[4]); vgSet(b, bx + 2, by, c[3]);
+    vgSet(b, bx, by + 1, c[4]); vgSet(b, bx + 1, by + 1, c[3]); vgSet(b, bx + 2, by + 1, c[2]);
+    vgSet(b, bx, by + 2, c[2]); vgSet(b, bx + 1, by + 2, c[1]);
+  } else {
+    /* cápsula abierta y vacía: solo el cáliz marrón y una hebra suelta */
+    vgSet(b, bx, by + 2, VG_PAL.bark[4]); vgSet(b, bx + 1, by + 2, VG_PAL.bark[3]);
+    vgSet(b, bx + 1, by + 1, VG_PAL.bark[5]);
+  }
+  vgSet(b, bx - 1, by + 2, VG_PAL.bark[4]); vgSet(b, bx + 2, by + 2, VG_PAL.bark[3]);
+  vgSet(b, bx - 1, by + 3, VG_PAL.bark[2]); vgSet(b, bx, by + 3, VG_PAL.bark[3]);
+  vgSet(b, bx + 1, by + 3, VG_PAL.bark[2]); vgSet(b, bx + 2, by + 3, VG_PAL.bark[1]);
+}
+function vgBuildCotton(depleted) {
+  const b = vgBuf();
+  const ramp = VG_PAL.leaf;
+  const o = depleted ? -0.16 : 0;
+  const blobs = [
+    [16, 23.6, 8.8, 5.2, 0.44 + o],
+    [9.2, 24.4, 4.8, 3.8, 0.48 + o],
+    [22.8, 24.4, 4.8, 3.8, 0.41 + o],
+    [12.6, 20.2, 5.4, 3.8, 0.57 + o],
+    [19.4, 20.2, 5.4, 3.8, 0.51 + o],
+    [16, 26.4, 7.2, 2.4, 0.35 + o]
+  ];
+  vgCanopy(b, blobs, ramp, 5.3);
+  if (!depleted) {
+    vgDab(b, 11, 15, 2, ramp, 8); vgDab(b, 17, 14, 2, ramp, 8); vgDab(b, 5, 21, 2, ramp, 6);
+  }
+  const bolls = [[9, 19], [14.5, 16.5], [20.5, 19.5], [12.5, 23.5], [18, 24.5], [23, 22], [7.5, 22.5]];
+  const list = depleted ? bolls.slice(0, 4) : bolls;
+  for (let i = 0; i < list.length; i++) {
+    const q = list[i];
+    vgCottonBoll(b, Math.round(q[0]), Math.round(q[1]), !depleted);
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
+/* ================= Lino (varas altas con flor azul-violeta) ================= */
+function vgBuildFlax(depleted) {
+  const b = vgBuf();
+  const leaf = VG_PAL.reed;
+  const fl = VG_PAL.flax;
+  const stalks = [[6.5, 28, 11, -2.6], [9.5, 28, 15, -1.2], [12.6, 28, 19, -0.4], [16, 28, 21, 0.5], [19.4, 28, 18, 1.0], [22.6, 28, 14, 1.8], [25.6, 28, 10, 2.8]];
+  for (let i = 0; i < stalks.length; i++) {
+    const st = stalks[i];
+    const h = depleted ? Math.max(4, Math.round(st[2] * 0.42)) : st[2];
+    const x0 = st[0], y0 = st[1], bend = st[3];
+    for (let k = 0; k <= h; k++) {
+      const t = k / Math.max(1, h);
+      const x = Math.round(x0 + bend * t * t * 2.2);
+      const y = y0 - k;
+      vgSet(b, x, y, vgRampIdx(leaf, 0.5 + (i % 2) * 0.08 - t * 0.1));
+      if (k > 2 && k < h - 1) vgSet(b, x + 1, y, vgRampIdx(leaf, 0.3 + (i % 2) * 0.06));
+    }
+    const tipX = Math.round(x0 + bend * 2.2), tipY = y0 - h;
+    if (depleted) {
+      /* tallo cortado: punta seca y clara */
+      vgSet(b, tipX, tipY, VG_PAL.cotton[2]); vgSet(b, tipX + 1, tipY, leaf[4]);
+    } else {
+      /* flor azul-violeta de cinco pétalos en la punta */
+      vgSet(b, tipX - 1, tipY, fl[3]); vgSet(b, tipX, tipY - 1, fl[4]); vgSet(b, tipX + 1, tipY - 1, fl[3]);
+      vgSet(b, tipX + 2, tipY, fl[2]); vgSet(b, tipX + 1, tipY, fl[4]); vgSet(b, tipX, tipY, fl[3]);
+      vgSet(b, tipX - 1, tipY + 1, fl[1]); vgSet(b, tipX, tipY + 1, fl[2]); vgSet(b, tipX + 1, tipY + 1, fl[1]);
+      vgSet(b, tipX + 2, tipY + 1, fl[1]);
+      if (i % 2 === 0) { vgSet(b, tipX + 2, tipY + 3, fl[3]); vgSet(b, tipX + 3, tipY + 3, fl[2]); vgSet(b, tipX + 2, tipY + 4, fl[1]); }
+    }
+  }
+  /* hojas angostas en la base */
+  const blades = [[4.5, 28, 7, -2.6], [11, 28, 6, 3.2], [18, 28, 6, -2.8], [24, 28, 7, 2.8]];
+  for (let i = 0; i < blades.length; i++) {
+    const q = blades[i];
+    for (let k = 0; k < q[2]; k++) {
+      const t = k / q[2];
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k, vgRampIdx(leaf, t > 0.5 ? 0.64 : 0.44));
+      vgSet(b, Math.round(q[0] + q[3] * t * t), q[1] - k + 1, vgRampIdx(leaf, 0.3));
+    }
+  }
+  vgOutline(b, VG_PAL.outline[0]);
+  return vgCanvas(b);
+}
 /* ================= Cactus ================= */
 function vgCactusBar(b, x0, y0, x1, y1, hw, ramp, seed) {
   const vertical = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
@@ -8865,7 +9152,9 @@ const VG_SHADOW = {
   acacia: [0, 29.5, 12, 3.0, 0.28], palm: [0, 29.5, 10, 2.8, 0.28],
   bush: [0, 28, 10.5, 2.6, 0.26], bushDep: [0, 28, 10.5, 2.6, 0.26], reeds: [0, 29, 10, 2.2, 0.22],
   cactus: [0, 29.5, 7, 2.2, 0.26], mushroom: [0, 28.5, 8.5, 2.2, 0.24], twig: [0, 26.5, 8, 1.6, 0.20],
-  pebble: [0, 27.5, 7.5, 1.8, 0.22], stump: [0, 28, 8, 2.2, 0.24]
+  pebble: [0, 27.5, 7.5, 1.8, 0.22], stump: [0, 28, 8, 2.2, 0.24],
+  cotton: [0, 28, 9.5, 2.4, 0.24], cottonDep: [0, 28, 9.5, 2.4, 0.24],
+  flax: [0, 28.5, 8.5, 2.2, 0.22], flaxDep: [0, 28.5, 8.5, 2.2, 0.22]
 };
 /* Caché de sprites: se construyen una sola vez (48×72 lógicos) y se reutilizan */
 const VG_CACHE = new Map();
@@ -8881,6 +9170,10 @@ const VG_BUILDERS = {
   bush: () => vgBuildBush(false),
   bushDep: () => vgBuildBush(true),
   reeds: () => vgBuildReeds(),
+  cotton: () => vgBuildCotton(false),
+  cottonDep: () => vgBuildCotton(true),
+  flax: () => vgBuildFlax(false),
+  flaxDep: () => vgBuildFlax(true),
   cactus: () => vgBuildCactus(),
   mushroom: () => vgBuildMushroom(),
   twig: () => vgBuildTwig(),
@@ -8953,6 +9246,16 @@ function drawCactus(ctx, x, y, s) {
 // Juncos / cañas de pantano y costa fluvial
 function drawReeds(ctx, x, y, s) {
   vgDrawSprite(ctx, x, y, s, 'reeds');
+}
+
+// Matas de algodón con cápsulas blancas (variante agotada: cápsulas abiertas y vacías)
+function drawCottonPlant(ctx, x, y, s, depleted = false) {
+  vgDrawSprite(ctx, x, y, s, depleted ? 'cottonDep' : 'cotton');
+}
+
+// Lino en flor: varas altas con flores azul-violeta (variante agotada: tallos cortados)
+function drawFlaxPlant(ctx, x, y, s, depleted = false) {
+  vgDrawSprite(ctx, x, y, s, depleted ? 'flaxDep' : 'flax');
 }
 
 // Arbusto de bayas (variante agotada: sin frutos y con ramitas peladas)
@@ -20973,6 +21276,12 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
           case 'berryBush':
             drawBerryBush(ctx, screenX, screenY, tileSize, nodeState.depleted);
             break;
+          case 'cotton':
+            drawCottonPlant(ctx, screenX, screenY, tileSize, nodeState.depleted);
+            break;
+          case 'flax':
+            drawFlaxPlant(ctx, screenX, screenY, tileSize, nodeState.depleted);
+            break;
           case 'mushroom':
             if (!nodeState.depleted) drawMushroom(ctx, screenX, screenY, tileSize);
             break;
@@ -22852,7 +23161,7 @@ function renderInventoryUI() {
             </button>`;
           }
           if (def.category === 'weapon' || def.category === 'tool' || def.category === 'armor') {
-            const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id;
+            const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id || inv.equippedHead === id || inv.equippedLegs === id || inv.equippedBoots === id || inv.equippedShield === id;
             return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'}">
               ${isEq ? '<span class="inv-slot-eq">✓</span>' : ''}
               <span class="inv-slot-qty">${qty}</span>
@@ -23499,8 +23808,18 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo y néctar dorado. Compro bayas, hongos, juncos y carne.${ecoLine}`;
-    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne'];
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón y lino.${ecoLine}`;
+    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino'];
+    const sylvaTextil = [
+      { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
+      { id: 'fibra_lino', name: 'Hilado de Lino', price: 6 },
+      { id: 'tela_algodon', name: 'Tejido de Algodón', price: 10 },
+      { id: 'tela_lino', name: 'Tejido de Lino', price: 10 },
+      { id: 'tunica_lino', name: 'Túnica de Lino', price: 24 },
+      { id: 'capucha_lino', name: 'Capucha de Lino', price: 16 },
+      { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
+      { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -23524,7 +23843,18 @@ function openNpcModal(npc, feedback = null) {
           if (!state.player.knownRecipes.includes('pocion_vida')) state.player.knownRecipes.push('pocion_vida');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
         }
-      }] : [])
+      }] : []),
+      ...sylvaTextil.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `🧵 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧵 Textil.` };
+        }
+      }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
     descEl.textContent = `Arcos de madera viva y capas tejidas con hojas. Compro madera, juncos, pieles y plumas.${ecoLine}`;
@@ -25375,19 +25705,19 @@ function executeAbility(abilityId) {
   else if (ab.kind === 'instant_crush') dmg = Math.round(dmg * 1.55);
   else if (ab.kind === 'instant_shot') { dmg = Math.round(dmg * 1.5); projColor = '#fde047'; }
   else if (ab.kind === 'instant_nature_shot') {
-    dmg = getSpellDamage(state.player, 'nature') + 3;
+    dmg = getSpellDamage(state.player, 'nature', getSpellPowerBonus(state.inventory)) + 3;
     projColor = '#4ade80';
     const heal = Math.min(6, state.player.maxHp - state.player.hp);
     state.player.hp += heal;
     if (heal > 0) spawnFloatingText(`+${heal} 💚`, '#4ade80');
   } else if (ab.kind === 'instant_spark') {
-    dmg = getSpellDamage(state.player, 'arcane') + 2;
+    dmg = getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) + 2;
     projColor = '#38bdf8';
   } else if (ab.kind === 'instant_fireball') {
-    dmg = getSpellDamage(state.player, 'arcane') + 5;
+    dmg = getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) + 5;
     projColor = '#fb923c';
   } else if (ab.kind === 'instant_lightning') {
-    dmg = Math.round(getSpellDamage(state.player, 'arcane') * 1.55);
+    dmg = Math.round(getSpellDamage(state.player, 'arcane', getSpellPowerBonus(state.inventory)) * 1.55);
     projColor = '#38bdf8';
   }
 

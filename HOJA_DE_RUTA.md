@@ -37,6 +37,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 - Recolección en tile actual + adyacentes
 - HUD radial, barra de hechizos, guardado localStorage
 - Oficios separados: Recolección, Tala, Minería y Pesca; los puntos de pesca se agotan y regeneran. La acción contextual permite pescar desde la costa de los pueblos.
+- **Oficio Textil** (2026-12-25): plantas silvestres de algodón y lino en bosques templados, praderas, sabana, costa y humedales (también alrededor de Lórien y Puerto Alba); nodos de 3 usos que se agotan y regeneran. Cadena algodón/lino → fibra (hilado) → tela (tejido) → vestiduras livianas de mago (túnica y capucha con +1 ✨ poder mágico cada una; pantalón y botas). Sylva, en el Herbario de Lórien, enseña las 8 recetas pagando. Categoría propia «🧵 Textil» en el Crafteo y oficio nuevo en el HUD.
 
 ---
 
@@ -73,7 +74,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 2. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
 3. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
 4. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
-5. **Textil / sastrería — ruta de magos:** recolectar algodón y lino, procesarlos como fibra/tela y confeccionar túnicas y armaduras ligeras.
+5. ~~**Textil / sastrería — ruta de magos:** recolectar algodón y lino, procesarlos como fibra/tela y confeccionar túnicas y armaduras ligeras.~~ Hecho 2026-12-25 (oficio Textil completo; ver Estado actual).
 6. **Curtiembre — ruta de arqueros:** usar cuero como base de armadura mediana, con refuerzos textiles o metálicos.
 7. **Herrería — ruta de tanques:** usar metal para armaduras pesadas centradas en defensa, con correas de cuero y acolchado.
 

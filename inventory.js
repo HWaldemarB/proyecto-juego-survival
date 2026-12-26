@@ -54,7 +54,17 @@ export const ITEMS = {
   perla_coral: { id: 'perla_coral', name: 'Perla del Coral', icon: '🐚', category: 'resource', sellPrice: 12 },
   tonico_colmillo: { id: 'tonico_colmillo', name: 'Tónico de Colmillo', icon: '🧬', category: 'consumable', healHp: 55, feedHunger: 20, restoreMana: 14, sellPrice: 8 },
   equipo_escalada: { id: 'equipo_escalada', name: 'Cuerda y Crampones', icon: '🧗', category: 'tool', sellPrice: 18 },
-  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 }
+  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 },
+  algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
+  lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
+  fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
+  fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
+  tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
+  tela_lino: { id: 'tela_lino', name: 'Tela de Lino', icon: '🧵', category: 'material', desc: 'Tela fresca y liviana, base de las vestiduras de mago.', sellPrice: 12 },
+  tunica_lino: { id: 'tunica_lino', name: 'Túnica de Lino', icon: '👘', category: 'armor', equipSlot: 'body', defense: 2, spellPower: 1, desc: 'Vestidura liviana de mago (+2 🛡️, +1 ✨ poder mágico).', sellPrice: 34 },
+  capucha_lino: { id: 'capucha_lino', name: 'Capucha de Lino', icon: '👒', category: 'armor', equipSlot: 'head', defense: 1, spellPower: 1, desc: 'Capucha que canaliza el maná (+1 🛡️, +1 ✨ poder mágico).', sellPrice: 20 },
+  pantalon_lino: { id: 'pantalon_lino', name: 'Pantalón de Lino', icon: '👖', category: 'armor', equipSlot: 'legs', defense: 2, desc: 'Pantalón liviano y resistente (+2 🛡️).', sellPrice: 24 },
+  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 }
 };
 
 export const CRAFT_RECIPES = [
@@ -324,6 +334,87 @@ export const CRAFT_RECIPES = [
     repeatable: false,
     desc: 'Permite cruzar lagos profundos y ríos',
     cost: { madera: 4, junco: 3, ramita: 2 }
+  },
+  /* ---------- Oficio Textil: algodón / lino → fibra → tela → vestiduras de mago ---------- */
+  {
+    id: 'fibra_algodon',
+    name: 'Hilado de Algodón',
+    icon: '🧶',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (6 💰)',
+    desc: '2 ☁️ Algodón → 1 Fibra de Algodón',
+    cost: { algodon: 2 }
+  },
+  {
+    id: 'fibra_lino',
+    name: 'Hilado de Lino',
+    icon: '🧶',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (6 💰)',
+    desc: '2 🌾 Lino → 1 Fibra de Lino',
+    cost: { lino: 2 }
+  },
+  {
+    id: 'tela_algodon',
+    name: 'Tejido de Algodón',
+    icon: '🧵',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (10 💰)',
+    desc: '2 Fibra de Algodón → 1 Tela de Algodón',
+    cost: { fibra_algodon: 2 }
+  },
+  {
+    id: 'tela_lino',
+    name: 'Tejido de Lino',
+    icon: '🧵',
+    trade: 'textil',
+    repeatable: true,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (10 💰)',
+    desc: '2 Fibra de Lino → 1 Tela de Lino',
+    cost: { fibra_lino: 2 }
+  },
+  {
+    id: 'tunica_lino',
+    name: 'Túnica de Lino',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Vestidura de mago (+2 🛡️, +1 ✨ poder mágico)',
+    cost: { tela_lino: 2, tela_algodon: 1 }
+  },
+  {
+    id: 'capucha_lino',
+    name: 'Capucha de Lino',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (16 💰)',
+    desc: 'Capucha de mago (+1 🛡️, +1 ✨ poder mágico)',
+    cost: { tela_lino: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'pantalon_lino',
+    name: 'Pantalón de Lino',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (18 💰)',
+    desc: 'Pantalón liviano (+2 🛡️)',
+    cost: { tela_lino: 2 }
+  },
+  {
+    id: 'botas_lino',
+    name: 'Botas de Lino',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (14 💰)',
+    desc: 'Botas livianas (+1 🛡️)',
+    cost: { tela_lino: 1, tela_algodon: 1 }
   }
 ];
 
@@ -342,6 +433,8 @@ export const GATHERABLE_FEATURES = new Set([
   'mine_shaft',
   'high_mine',
   'spice_bush',
+  'cotton',
+  'flax',
   'tree',
   'birch',
   'pine',
@@ -363,6 +456,7 @@ export function getMaxUsesForFeature(feature, hasAxe = false) {
   if (feature === 'mine_shaft') return 5;
   if (feature === 'high_mine') return 5;
   if (feature === 'spice_bush') return 3;
+  if (feature === 'cotton' || feature === 'flax') return 3;
   if (TREE_FEATURES.has(feature)) return hasAxe ? 4 : 2;
   return 0;
 }
@@ -488,6 +582,10 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
   const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
   const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
   const node = getNodeState(inv, worldState, tile, totalMinutes);
+  const PICK_REQUIRED_FEATURES = new Set(['rock', 'quarry_rock', 'iron_vein', 'mine_shaft', 'high_mine']);
+  if (PICK_REQUIRED_FEATURES.has(f) && !hasPick) {
+    return { ok: false, needPick: true, msg: 'Necesitás un ⛏️ Pico (de Piedra o de Hierro) para picar roca, vetas y minas' };
+  }
   if (node.depleted) {
     return {
       ok: false,
@@ -568,54 +666,39 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra` };
   }
   if (f === 'rock' || f === 'quarry_rock') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = (f === 'quarry_rock' ? 3 : 2) + tradeBonus('mining');
-      addItem(inv.bag, 'piedra', qty);
-      let extraIron = '';
-      if (f === 'quarry_rock' || Math.random() < 0.45) {
-        addItem(inv.bag, 'mineral_hierro', 1);
-        extraIron = ' + 1 🪨 Mineral de Hierro';
-      }
-      if (player) grantTradeXp(player, 'mining', 5);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotada)';
-      return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra${extraIron}${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = (f === 'quarry_rock' ? 3 : 2) + tradeBonus('mining');
+    addItem(inv.bag, 'piedra', qty);
+    let extraIron = '';
+    if (f === 'quarry_rock' || Math.random() < 0.45) {
+      addItem(inv.bag, 'mineral_hierro', 1);
+      extraIron = ' + 1 🪨 Mineral de Hierro';
     }
-    addItem(inv.bag, 'piedra', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; fabricá Pico)` : ' (agotada)';
-    return { ok: true, itemId: 'piedra', qty: 1, msg: `+1 🪨 Piedra${leftTxt}` };
+    if (player) grantTradeXp(player, 'mining', 5);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (agotada)';
+    return { ok: true, itemId: 'piedra', qty, msg: `+${qty} 🪨 Piedra${extraIron}${leftTxt}` };
   }
   if (f === 'high_mine') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = 2 + tradeBonus('mining');
-      addItem(inv.bag, 'hierro_enano', qty);
-      addItem(inv.bag, 'mineral_hierro', 1);
-      if (player) grantTradeXp(player, 'mining', 10);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mina agotada)';
-      return { ok: true, itemId: 'hierro_enano', qty, msg: `+${qty} ⛓️ Hierro Enano + 1 🪨 Mineral de Hierro${leftTxt}` };
-    }
-    addItem(inv.bag, 'hierro_enano', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; usá Pico para más mineral)` : ' (mina agotada)';
-    return { ok: true, itemId: 'hierro_enano', qty: 1, msg: `+1 ⛓️ Hierro Enano${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = 2 + tradeBonus('mining');
+    addItem(inv.bag, 'hierro_enano', qty);
+    addItem(inv.bag, 'mineral_hierro', 1);
+    if (player) grantTradeXp(player, 'mining', 10);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mina agotada)';
+    return { ok: true, itemId: 'hierro_enano', qty, msg: `+${qty} ⛓️ Hierro Enano + 1 🪨 Mineral de Hierro${leftTxt}` };
   }
   if (f === 'iron_vein' || f === 'mine_shaft') {
-    if (hasPick) {
-      if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
-      const qty = (f === 'mine_shaft' ? 2 : 1) + tradeBonus('mining');
-      addItem(inv.bag, 'mineral_hierro', qty);
-      let dwarfTxt = '';
-      if (tile.elev >= 0.44 || tile.biome === 'Alta Montaña' || f === 'mine_shaft') {
-        addItem(inv.bag, 'hierro_enano', 1);
-        dwarfTxt = ' + 1 ⛓️ Hierro Enano';
-      }
-      if (player) grantTradeXp(player, 'mining', 7);
-      const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (veta agotada)';
-      return { ok: true, itemId: 'mineral_hierro', qty, msg: `+${qty} 🪨 Mineral de Hierro${dwarfTxt}${leftTxt}` };
+    if (getItemCount(inv.bag, 'pico_piedra') > 0) inv.equippedTool = 'pico_piedra';
+    const qty = (f === 'mine_shaft' ? 2 : 1) + tradeBonus('mining');
+    addItem(inv.bag, 'mineral_hierro', qty);
+    let dwarfTxt = '';
+    if (tile.elev >= 0.44 || tile.biome === 'Alta Montaña' || f === 'mine_shaft') {
+      addItem(inv.bag, 'hierro_enano', 1);
+      dwarfTxt = ' + 1 ⛓️ Hierro Enano';
     }
-    addItem(inv.bag, 'mineral_hierro', 1);
-    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.; usá Pico para Hierro Enano)` : ' (agotada)';
-    return { ok: true, itemId: 'mineral_hierro', qty: 1, msg: `+1 🪨 Mineral de Hierro${leftTxt}` };
+    if (player) grantTradeXp(player, 'mining', 7);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (veta agotada)';
+    return { ok: true, itemId: 'mineral_hierro', qty, msg: `+${qty} 🪨 Mineral de Hierro${dwarfTxt}${leftTxt}` };
   }
   if (f === 'spice_bush') {
     const qty = 1 + tradeBonus('gathering');
@@ -642,6 +725,20 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     addItem(inv.bag, 'junco', qty);
     if (player) grantTradeXp(player, 'gathering', 3);
     return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
+  }
+  if (f === 'cotton') {
+    const qty = 2 + tradeBonus('gathering');
+    addItem(inv.bag, 'algodon', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mata deshilachada)';
+    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${leftTxt}` };
+  }
+  if (f === 'flax') {
+    const qty = 2 + tradeBonus('gathering');
+    addItem(inv.bag, 'lino', qty);
+    if (player) grantTradeXp(player, 'gathering', 4);
+    const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (tallos cortados)';
+    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${leftTxt}` };
   }
 
   return { ok: false, msg: 'No hay nada para recolectar aquí' };
@@ -821,7 +918,13 @@ export function craftRecipe(inv, recipeId, player = null) {
     removeItem(inv.bag, matId, qty);
   }
   const qtyOut = recipe.outputQty || 1;
-  addItem(inv.bag, recipeId, qtyOut);
+  let extraOut = 0;
+  if (recipe.trade === 'textil' && recipe.repeatable && player) {
+    ensurePlayerSkills(player);
+    const tLvl = player.trades.textil?.level || 1;
+    if (tLvl > 1 && Math.random() < Math.min(0.45, (tLvl - 1) * 0.12)) extraOut = 1;
+  }
+  addItem(inv.bag, recipeId, qtyOut + extraOut);
   const itemDef = ITEMS[recipeId];
   if (itemDef && itemDef.category === 'tool') inv.equippedTool = recipeId;
   if (itemDef && itemDef.category === 'armor') {
@@ -835,7 +938,8 @@ export function craftRecipe(inv, recipeId, player = null) {
       return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)` };
     }
   }
-  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!` };
+  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (¡hilo de sobra!)` : '';
+  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}` };
 }
 
 export function toggleEquipItem(inv, itemId) {
@@ -876,8 +980,21 @@ export function toggleEquipItem(inv, itemId) {
 export function getRecipeCategory(recipe) {
   if (!recipe) return 'equipment';
   const def = ITEMS[recipe.id];
+  if (recipe.trade === 'textil') return 'textil';
   if (recipe.trade === 'cooking') return 'cooking';
   if (recipe.trade === 'alchemy' || def?.weaponType === 'nature' || def?.weaponType === 'arcane') return 'alchemy';
   if (def?.category === 'tool') return 'tools';
   return 'equipment';
+}
+
+/* Bono de poder mágico por piezas textiles equipadas (túnica y capucha de lino). */
+export function getSpellPowerBonus(inv) {
+  if (!inv) return 0;
+  ensureInventorySlots(inv);
+  let total = 0;
+  for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots']) {
+    const id = inv[key];
+    if (id && ITEMS[id]?.spellPower) total += ITEMS[id].spellPower;
+  }
+  return total;
 }

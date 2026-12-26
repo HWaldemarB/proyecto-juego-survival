@@ -15,6 +15,8 @@ export const RESOURCE_CATALOG = {
   bayas_silvestres: { id: 'bayas_silvestres', name: 'Bayas Silvestres', category: 'Alimento' },
   hongo_humedo: { id: 'hongo_humedo', name: 'Hongo Comestible', category: 'Alimento' },
   junco_fibra: { id: 'junco_fibra', name: 'Juncos / Fibra Vegetal', category: 'Fibra' },
+  algodon_silvestre: { id: 'algodon_silvestre', name: 'Algodón Silvestre', category: 'Fibra' },
+  lino_silvestre: { id: 'lino_silvestre', name: 'Lino en Flor', category: 'Fibra' },
   pulpa_cactus: { id: 'pulpa_cactus', name: 'Pulpa de Cactus (Agua)', category: 'Alimento' },
   agua_dulce: { id: 'agua_dulce', name: 'Agua Dulce', category: 'Agua' },
   sal_marina: { id: 'sal_marina', name: 'Agua Salada / Pesca', category: 'Agua' }
@@ -36,6 +38,8 @@ export function getTileResource(tile) {
     case 'berryBush': return RESOURCE_CATALOG.bayas_silvestres;
     case 'mushroom': return RESOURCE_CATALOG.hongo_humedo;
     case 'reeds': return RESOURCE_CATALOG.junco_fibra;
+    case 'cotton': return RESOURCE_CATALOG.algodon_silvestre;
+    case 'flax': return RESOURCE_CATALOG.lino_silvestre;
     case 'cactus': return RESOURCE_CATALOG.pulpa_cactus;
     case 'twig': return RESOURCE_CATALOG.ramita_suelo;
     case 'pebble': return RESOURCE_CATALOG.piedrita_suelo;
