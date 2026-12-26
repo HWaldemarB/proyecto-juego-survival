@@ -7318,6 +7318,55 @@ function setFaunaWorldProvider(fn) {
   faunaWorldProvider = fn;
 }
 
+// Proveedor del plano de pueblo (lo conecta main.js): deja saber si un tile cae dentro
+// del casco urbano. La fauna salvaje no nace ahí ni puede entrar caminando.
+let faunaTownProvider = null;
+function setFaunaTownProvider(fn) {
+  faunaTownProvider = fn;
+}
+// Memo del último cálculo por tile (se limpia al cambiar de origen) para no consultar
+// el plano de pueblos en cada tick de cada bicho: es solo un chequeo de pertenencia.
+const faunaTownTileMemo = new Map();
+/** Plano del pueblo que ocupa el tile (tx,ty), o null si es campo abierto. */
+function townLayoutAtTile(origin, tx, ty) {
+  if (!faunaTownProvider) return null;
+  const key = `${origin.lat.toFixed(4)},${origin.lon.toFixed(4)}|${tx},${ty}`;
+  if (faunaTownTileMemo.has(key)) return faunaTownTileMemo.get(key);
+  const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+  let lay = null;
+  try { lay = faunaTownProvider(lat, lon, origin); } catch (e) { lay = null; }
+  const out = lay && lay.tiles && inTownFootprint(lay, tx, ty) ? lay : null;
+  if (faunaTownTileMemo.size > 800) faunaTownTileMemo.clear();
+  faunaTownTileMemo.set(key, out);
+  return out;
+}
+/**
+ * ¿El tile cae en la huella del pueblo? Es el rectángulo que abarca el plano urbano, así los
+ * huecos internos (parterres, callejones de tierra entre manzanas) también cuentan como pueblo
+ * y no aparecen bichos salvajes ahí en medio.
+ */
+function inTownFootprint(lay, tx, ty) {
+  if (!lay || !lay.tiles) return false;
+  let bb = lay._faunaBBox;
+  if (!bb) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const k of lay.tiles.keys()) {
+      const c = k.indexOf(',');
+      const x = +k.slice(0, c), y = +k.slice(c + 1);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    bb = lay._faunaBBox = { minX, maxX, minY, maxY };
+  }
+  return tx >= bb.minX && tx <= bb.maxX && ty >= bb.minY && ty <= bb.maxY;
+}
+/** ¿El tile está dentro del casco de un pueblo seguro? */
+function isSafeTownTile(origin, tx, ty) {
+  const lay = townLayoutAtTile(origin, tx, ty);
+  return Boolean(lay && lay.isSafeZone);
+}
 function isFaunaDeadPending(id) {
   if (!faunaWorldProvider) return false;
   const ctx = faunaWorldProvider();
@@ -7336,6 +7385,7 @@ function isFaunaDeadPending(id) {
 function resetFauna() {
   faunaChunks.clear();
   townHostilesMap.clear();
+  faunaTownTileMemo.clear();
 }
 
 function getTownHostiles(townLayout) {
@@ -7458,6 +7508,8 @@ function seedChunk(cx, cy, origin) {
     const tile = sampleLocalTile(lat, lon);
     if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
 
+    // Ni un bicho salvaje nace dentro del casco de un pueblo (ahí manda la guardia, no la fauna).
+    if (townLayoutAtTile(origin, tx, ty)) continue;
     const candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
     if (candidates.length === 0) continue;
 
@@ -7471,6 +7523,7 @@ function seedChunk(cx, cy, origin) {
       const near = relocateAmphibiousNearWater(origin, tx, ty, spKey);
       tx = near.tx;
       ty = near.ty;
+      if (townLayoutAtTile(origin, tx, ty)) continue;
     }
     list.push(makeFaunaAnimal(spKey, {
       id: globalId,
@@ -7498,6 +7551,7 @@ function seedChunk(cx, cy, origin) {
       const ty = baseTy + 7 + offsets[k][1];
       const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
       const tile = sampleLocalTile(ll.lat, ll.lon);
+      if (townLayoutAtTile(origin, tx, ty)) continue;
       if (!campRoster.some(sk => isTileValidForSpecies(tile, sk))) continue;
       const id = `w_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_c${k}`;
       if (isFaunaDeadPending(id)) continue;
@@ -7747,6 +7801,9 @@ function ensureFaunaAi(a, sp) {
 
 function canFaunaStep(state, a, ntx, nty, townLayout) {
   if (ntx === Math.round(state.player.x) && nty === Math.round(state.player.y)) return false;
+  // La fauna salvaje no entra al casco de un pueblo (los guardias orcos de Krag-Mor sí viven ahí).
+  // Si ya quedó adentro, sí puede caminar por las calles para salir: solo se le cierra la entrada.
+  if (!a.isTownHostile && townLayoutAtTile(state.localOrigin, ntx, nty) && !townLayoutAtTile(state.localOrigin, a.tx, a.ty)) return false;
   if (townLayout) {
     const tt = townLayout.tiles.get(`${ntx},${nty}`);
     if (tt) {
@@ -7785,6 +7842,40 @@ function pickFaunaStep(state, a, tx, ty, mode, townLayout, zigzag) {
   return opts[0].d;
 }
 
+/**
+ * Primer paso (BFS por las calles del pueblo) hacia la calle de afuera más cercana.
+ * Solo se usa con fauna que quedó dentro del casco y está siendo expulsada.
+ */
+function townExitStep(state, a, lay, townLayout) {
+  const seen = new Set([`${a.tx},${a.ty}`]);
+  const queue = [{ x: a.tx, y: a.ty, first: null }];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (let i = 0; i < FAUNA_DIRS.length; i++) {
+      const dir = FAUNA_DIRS[i];
+      const nx = cur.x + dir.dx;
+      const ny = cur.y + dir.dy;
+      const key = `${nx},${ny}`;
+      if (seen.has(key)) continue;
+      const step = cur.first || dir;
+      if (!inTownFootprint(lay, nx, ny)) {
+        // Ya es campo abierto: es la salida si se puede pisar.
+        if (canFaunaStep(state, a, nx, ny, townLayout)) return step;
+        continue;
+      }
+      const tt = lay.tiles.get(key);
+      if (tt) {
+        if (!tt.walkable) continue;
+      } else if (!canFaunaStep(state, a, nx, ny, townLayout)) {
+        continue; // hueco del pueblo bloqueado (agua, roca, árbol)
+      }
+      seen.add(key);
+      queue.push({ x: nx, y: ny, first: step });
+    }
+  }
+  return null;
+}
 function stepFauna(a, d, now, animMs) {
   a.prevTx = a.tx;
   a.prevTy = a.ty;
@@ -7914,6 +8005,27 @@ function thinkFauna(state, a, now, ctx) {
 
   if (ai.kind === 'prey') { thinkPreyFauna(a, ai, now, ctx, dist); return; }
 
+  // Fauna salvaje que quedó dentro del casco de un pueblo seguro: el pueblo la expulsa.
+  // Huye del jugador sin pelear (aunque la golpeen) y, al salir, vuelve a su vida afuera.
+  if (!a.isTownHostile && isSafeTownTile(state.localOrigin, a.tx, a.ty)) {
+    if (a.aiState !== 'flee') {
+      a.aiState = 'flee';
+      a.fleeUntil = now + 12000;
+      a.fleeFromX = px;
+      a.fleeFromY = py;
+      a.nextMoveAt = 0;
+      setFaunaAlert(a, '😱 ¡La echan del pueblo!', '#fca5a5', 1500, now);
+      if (!a.expelLoggedAt || now - a.expelLoggedAt > 20000) {
+        a.expelLoggedAt = now;
+        ctx.res.events.push({ type: 'expel', species: a.species, id: a.id, log: `😱 ${faunaName(a)} huye del pueblo: la fauna salvaje no puede quedarse en la ciudad.` });
+      }
+    }
+    // Mientras siga dentro del casco no pelea ni persigue: solo busca la salida.
+    a.aggro = false;
+    a.chargeUntil = 0;
+    a.helpAt = 0;
+    return;
+  }
   if (ctx.inSafeTown) {
     if (a.aiState === 'chase') calmFauna(a, now);
     return;
@@ -8174,6 +8286,26 @@ function actFauna(state, a, now, ctx) {
   if (a.aiState === 'chase') { actChaseFauna(state, a, ai, sp, now, ctx, dist); return; }
   if (a.aiState === 'retreat') { actRetreatFauna(state, a, ai, now, ctx); return; }
   if (a.aiState === 'lurk') return;
+  if (a.aiState === 'flee') {
+    // Expulsión del casco urbano: busca la salida más cercana (o corre lejos del jugador si ya está afuera).
+    if (now < a.nextMoveAt) return;
+    a.nextMoveAt = now + 380;
+    const lay = townLayoutAtTile(state.localOrigin, a.tx, a.ty);
+    let d = null;
+    if (lay) {
+      d = townExitStep(state, a, lay, ctx.townLayout);
+      if (!d) d = pickFaunaStep(state, a, a.tx, a.ty, 'random', ctx.townLayout, false);
+    } else {
+      d = pickFaunaStep(state, a, ctx.px, ctx.py, 'away', ctx.townLayout, false);
+    }
+    if (d) { stepFauna(a, d, now, 200); markFaunaMoved(ctx, 200); }
+    if (!lay || now >= (a.fleeUntil || 0)) {
+      a.homeTx = a.tx;
+      a.homeTy = a.ty;
+      calmFauna(a, now);
+    }
+    return;
+  }
   if (a.aiState === 'return') { actReturnFauna(state, a, ai, now, ctx); return; }
 
   // En reposo: la fogata los ahuyenta; el resto deambula (o se queda en su puesto).
@@ -23372,25 +23504,6 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
 
 // === main.js ===
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const canvas = document.getElementById('mapCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 const viewport = document.getElementById('viewport');
@@ -23441,6 +23554,8 @@ const state = {
 };
 
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
+// La fauna salvaje consulta el plano del pueblo para no nacer ni entrar al casco urbano.
+setFaunaTownProvider((lat, lon, origin) => getTownLayout(factionState.settlements, origin || state.localOrigin, lat, lon, 0));
 // Las zonas de nivel leen siempre los asentamientos actuales (sobreviven a carga de partida y reinicio).
 setZoneSettlementsProvider(() => factionState.settlements);
 
@@ -25125,7 +25240,6 @@ function cycleEquippedWeapon() {
     return;
   }
   const res = toggleEquipItem(inv, nextId);
-  const newWt = getWeaponType(inv, ITEMS);
   showToast(res.msg);
   spawnFloatingText(`${ITEMS[nextId].icon} ${ITEMS[nextId].name}`, '#38bdf8');
   renderInventoryUI();
@@ -26775,6 +26889,10 @@ function handlePlayerDeath(reason = 'combate') {
   state.player.stamina = state.player.maxStamina;
   state.player.poison = null;
   state.player.weaponPoison = null;
+  // Al reaparecer en el templo se limpia la fauna de los chunks: los bichos que te
+  // perseguían (o que estaban sembrados con las coordenadas viejas del origen) no
+  // quedan junto al templo ni con aggro; se vuelven a generar lejos del casco urbano.
+  resetFauna();
   resetTowns();
   resetLocalSettlements();
   const destName = rp ? `el Templo de ${rp.townName}` : 'el punto inicial';
@@ -27439,8 +27557,6 @@ function executeAbility(abilityId) {
     showToast(`${ab.icon} ${ab.name} en enfriamiento (${rem}s)`);
     return;
   }
-
-
 
   if (ab.kind === 'instant_heal') {
     quickHealFromHotbar();

@@ -13,7 +13,7 @@ import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
 import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
-import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaWorldProvider, updateFauna } from './fauna.js';
+import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, updateFauna } from './fauna.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
 import {
   POISONS,
@@ -140,6 +140,8 @@ const state = {
 };
 
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
+// La fauna salvaje consulta el plano del pueblo para no nacer ni entrar al casco urbano.
+setFaunaTownProvider((lat, lon, origin) => getTownLayout(factionState.settlements, origin || state.localOrigin, lat, lon, 0));
 // Las zonas de nivel leen siempre los asentamientos actuales (sobreviven a carga de partida y reinicio).
 setZoneSettlementsProvider(() => factionState.settlements);
 
@@ -3473,6 +3475,10 @@ function handlePlayerDeath(reason = 'combate') {
   state.player.stamina = state.player.maxStamina;
   state.player.poison = null;
   state.player.weaponPoison = null;
+  // Al reaparecer en el templo se limpia la fauna de los chunks: los bichos que te
+  // perseguían (o que estaban sembrados con las coordenadas viejas del origen) no
+  // quedan junto al templo ni con aggro; se vuelven a generar lejos del casco urbano.
+  resetFauna();
   resetTowns();
   resetLocalSettlements();
   const destName = rp ? `el Templo de ${rp.townName}` : 'el punto inicial';
