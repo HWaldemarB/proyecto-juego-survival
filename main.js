@@ -2193,8 +2193,18 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva y capas tejidas con hojas. Compro madera, juncos, pieles y plumas.${ecoLine}`;
-    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'pluma'];
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí y yacaré, corteza y plumas.${ecoLine}`;
+    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'corteza_tanino', 'pluma'];
+    const faelarCurt = [
+      { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
+      { id: 'curtir_jabali', name: 'Curtir Piel de Jabalí', price: 6 },
+      { id: 'curtir_yacare', name: 'Curtir Piel de Yacaré', price: 6 },
+      { id: 'cuero_endurecido', name: 'Cuero Endurecido', price: 10 },
+      { id: 'coleto_cuero', name: 'Coleto de Cuero', price: 26 },
+      { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', price: 18 },
+      { id: 'grebas_cuero', name: 'Grebas de Cuero', price: 20 },
+      { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', price: 16 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -2213,7 +2223,18 @@ function openNpcModal(npc, feedback = null) {
         run: () => learnAbilityFromNpc('lluvia_flechas', 20)
       }] : []),
       { label: `🧝 Comprar Capa Élfica (+3 🛡️) — ${priceTag(26)} 💰${stockTag('capa_elfica')}`, run: () => buyShopWithRep('capa_elfica', 26, settlement, 'capa_elfica') },
-      { label: sellLabel, run: () => sellShopWithRep(elfSmithIds, settlement) }
+      { label: sellLabel, run: () => sellShopWithRep(elfSmithIds, settlement) },
+      ...faelarCurt.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `🥾 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🥾 Curtiembre.` };
+        }
+      }))
     ];
   } else if (npc.id === 'npc_elf_innkeeper') {
     descEl.textContent = `¡Bienvenido a la Posada de la Copa! Hidromiel, pan élfico y reposo bajo las hojas.${ecoLine}`;

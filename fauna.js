@@ -30,7 +30,10 @@ export const FAUNA_SPECIES = {
     xp: 18,
     hostile: false,
     retaliates: true,
-    loot: [{ id: 'carne', qty: 2, chance: 0.9 }],
+    loot: [
+      { id: 'carne', qty: 2, chance: 0.9 },
+      { id: 'piel_jabali', qty: 1, chance: 0.8 }
+    ],
     biomes: ['Bosque Húmedo', 'Bosque Templado', 'Selva Tropical', 'Matorral Seco']
   },
   wolf: {
@@ -87,7 +90,8 @@ export const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'carne', qty: 1, chance: 0.85 },
-      { id: 'colmillo', qty: 1, chance: 0.7 }
+      { id: 'colmillo', qty: 1, chance: 0.7 },
+      { id: 'piel_yacare', qty: 1, chance: 0.85 }
     ],
     biomes: ['Pantano / Humedal', 'Río / Cuenca Fluvial']
   },

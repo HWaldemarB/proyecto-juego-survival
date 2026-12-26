@@ -64,7 +64,17 @@ export const ITEMS = {
   tunica_lino: { id: 'tunica_lino', name: 'Túnica de Lino', icon: '👘', category: 'armor', equipSlot: 'body', defense: 2, spellPower: 1, desc: 'Vestidura liviana de mago (+2 🛡️, +1 ✨ poder mágico).', sellPrice: 34 },
   capucha_lino: { id: 'capucha_lino', name: 'Capucha de Lino', icon: '👒', category: 'armor', equipSlot: 'head', defense: 1, spellPower: 1, desc: 'Capucha que canaliza el maná (+1 🛡️, +1 ✨ poder mágico).', sellPrice: 20 },
   pantalon_lino: { id: 'pantalon_lino', name: 'Pantalón de Lino', icon: '👖', category: 'armor', equipSlot: 'legs', defense: 2, desc: 'Pantalón liviano y resistente (+2 🛡️).', sellPrice: 24 },
-  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 }
+  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 },
+  /* ---------- Oficio Curtiembre: pieles, corteza, cuero y armadura mediana de arquero ---------- */
+  piel_jabali: { id: 'piel_jabali', name: 'Piel de Jabalí', icon: '🐗', category: 'material', desc: 'Piel áspera y gruesa de jabalí, base de cuero resistente.', sellPrice: 6 },
+  piel_yacare: { id: 'piel_yacare', name: 'Piel de Yacaré', icon: '🐊', category: 'material', desc: 'Cuero escamado de yacaré: una sola piel rinde doble al curtirse.', sellPrice: 10 },
+  corteza_tanino: { id: 'corteza_tanino', name: 'Corteza de Tanino', icon: '🍂', category: 'material', desc: 'Corteza rica en tanino que se desprende al talar árboles; sirve para curtir pieles.', sellPrice: 3 },
+  cuero_curtido: { id: 'cuero_curtido', name: 'Cuero Curtido', icon: '🟤', category: 'material', desc: 'Piel curtida con corteza de tanino, suave y resistente.', sellPrice: 10 },
+  cuero_endurecido: { id: 'cuero_endurecido', name: 'Cuero Endurecido', icon: '🟫', category: 'material', desc: 'Cuero curtido y prensado con tanino: base de la armadura mediana.', sellPrice: 22 },
+  coleto_cuero: { id: 'coleto_cuero', name: 'Coleto de Cuero', icon: '🧥', category: 'armor', equipSlot: 'body', defense: 4, rangedPower: 1, desc: 'Armadura mediana de arquero: cuero endurecido sobre el pecho (+4 🛡️, +1 🏹 arquería).', sellPrice: 44 },
+  capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
+  grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
+  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
 };
 
 export const CRAFT_RECIPES = [
@@ -415,6 +425,91 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (14 💰)',
     desc: 'Botas livianas (+1 🛡️)',
     cost: { tela_lino: 1, tela_algodon: 1 }
+  },
+  /* ---------- Oficio Curtiembre: piel + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero ---------- */
+  {
+    id: 'curtir_lobo',
+    outputId: 'cuero_curtido',
+    name: 'Curtir Piel de Lobo',
+    icon: '🟤',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (6 💰)',
+    desc: '1 🐺 Piel de Lobo + 1 🍂 Corteza → 1 Cuero Curtido',
+    cost: { piel_lobo: 1, corteza_tanino: 1 }
+  },
+  {
+    id: 'curtir_jabali',
+    outputId: 'cuero_curtido',
+    name: 'Curtir Piel de Jabalí',
+    icon: '🟤',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (6 💰)',
+    desc: '1 🐗 Piel de Jabalí + 1 🍂 Corteza → 1 Cuero Curtido',
+    cost: { piel_jabali: 1, corteza_tanino: 1 }
+  },
+  {
+    id: 'curtir_yacare',
+    outputId: 'cuero_curtido',
+    outputQty: 2,
+    name: 'Curtir Piel de Yacaré',
+    icon: '🟤',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (6 💰)',
+    desc: '1 🐊 Piel de Yacaré + 1 🍂 Corteza → 2 Cuero Curtido',
+    cost: { piel_yacare: 1, corteza_tanino: 1 }
+  },
+  {
+    id: 'cuero_endurecido',
+    name: 'Cuero Endurecido',
+    icon: '🟫',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (10 💰)',
+    desc: '2 🟤 Cuero Curtido + 1 🍂 Corteza → 1 Cuero Endurecido',
+    cost: { cuero_curtido: 2, corteza_tanino: 1 }
+  },
+  {
+    id: 'coleto_cuero',
+    name: 'Coleto de Cuero',
+    icon: '🧥',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (26 💰)',
+    desc: 'Armadura mediana de arquero (+4 🛡️, +1 🏹 arquería)',
+    cost: { cuero_endurecido: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'capucha_cuero_ref',
+    name: 'Capucha de Cuero Reforzada',
+    icon: '🧢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (18 💰)',
+    desc: 'Capucha de arquero (+2 🛡️, +1 🏹 arquería)',
+    cost: { cuero_curtido: 2, corteza_tanino: 1 }
+  },
+  {
+    id: 'grebas_cuero',
+    name: 'Grebas de Cuero',
+    icon: '👢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (20 💰)',
+    desc: 'Grebas de cuero endurecido (+3 🛡️)',
+    cost: { cuero_endurecido: 1 }
+  },
+  {
+    id: 'botas_cuero_ref',
+    name: 'Botas de Cuero Reforzadas',
+    icon: '🥾',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (16 💰)',
+    desc: 'Botas de cuero doble (+2 🛡️)',
+    cost: { cuero_curtido: 2 }
   }
 ];
 
@@ -642,9 +737,20 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
       if (getItemCount(inv.bag, 'hacha_piedra') > 0) inv.equippedTool = 'hacha_piedra';
       const qty = 1 + tradeBonus('logging');
       addItem(inv.bag, 'madera', qty);
+      // Corteza de tanino: se desprende al talar (40% base, +5% por nivel de Tala, tope 60%)
+      let barkChance = 0.4;
+      if (player) {
+        ensurePlayerSkills(player);
+        barkChance = Math.min(0.6, 0.4 + ((player.trades.logging?.level || 1) - 1) * 0.05);
+      }
+      let barkTxt = '';
+      if (Math.random() < barkChance) {
+        addItem(inv.bag, 'corteza_tanino', 1);
+        barkTxt = ' + 1 🍂 Corteza de Tanino';
+      }
       if (player) grantTradeXp(player, 'logging', 5);
       const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (talado)';
-      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${leftTxt}` };
+      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${barkTxt}${leftTxt}` };
     }
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'ramita', qty);
@@ -919,26 +1025,27 @@ export function craftRecipe(inv, recipeId, player = null) {
   }
   const qtyOut = recipe.outputQty || 1;
   let extraOut = 0;
-  if (recipe.trade === 'textil' && recipe.repeatable && player) {
+  if ((recipe.trade === 'textil' || recipe.trade === 'leatherwork') && recipe.repeatable && player) {
     ensurePlayerSkills(player);
-    const tLvl = player.trades.textil?.level || 1;
+    const tLvl = player.trades[recipe.trade]?.level || 1;
     if (tLvl > 1 && Math.random() < Math.min(0.45, (tLvl - 1) * 0.12)) extraOut = 1;
   }
-  addItem(inv.bag, recipeId, qtyOut + extraOut);
-  const itemDef = ITEMS[recipeId];
+  const outputId = recipe.outputId || recipeId;
+  addItem(inv.bag, outputId, qtyOut + extraOut);
+  const itemDef = ITEMS[outputId];
   if (itemDef && itemDef.category === 'tool') inv.equippedTool = recipeId;
   if (itemDef && itemDef.category === 'armor') {
     const slotKey = itemDef.equipSlot === 'head' ? 'equippedHead' : itemDef.equipSlot === 'legs' ? 'equippedLegs' : itemDef.equipSlot === 'boots' ? 'equippedBoots' : itemDef.equipSlot === 'shield' ? 'equippedShield' : 'equippedArmor';
-    inv[slotKey] = recipeId;
+    inv[slotKey] = outputId;
   }
-  if (itemDef && itemDef.category === 'weapon') inv.equippedWeapon = recipeId;
+  if (itemDef && itemDef.category === 'weapon') inv.equippedWeapon = outputId;
   if (player && recipe.trade) {
     const trRes = grantTradeXp(player, recipe.trade, 8);
     if (trRes.leveledUp) {
       return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)` };
     }
   }
-  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (¡hilo de sobra!)` : '';
+  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (${recipe.trade === 'leatherwork' ? '¡cuero de sobra!' : '¡hilo de sobra!'})` : '';
   return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}` };
 }
 
@@ -979,8 +1086,9 @@ export function toggleEquipItem(inv, itemId) {
 
 export function getRecipeCategory(recipe) {
   if (!recipe) return 'equipment';
-  const def = ITEMS[recipe.id];
+  const def = ITEMS[recipe.outputId || recipe.id];
   if (recipe.trade === 'textil') return 'textil';
+  if (recipe.trade === 'leatherwork') return 'leatherwork';
   if (recipe.trade === 'cooking') return 'cooking';
   if (recipe.trade === 'alchemy' || def?.weaponType === 'nature' || def?.weaponType === 'arcane') return 'alchemy';
   if (def?.category === 'tool') return 'tools';
@@ -995,6 +1103,18 @@ export function getSpellPowerBonus(inv) {
   for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots']) {
     const id = inv[key];
     if (id && ITEMS[id]?.spellPower) total += ITEMS[id].spellPower;
+  }
+  return total;
+}
+
+/* Bono de arquería por piezas de cuero reforzado equipadas (coleto y capucha). */
+export function getRangedPowerBonus(inv) {
+  if (!inv) return 0;
+  ensureInventorySlots(inv);
+  let total = 0;
+  for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots']) {
+    const id = inv[key];
+    if (id && ITEMS[id]?.rangedPower) total += ITEMS[id].rangedPower;
   }
   return total;
 }

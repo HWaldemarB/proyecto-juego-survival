@@ -483,7 +483,8 @@ export const TRADE_DEFS = [
   { key: 'smithing', name: 'Herrería', icon: '⚒️' },
   { key: 'alchemy', name: 'Alquimia', icon: '🧪' },
   { key: 'cooking', name: 'Cocina', icon: '🍳' },
-  { key: 'textil', name: 'Textil', icon: '🧵' }
+  { key: 'textil', name: 'Textil', icon: '🧵' },
+  { key: 'leatherwork', name: 'Curtiembre', icon: '🥾' }
 ];
 
 export function getWeaponType(inv, itemsMap = null) {
@@ -738,6 +739,12 @@ export function getPlayerAttackDamage(player, inv) {
   else if (wId === 'maza_madera') dmg += 4;
   else if (wId === 'baculo_elemental') dmg += 3;
   else if (wId === 'vara_savia') dmg += 3;
+
+  // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
+  if (wId === 'arco_elfico' || wId === 'arco_corto') {
+    if (inv?.equippedArmor === 'coleto_cuero') dmg += 1;
+    if (inv?.equippedHead === 'capucha_cuero_ref') dmg += 1;
+  }
 
   const skKey = getWeaponSkillKey(inv);
   if (skKey && player.skills[skKey]) {
