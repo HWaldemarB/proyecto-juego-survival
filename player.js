@@ -559,6 +559,10 @@ export function ensurePlayerSkills(player) {
   for (const rId of ['pico_piedra', 'cana_pescar', 'flecha', 'casco_cuero', 'tunica_viajero', 'pantalon_tela', 'botas_cuero', 'grebas_lobo', 'escudo_hierro', 'maza_madera', 'hacha_mano', 'arco_corto', 'vara_savia', 'baculo_elemental']) {
     if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
   }
+  // Cocina de pescado: asar lo que se pesca se aprende de entrada (también en guardados viejos).
+  for (const rId of ['pescado_asado', 'sardina_asada', 'trucha_asada', 'carpa_asada', 'bagre_asado', 'espinoso_asado', 'bacalao_asado', 'anguila_asada', 'salmon_asado', 'cazon_asado', 'dorado_asado', 'lucio_asado', 'pez_espada_asado', 'pez_hielo_asado', 'esturion_asado', 'pez_luna_asado']) {
+    if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
+  }
   if (!Array.isArray(player.knownSpells)) {
     player.knownSpells = [];
   }

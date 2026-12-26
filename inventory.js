@@ -4,6 +4,7 @@
 import { isNodeCompatibleWithTile } from './worldState.js';
 import { ensurePlayerSkills, grantTradeXp } from './player.js';
 import { curePoison, getActivePoison, getActiveWeaponPoison, applyWeaponPoison, WEAPON_VENOM } from './poison.js';
+import { FISHING_RARITIES, getFishingRodId, getFishingWaterType, isFishingRodId, rollFishing } from './fishing.js';
 
 export const ITEMS = {
   ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', sellPrice: 1 },
@@ -99,7 +100,48 @@ export const ITEMS = {
   garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
   cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
   hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
-  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'material', desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro.', sellPrice: 320 }
+  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'material', desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro.', sellPrice: 320 },
+  /* ---------- Pesca: cañas, cebos, especies por agua, platos cocinados y basura ---------- */
+  cana_reforzada: { id: 'cana_reforzada', name: 'Caña Reforzada', icon: '🪝', category: 'tool', desc: 'Caña de madera envuelta en fibra: −10% fallos y ×1.35 peces raros.', sellPrice: 22 },
+  cana_elfica: { id: 'cana_elfica', name: 'Caña de Fibra Élfica', icon: '🧵', category: 'tool', desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 peces raros y 18% de pesca doble.', sellPrice: 60 },
+  cebo_lombriz: { id: 'cebo_lombriz', name: 'Cebo de Lombriz', icon: '🪱', category: 'material', desc: 'Cebo básico: −10% fallos y ×1.25 peces raros. Se consume en cada intento.', sellPrice: 1 },
+  cebo_elfico: { id: 'cebo_elfico', name: 'Cebo de Hierbas Élficas', icon: '🌿', category: 'material', desc: 'Cebo aromático: −15% fallos, ×1.5 peces raros y más perlas. Se consume en cada intento.', sellPrice: 3 },
+  sardina: { id: 'sardina', name: 'Sardina Plateada', icon: '🐟', category: 'consumable', healHp: 10, feedHunger: 12, desc: 'Pez chico y abundante de costa y mar abierto.', sellPrice: 3 },
+  trucha: { id: 'trucha', name: 'Trucha de Arroyo', icon: '🐠', category: 'consumable', healHp: 14, feedHunger: 16, desc: 'Trucha de aguas frías de río y lago.', sellPrice: 5 },
+  carpa: { id: 'carpa', name: 'Carpa de Lago', icon: '🎏', category: 'consumable', healHp: 13, feedHunger: 15, desc: 'Carpa gorda de lagos y ciénagas.', sellPrice: 4 },
+  bagre: { id: 'bagre', name: 'Bagre de Ciénaga', icon: '🐡', category: 'consumable', healHp: 12, feedHunger: 14, desc: 'Bagre bigotudo de aguas turbias.', sellPrice: 4 },
+  espinoso: { id: 'espinoso', name: 'Espinoso Polar', icon: '🐟', category: 'consumable', healHp: 11, feedHunger: 12, desc: 'Pececillo espinoso de la banquisa.', sellPrice: 4 },
+  bacalao: { id: 'bacalao', name: 'Bacalao del Norte', icon: '🐟', category: 'consumable', healHp: 18, feedHunger: 20, desc: 'Bacalao de mar frío y banquisa.', sellPrice: 9 },
+  anguila: { id: 'anguila', name: 'Anguila de Ciénaga', icon: '🐍', category: 'consumable', healHp: 16, feedHunger: 18, desc: 'Anguila resbaladiza de ciénaga y río.', sellPrice: 10 },
+  salmon: { id: 'salmon', name: 'Salmón Plateado', icon: '🐠', category: 'consumable', healHp: 20, feedHunger: 22, desc: 'Salmón que remonta ríos y costas frías.', sellPrice: 12 },
+  cazon: { id: 'cazon', name: 'Cazón Costero', icon: '🦈', category: 'consumable', healHp: 22, feedHunger: 22, desc: 'Pequeño tiburón costero; se vende bien.', sellPrice: 14 },
+  dorado: { id: 'dorado', name: 'Dorado del Río', icon: '🐠', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Pez dorado y peleador de río y lago.', sellPrice: 28 },
+  lucio: { id: 'lucio', name: 'Lucio Gigante', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Depredador de lagos y ciénagas.', sellPrice: 26 },
+  pez_espada: { id: 'pez_espada', name: 'Pez Espada', icon: '🐟', category: 'consumable', healHp: 28, feedHunger: 26, desc: 'Pez espada de mar abierto, trofeo del muelle.', sellPrice: 34 },
+  pez_hielo: { id: 'pez_hielo', name: 'Pez de Hielo', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 24, desc: 'Pez pálido que sólo pica en la banquisa.', sellPrice: 30 },
+  esturion: { id: 'esturion', name: 'Esturión Ancestral', icon: '🐋', category: 'consumable', healHp: 36, feedHunger: 32, desc: 'Esturión enorme de río y lago: pieza codiciada.', sellPrice: 80 },
+  pez_luna: { id: 'pez_luna', name: 'Pez Luna', icon: '🌕', category: 'consumable', healHp: 38, feedHunger: 32, desc: 'Pez luna gigante de mar abierto: la captura más rara.', sellPrice: 90 },
+  sardina_asada: { id: 'sardina_asada', name: 'Sardinas a la Brasa', icon: '🍽️', category: 'consumable', healHp: 24, feedHunger: 26, sellPrice: 6 },
+  trucha_asada: { id: 'trucha_asada', name: 'Trucha Asada', icon: '🍽️', category: 'consumable', healHp: 36, feedHunger: 40, sellPrice: 9 },
+  carpa_asada: { id: 'carpa_asada', name: 'Carpa al Horno', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 38, sellPrice: 8 },
+  bagre_asado: { id: 'bagre_asado', name: 'Bagre Asado', icon: '🍽️', category: 'consumable', healHp: 32, feedHunger: 36, sellPrice: 8 },
+  espinoso_asado: { id: 'espinoso_asado', name: 'Espinoso a la Plancha', icon: '🍽️', category: 'consumable', healHp: 28, feedHunger: 30, sellPrice: 7 },
+  bacalao_asado: { id: 'bacalao_asado', name: 'Bacalao Dorado', icon: '🍽️', category: 'consumable', healHp: 44, feedHunger: 46, sellPrice: 14 },
+  anguila_asada: { id: 'anguila_asada', name: 'Anguila a la Brasa', icon: '🍽️', category: 'consumable', healHp: 46, feedHunger: 44, sellPrice: 15 },
+  salmon_asado: { id: 'salmon_asado', name: 'Salmón al Horno', icon: '🍽️', category: 'consumable', healHp: 50, feedHunger: 48, sellPrice: 18 },
+  cazon_asado: { id: 'cazon_asado', name: 'Cazón a la Plancha', icon: '🍽️', category: 'consumable', healHp: 52, feedHunger: 48, sellPrice: 20 },
+  dorado_asado: { id: 'dorado_asado', name: 'Dorado a la Brasa', icon: '🍽️', category: 'consumable', healHp: 60, feedHunger: 55, sellPrice: 36 },
+  lucio_asado: { id: 'lucio_asado', name: 'Lucio Relleno', icon: '🍽️', category: 'consumable', healHp: 58, feedHunger: 55, sellPrice: 34 },
+  pez_espada_asado: { id: 'pez_espada_asado', name: 'Pez Espada Asado', icon: '🍽️', category: 'consumable', healHp: 62, feedHunger: 50, sellPrice: 42 },
+  pez_hielo_asado: { id: 'pez_hielo_asado', name: 'Pez de Hielo Asado', icon: '🍽️', category: 'consumable', healHp: 55, feedHunger: 50, sellPrice: 38 },
+  esturion_asado: { id: 'esturion_asado', name: 'Esturión Ancestral Asado', icon: '🍽️', category: 'consumable', healHp: 80, feedHunger: 70, sellPrice: 95 },
+  pez_luna_asado: { id: 'pez_luna_asado', name: 'Pez Luna Asado', icon: '🍽️', category: 'consumable', healHp: 85, feedHunger: 70, sellPrice: 105 },
+  guiso_marinero: { id: 'guiso_marinero', name: 'Guiso Marinero de Puerto', icon: '🍲', category: 'consumable', healHp: 75, feedHunger: 70, sellPrice: 18, desc: 'Guiso espeso de pescado, hongos y juncos, receta de Tomás.' },
+  alga: { id: 'alga', name: 'Alga de Río', icon: '🌿', category: 'material', desc: 'Alga enredada en el anzuelo. Se vende por poco.', sellPrice: 1 },
+  botella_vieja: { id: 'botella_vieja', name: 'Botella Vieja', icon: '🍾', category: 'material', desc: 'Botella gastada que alguien tiró al agua.', sellPrice: 2 },
+  bota_vieja: { id: 'bota_vieja', name: 'Bota Vieja', icon: '🥾', category: 'material', desc: 'Una bota sin par, verde de musgo.', sellPrice: 1 },
+  lata_oxidada: { id: 'lata_oxidada', name: 'Lata Oxidada', icon: '🥫', category: 'material', desc: 'Lata herrumbrada del fondo del agua.', sellPrice: 1 },
+  anillo_perdido: { id: 'anillo_perdido', name: 'Anillo Perdido', icon: '💍', category: 'material', desc: 'Anillo de oro con iniciales gastadas: alguien lo perdió hace años.', sellPrice: 25 },
 };
 
 export const CRAFT_RECIPES = [
@@ -312,8 +354,8 @@ export const CRAFT_RECIPES = [
     name: 'Pescado Asado',
     icon: '🐟',
     trade: 'cooking',
+    craftCat: 'pesca',
     repeatable: true,
-    teacherHint: 'Aprendible con Tomás en el muelle (5 💰)',
     desc: 'Pescado dorado (+42 ❤️ +45 🍖)',
     cost: { pescado_crudo: 1, ramita: 1 }
   },
@@ -638,6 +680,203 @@ export const CRAFT_RECIPES = [
     desc: 'Escudo de placas de acero enano (+3 🛡️, pesa 5 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1 }
   }
+,
+  /* ---------- Pesca: recetas de cocina de pescado (se saben de entrada), cebos y cañas ---------- */
+  {
+    id: 'sardina_asada',
+    name: 'Sardinas a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pescado chico a la brasa (+24 ❤️ +26 🍖)',
+    cost: { sardina: 1, ramita: 1 }
+  },
+  {
+    id: 'trucha_asada',
+    name: 'Trucha Asada',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Trucha de río asada (+36 ❤️ +40 🍖)',
+    cost: { trucha: 1, ramita: 1 }
+  },
+  {
+    id: 'carpa_asada',
+    name: 'Carpa al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Carpa horneada (+34 ❤️ +38 🍖)',
+    cost: { carpa: 1, ramita: 1 }
+  },
+  {
+    id: 'bagre_asado',
+    name: 'Bagre Asado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Bagre asado (+32 ❤️ +36 🍖)',
+    cost: { bagre: 1, ramita: 1 }
+  },
+  {
+    id: 'espinoso_asado',
+    name: 'Espinoso a la Plancha',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Espinoso a la plancha (+28 ❤️ +30 🍖)',
+    cost: { espinoso: 1, ramita: 1 }
+  },
+  {
+    id: 'bacalao_asado',
+    name: 'Bacalao Dorado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Bacalao dorado (+44 ❤️ +46 🍖)',
+    cost: { bacalao: 1, ramita: 1 }
+  },
+  {
+    id: 'anguila_asada',
+    name: 'Anguila a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Anguila a la brasa (+46 ❤️ +44 🍖)',
+    cost: { anguila: 1, ramita: 1 }
+  },
+  {
+    id: 'salmon_asado',
+    name: 'Salmón al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Salmón al horno (+50 ❤️ +48 🍖)',
+    cost: { salmon: 1, ramita: 1 }
+  },
+  {
+    id: 'cazon_asado',
+    name: 'Cazón a la Plancha',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Cazón a la plancha (+52 ❤️ +48 🍖)',
+    cost: { cazon: 1, ramita: 1 }
+  },
+  {
+    id: 'dorado_asado',
+    name: 'Dorado a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Dorado a la brasa (+60 ❤️ +55 🍖)',
+    cost: { dorado: 1, ramita: 1 }
+  },
+  {
+    id: 'lucio_asado',
+    name: 'Lucio Relleno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Lucio relleno (+58 ❤️ +55 🍖)',
+    cost: { lucio: 1, ramita: 1 }
+  },
+  {
+    id: 'pez_espada_asado',
+    name: 'Pez Espada Asado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pez espada asado (+62 ❤️ +50 🍖)',
+    cost: { pez_espada: 1, ramita: 1 }
+  },
+  {
+    id: 'pez_hielo_asado',
+    name: 'Pez de Hielo Asado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pez de hielo asado (+55 ❤️ +50 🍖)',
+    cost: { pez_hielo: 1, ramita: 1 }
+  },
+  {
+    id: 'esturion_asado',
+    name: 'Esturión Ancestral Asado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Esturión ancestral asado (+80 ❤️ +70 🍖)',
+    cost: { esturion: 1, ramita: 1 }
+  },
+  {
+    id: 'pez_luna_asado',
+    name: 'Pez Luna Asado',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pez luna asado (+85 ❤️ +70 🍖)',
+    cost: { pez_luna: 1, ramita: 1 }
+  },
+  {
+    id: 'guiso_marinero',
+    name: 'Guiso Marinero de Puerto',
+    icon: '🍲',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (12 💰)',
+    desc: 'Guiso espeso de pescado (+75 ❤️ +70 🍖)',
+    cost: { pescado_crudo: 2, junco: 1, hongo: 1 }
+  },
+  {
+    id: 'cebo_elfico',
+    outputQty: 2,
+    name: 'Cebo de Hierbas Élficas (×2)',
+    icon: '🌿',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (8 💰)',
+    desc: '2 cebos: −15% fallos, ×1.5 peces raros y más perlas',
+    cost: { bayas: 1, hongo: 1, fibra_lino: 1 }
+  },
+  {
+    id: 'cana_reforzada',
+    name: 'Caña Reforzada',
+    icon: '🪝',
+    trade: 'logging',
+    craftCat: 'tools',
+    repeatable: false,
+    teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (12 💰)',
+    desc: 'Caña de madera con fibra: −10% fallos y ×1.35 peces raros',
+    cost: { madera: 2, junco: 2, fibra_lino: 1 }
+  },
+  {
+    id: 'cana_elfica',
+    name: 'Caña de Fibra Élfica',
+    icon: '🧵',
+    trade: 'textil',
+    craftCat: 'tools',
+    repeatable: false,
+    teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (35 💰)',
+    desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 raros y 18% doble',
+    cost: { madera: 2, tela_lino: 1, fibra_lino: 2 }
+  }
 ];
 
 export const REGEN_MINUTES = 360; // 6 horas de juego para regenerar un nodo agotado
@@ -684,7 +923,7 @@ export function getMaxUsesForFeature(feature, hasAxe = false) {
 }
 
 export function isFishingWaterTile(tile) {
-  return Boolean(tile && ((tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar') || tile.isRiver || tile.isLake));
+  return Boolean(getFishingWaterType(tile));
 }
 
 export function createInventoryState() {
@@ -782,13 +1021,12 @@ export function getNodeState(inv, worldState, tile, totalMinutes = 0) {
 export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) {
   if (!tile) return { ok: false, msg: 'No hay nada para recolectar aquí' };
 
-  const hasRod = inv.equippedTool === 'cana_pescar' || getItemCount(inv.bag, 'cana_pescar') > 0;
+  const hasRod = getFishingRodId(inv) !== null;
   const isWater = isFishingWaterTile(tile);
   if (isWater) {
     if (!hasRod) {
-      return { ok: false, msg: 'Para pescar necesitás 🎣 Caña de Pescar (⚒️ Crafteo o Pescador Tomás)' };
+      return { ok: false, msg: 'Para pescar necesitás una caña 🎣 (⚒️ Crafteo o Pescador Tomás, en el muelle de Puerto Alba)' };
     }
-    inv.equippedTool = 'cana_pescar';
   } else {
     const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
     if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
@@ -817,6 +1055,10 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
         : 'Recurso agotado — buscá otro o esperá que regenere'
     };
   }
+  // Sin caña no se gasta el intento del punto de pesca.
+  if (isWater && !getFishingRodId(inv)) {
+    return { ok: false, needRod: true, msg: 'Para pescar necesitás una caña 🎣 (⚒️ Crafteo o Pescador Tomás, en el muelle de Puerto Alba)' };
+  }
 
   const nextUses = Math.max(0, node.usesLeft - 1);
   const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
@@ -832,24 +1074,72 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
   }
 
   if (isWater) {
-    let fishBonus = 0;
+    const rodId = getFishingRodId(inv);
+    if (!rodId) {
+      return { ok: false, msg: 'Para pescar necesitás una caña 🎣 (⚒️ Crafteo o Pescador Tomás, en el muelle de Puerto Alba)' };
+    }
+    inv.equippedTool = rodId;
+    let fLvl = 1;
     if (player) {
       ensurePlayerSkills(player);
-      const fLvl = player.trades.fishing?.level || 1;
-      if (fLvl > 1 && Math.random() < Math.min(0.45, (fLvl - 1) * 0.12)) fishBonus = 1;
-      grantTradeXp(player, 'fishing', 5);
+      fLvl = player.trades.fishing?.level || 1;
     }
-    const qty = 1 + fishBonus;
-    addItem(inv.bag, 'pescado_crudo', qty);
-    let pearlTxt = '';
-    if ((tile.tempC >= 18 || tile.biome === 'Costa Arenosa' || tile.biome === 'Mar de Coral') && Math.random() < 0.22) {
-      addItem(inv.bag, 'perla_coral', 1);
-      pearlTxt = ' + 1 🐚 Perla del Coral';
-    }
+    const roll = rollFishing(tile, inv, fLvl);
+    if (!roll) return { ok: false, msg: 'Acá no se puede pescar' };
+    if (roll.baitId) removeItem(inv.bag, roll.baitId, 1);
+    const rodName = (ITEMS[roll.rodId] && ITEMS[roll.rodId].name) || 'Caña de Pescar';
+    const baitTxt = roll.baitId ? ` + ${(ITEMS[roll.baitId] && ITEMS[roll.baitId].name) || roll.baitId}` : '';
+    const rodTxt = `🎣 ${rodName}${baitTxt}`;
     const usesTxt = nextUses > 0
-      ? ` (${nextUses} intentos restantes)`
-      : ' (punto agotado; regenera en 6 horas de juego)';
-    return { ok: true, itemId: 'pescado_crudo', qty, msg: `+${qty} 🐟 Pescado Crudo${pearlTxt}${usesTxt}` };
+      ? ` · ${nextUses} intento${nextUses === 1 ? '' : 's'} restante${nextUses === 1 ? '' : 's'}`
+      : ' · punto agotado (regenera en 6 h de juego)';
+    const base = { ok: true, fishing: true, water: roll.water, rodId: roll.rodId, baitId: roll.baitId, usesLeft: nextUses };
+
+    if (roll.outcome === 'fish') {
+      const def = ITEMS[roll.itemId] || { name: roll.itemId, icon: '🐟' };
+      const rar = FISHING_RARITIES[roll.rarity] || FISHING_RARITIES.comun;
+      addItem(inv.bag, roll.itemId, roll.qty);
+      let perlaTxt = '';
+      if (roll.perla) {
+        addItem(inv.bag, 'perla_coral', 1);
+        perlaTxt = ' + 1 🐚 Perla del Coral';
+      }
+      if (player) grantTradeXp(player, 'fishing', rar.xp);
+      return {
+        ...base,
+        outcome: 'fish',
+        itemId: roll.itemId,
+        qty: roll.qty,
+        rarity: roll.rarity,
+        color: rar.color,
+        floatTxt: `${def.icon} +${roll.qty} ${def.name}`,
+        msg: `🎣 ¡Pescaste ${roll.qty} ${def.icon} ${def.name}! (${rar.label}${perlaTxt}) · ${rodTxt}${usesTxt}`
+      };
+    }
+
+    if (roll.outcome === 'junk') {
+      const def = ITEMS[roll.itemId] || { name: roll.itemId, icon: '🗑️' };
+      addItem(inv.bag, roll.itemId, 1);
+      if (player) grantTradeXp(player, 'fishing', 1);
+      return {
+        ...base,
+        outcome: 'junk',
+        itemId: roll.itemId,
+        qty: 1,
+        color: '#94a3b8',
+        floatTxt: `${def.icon} ${def.name}`,
+        msg: `🎣 No picó nada… enganchaste ${def.icon} ${def.name} (basura) · ${rodTxt}${usesTxt}`
+      };
+    }
+
+    if (player) grantTradeXp(player, 'fishing', 1);
+    return {
+      ...base,
+      outcome: 'nothing',
+      color: '#94a3b8',
+      floatTxt: 'No picó nada',
+      msg: `🎣 No picó nada en ${roll.waterPhrase || roll.waterLabel.toLowerCase()} · ${rodTxt}${usesTxt}`
+    };
   }
 
   const tradeBonus = (tradeKey) => {
@@ -1058,8 +1348,8 @@ export function buyFromNpc(inv, itemId, cost) {
   if (itemId === 'pico_piedra' && (inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0)) {
     return { ok: false, msg: 'Ya tenés un Pico de Piedra' };
   }
-  if (itemId === 'cana_pescar' && (inv.equippedTool === 'cana_pescar' || getItemCount(inv.bag, 'cana_pescar') > 0)) {
-    return { ok: false, msg: 'Ya tenés una Caña de Pescar' };
+  if (isFishingRodId(itemId) && (inv.equippedTool === itemId || getItemCount(inv.bag, itemId) > 0)) {
+    return { ok: false, msg: `Ya tenés ${def.name}` };
   }
   if (inv.gold < cost) {
     return { ok: false, msg: `Te faltan ${cost - inv.gold} de oro` };
@@ -1067,7 +1357,7 @@ export function buyFromNpc(inv, itemId, cost) {
   inv.gold -= cost;
   addItem(inv.bag, itemId, 1);
   if (itemId === 'espada_hierro') inv.equippedWeapon = 'espada_hierro';
-  if (itemId === 'hacha_piedra' || itemId === 'pico_piedra' || itemId === 'cana_pescar') inv.equippedTool = itemId;
+  if (itemId === 'hacha_piedra' || itemId === 'pico_piedra' || isFishingRodId(itemId)) inv.equippedTool = itemId;
   return { ok: true, msg: `Compraste ${def.icon} ${def.name} (-${cost} 💰)` };
 }
 

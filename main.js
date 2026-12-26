@@ -78,6 +78,7 @@ import {
   getArmorWeight,
   getArmorWeightSlow
 } from './inventory.js';
+import { FISHING_RODS, FISHING_WATER_PHRASES, getFishingRodId, getFishingWaterType } from './fishing.js';
 
 const spritePreviewEnabled = ['mage', 'druid', 'archer', 'tank'].includes(
   new URLSearchParams(window.location.search).get('spritePreview')
@@ -1767,6 +1768,7 @@ function renderInventoryUI() {
         const res = toggleEquipItem(inv, b.dataset.unequip);
         showToast(res.msg);
         renderInventoryUI();
+        persistGameQuietly();
       });
     }
   });
@@ -1833,6 +1835,7 @@ function renderInventoryUI() {
           const res = toggleEquipItem(inv, btn.dataset.equipItem);
           showToast(res.msg);
           renderInventoryUI();
+          persistGameQuietly();
         });
       });
 
@@ -2620,20 +2623,37 @@ function openNpcModal(npc, feedback = null) {
       { label: sellLabel, run: () => sellShopWithRep(mIds, settlement) }
     ];
   } else if (npc.id === 'npc_fisherman') {
-    descEl.textContent = 'Puesto de Pesca del Muelle: vendemos cañas y compramos pescado fresco del día.';
-    const fishIds = ['pescado_crudo', 'perla_coral'];
+    descEl.textContent = 'Puesto de Pesca del Muelle: vendo cañas y cebos, compro todo lo que sacás del agua y enseño recetas de pesca y cocina.';
+    const fishIds = ['pescado_crudo', 'sardina', 'trucha', 'carpa', 'bagre', 'espinoso', 'bacalao', 'anguila', 'salmon', 'cazon', 'dorado', 'lucio', 'pez_espada', 'pez_hielo', 'esturion', 'pez_luna', 'perla_coral', 'alga', 'botella_vieja', 'bota_vieja', 'lata_oxidada', 'anillo_perdido'];
     const prev = getDynamicSellPreview(state.inventory, fishIds, settlement, repInfo.rank.sellMult);
     const sellLabel = prev.totalGold > 0
-      ? `💰 Vender pescado (${prev.parts.join(', ')}) → +${prev.totalGold} 💰`
-      : '💰 Vender Pescado Crudo (sin stock)';
-    const knowsFish = state.player.knownRecipes?.includes('pescado_asado');
+      ? `💰 Vender pesca y hallazgos (${prev.parts.join(', ')}) → +${prev.totalGold} 💰`
+      : '💰 Vender pesca y hallazgos (sin stock)';
+    const tomasRecipes = [
+      { id: 'guiso_marinero', name: 'Guiso Marinero', price: 12 },
+      { id: 'cebo_elfico', name: 'Cebo de Hierbas Élficas', price: 8 },
+      { id: 'cana_reforzada', name: 'Caña Reforzada', price: 12 },
+      { id: 'cana_elfica', name: 'Caña de Fibra Élfica', price: 35 }
+    ];
+    const alreadyHasRod = (id) => state.inventory.equippedTool === id || getItemCount(state.inventory.bag, id) > 0;
     actions = [
-      { label: '🎣 Comprar Caña de Pescar — 6 💰', run: () => buyFromNpc(state.inventory, 'cana_pescar', 6) },
+      ...(!alreadyHasRod('cana_pescar') ? [{ label: '🎣 Comprar Caña de Pescar — 6 💰', run: () => buyFromNpc(state.inventory, 'cana_pescar', 6) }] : []),
+      ...(!alreadyHasRod('cana_reforzada') ? [{ label: '🎣 Comprar Caña Reforzada (menos fallos, ×1.35 raros, a veces doble) — 24 💰', run: () => buyFromNpc(state.inventory, 'cana_reforzada', 24) }] : []),
+      ...(!alreadyHasRod('cana_elfica') ? [{ label: '🎣 Comprar Caña de Fibra Élfica (2 casillas, −18% fallos, ×1.8 raros) — 65 💰', run: () => buyFromNpc(state.inventory, 'cana_elfica', 65) }] : []),
+      { label: `🪱 Comprar Cebo de Lombriz (menos fallos, ×1.25 raros) — ${priceTag(3)} 💰`, run: () => buyFromNpc(state.inventory, 'cebo_lombriz', priceTag(3)) },
       { label: `🛶 Comprar Balsa Portátil — ${priceTag(22)} 💰`, run: () => buyFromNpc(state.inventory, 'balsa_madera', priceTag(22)) },
       { label: sellLabel, run: () => sellShopWithRep(fishIds, settlement) },
-      knowsFish
-        ? { label: '🐟 Receta: Pescado Asado (ya aprendida)', run: () => ({ ok: true, msg: 'Ya sabés cocinar Pescado Asado en ⚒️ Crafteo.' }) }
-        : { label: '📜 Aprender Pescado Asado — 5 💰', run: () => learnRecipeFromTeacher('pescado_asado', 5, 'Tomás') }
+      ...tomasRecipes.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `📖 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🎣 Pesca.` };
+        }
+      }))
     ];
   } else if (npc.id === 'npc_elf_merchant') {
     descEl.textContent = `Pabellón Comercial Élfico: intercambiamos hierbas del claro, maderas nobles y provisiones.${ecoLine}`;
@@ -2807,10 +2827,13 @@ function findNearbyNpc(townLayout) {
 
 function getTargetGatherTile(currTile) {
   const [fdx, fdy] = getFacedDelta(state.player.dir);
-  // Prioridad: tile actual → frente → resto de adyacentes (incluye diagonales)
+  // Caña de Fibra Élfica: el anzuelo llega a 2 casillas de frente.
+  const rodDef = FISHING_RODS[getFishingRodId(state.inventory)];
+  // Prioridad: tile actual → frente → (2º frente si la caña tiene alcance 2) → resto de adyacentes (incluye diagonales)
   const offsets = [
     [0, 0],
     [fdx, fdy],
+    ...(rodDef && rodDef.alcance >= 2 ? [[fdx * 2, fdy * 2]] : []),
     [0, -1], [0, 1], [-1, 0], [1, 0],
     [-1, -1], [1, -1], [-1, 1], [1, 1]
   ];
@@ -2892,7 +2915,16 @@ function updateActionFab(currTile) {
   }
 
   const npc = findNearbyNpc(townLayout);
-  if (npc) {
+  const target = getTargetGatherTile(currTile);
+  const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
+  const fishing = isFishingWaterTile(target);
+  const rodId = getFishingRodId(state.inventory);
+  const rodDef = rodId ? FISHING_RODS[rodId] : null;
+  // En el muelle hay NPCs cerca (Tomás, Mareo): si estás frente al agua con caña y el NPC está a más de
+  // 1.6 casillas, el botón pesca en vez de abrir el diálogo.
+  const npcTooFarToTalk = npc && fishing && rodDef && !node.depleted
+    && Math.hypot(npc.tx - state.player.x, npc.ty - state.player.y) > 1.6;
+  if (npc && !npcTooFarToTalk) {
     fab.textContent = '💬';
     fab.classList.add('npc-ready');
     fab.classList.remove('ready');
@@ -2901,15 +2933,17 @@ function updateActionFab(currTile) {
 
   fab.textContent = '✋';
   fab.classList.remove('npc-ready');
-  const target = getTargetGatherTile(currTile);
-  const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
-  const fishing = isFishingWaterTile(target);
-  const hasRod = state.inventory.equippedTool === 'cana_pescar' || getItemCount(state.inventory.bag, 'cana_pescar') > 0;
+  const rodName = (rodId && ITEMS[rodId] && ITEMS[rodId].name) || 'caña de pescar';
   fab.textContent = fishing ? '🎣' : '✋';
   fab.title = fishing
-    ? (node.depleted ? 'Punto de pesca agotado' : hasRod ? 'Pescar en el tile de agua seleccionado' : 'Necesitás una caña de pescar')
+    ? (node.depleted
+      ? 'Punto de pesca agotado (regenera en 6 h de juego)'
+      : rodDef
+        ? `Pescar en ${FISHING_WATER_PHRASES[getFishingWaterType(target)] || 'el agua'} con ${rodName} · ${node.usesLeft} intento${node.usesLeft === 1 ? '' : 's'} en este punto${rodDef.alcance >= 2 ? ' · alcance 2' : ''}`
+        : 'Necesitás una caña de pescar (Tomás, muelle de Puerto Alba)')
     : (node.depleted ? 'Recurso agotado' : 'Recolectar recurso');
-  fab.classList.toggle('ready', node.gatherable && !node.depleted && (!fishing || hasRod));
+  fab.setAttribute('aria-label', fab.title);
+  fab.classList.toggle('ready', node.gatherable && !node.depleted && (!fishing || Boolean(rodDef)));
 }
 
 function updateTargetPill() {
@@ -3193,7 +3227,10 @@ function performContextAction() {
 
   if (townLayout) {
     const nearestNpc = findNearbyNpc(townLayout);
-    if (nearestNpc) {
+    const npcTooFarToTalk = nearestNpc && fishingAction && getFishingRodId(state.inventory)
+      && !getNodeState(state.inventory, state.worldState, targetTile, state.totalMinutes).depleted
+      && Math.hypot(nearestNpc.tx - state.player.x, nearestNpc.ty - state.player.y) > 1.6;
+    if (nearestNpc && !npcTooFarToTalk) {
       openNpcModal(nearestNpc);
       return;
     }
@@ -3285,6 +3322,21 @@ function performContextAction() {
   }
 
   const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player);
+  if (res.fishing) {
+    showToast(res.msg);
+    spawnFloatingText(res.floatTxt || res.msg, res.color || '#fde047');
+    if (res.outcome === 'fish') {
+      ensureQuestState(state.player).stats.gatheredCount += 1;
+      renderQuestsDrawer();
+      addLog(res.msg, 'look');
+    } else {
+      addLog(res.msg, 'warn');
+    }
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+    return;
+  }
   if (res.ok) {
     ensureQuestState(state.player).stats.gatheredCount += 1;
     renderQuestsDrawer();
