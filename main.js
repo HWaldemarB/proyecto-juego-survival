@@ -12,8 +12,9 @@ import { renderLocalSector, screenToLocalTile } from './localRenderer.js';
 import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
-import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer } from './player.js';
-import { FAUNA_SPECIES, damageAnimal, describeFauna, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaWorldProvider, updateFauna } from './fauna.js';
+import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
+import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaWorldProvider, updateFauna } from './fauna.js';
+import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
 import {
   FACTION_DEFS,
   factionState,
@@ -126,6 +127,8 @@ const state = {
 };
 
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
+// Las zonas de nivel leen siempre los asentamientos actuales (sobreviven a carga de partida y reinicio).
+setZoneSettlementsProvider(() => factionState.settlements);
 
 function isNearAnchoredShip() {
   if (!state.anchoredShip || state.viewMode !== 'local') return false;
@@ -625,6 +628,7 @@ function updateHUD() {
     if (xpText) xpText.textContent = `${state.player.xp}/${state.player.xpToNext}`;
     if (xpFill) xpFill.style.width = `${Math.min(100, (state.player.xp / state.player.xpToNext) * 100)}%`;
     updateTargetPill();
+    updateZonePill();
 
     const realStam = state.realisticStamina || !FREE_EXPLORATION_MODE;
     if (!realStam) {
@@ -1084,8 +1088,7 @@ canvas.addEventListener('pointerdown', e => {
         state.player.autoAttack = true;
         state.player.walkTarget = null;
         state.player.lookTile = null;
-        const sp = FAUNA_SPECIES[clickedAnimal.species];
-        showToast(`🎯 Objetivo: ${sp ? sp.name : 'Criatura'}`);
+        showToast(`🎯 Objetivo: ${faunaName(clickedAnimal)}`);
         render();
       } else {
         state.compassTarget = null;
@@ -1440,7 +1443,7 @@ function renderInventoryUI() {
   const armorWeight = getArmorWeight(inv);
   const weightSlowPct = Math.round(getArmorWeightSlow(inv) * 100);
   const weightTxt = armorWeight > 0 ? ` · Peso: ${armorWeight} ⚖️ (-${weightSlowPct}% paso)` : '';
-  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️${weightTxt} · ⛪ ${templeName}`;
+  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ (-${Math.round(getDefenseMitigation(defVal) * 100)}% daño)${weightTxt} · ⛪ ${templeName}`;
 
   const renderBarCard = (icon, name, lvl, xp, fillColor) => {
     const need = getSkillXpToNext(lvl);
@@ -1888,8 +1891,8 @@ function openNpcModal(npc, feedback = null) {
       ? `<strong>En Depósito:</strong> ` + depotEntries.map(([id, q]) => `${ITEMS[id]?.icon || ''} ${ITEMS[id]?.name || id} ×${q}`).join(' · ')
       : '<em>Tu Depósito está vacío.</em>';
   } else if (npc.id === 'npc_alchemist') {
-    descEl.textContent = `Tengo pociones frescas y compro bayas, hongos, juncos y carne.${ecoLine}`;
-    const alchIds = ['bayas', 'hongo', 'junco', 'carne'];
+    descEl.textContent = `Tengo pociones frescas y compro bayas, hongos, juncos, carne y aguijones de escorpión.${ecoLine}`;
+    const alchIds = ['bayas', 'hongo', 'junco', 'carne', 'aguijon_escorpion'];
     const prev = getDynamicSellPreview(state.inventory, alchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -2198,8 +2201,8 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón y lino.${ecoLine}`;
-    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino'];
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
       { id: 'fibra_lino', name: 'Hilado de Lino', price: 6 },
@@ -2247,12 +2250,13 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí y yacaré, corteza y plumas.${ecoLine}`;
-    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'corteza_tanino', 'pluma'];
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
       { id: 'curtir_jabali', name: 'Curtir Piel de Jabalí', price: 6 },
       { id: 'curtir_yacare', name: 'Curtir Piel de Yacaré', price: 6 },
+      { id: 'curtir_oso', name: 'Curtir Piel de Oso', price: 12 },
       { id: 'cuero_endurecido', name: 'Cuero Endurecido', price: 10 },
       { id: 'coleto_cuero', name: 'Coleto de Cuero', price: 26 },
       { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', price: 18 },
@@ -2656,9 +2660,40 @@ function updateTargetPill() {
     pill.classList.add('hidden');
     return;
   }
-  const sp = FAUNA_SPECIES[target.species];
-  txt.textContent = `🎯 ${sp ? sp.name : 'Criatura'} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
+  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
   pill.classList.remove('hidden');
+}
+
+// Píldora de zona: banda de nivel del lugar donde estás y aviso si es peligrosa para tu nivel.
+let lastZoneKey = null;
+let lastZoneWarnAt = -99999;
+function updateZonePill() {
+  const pill = document.getElementById('zonePill');
+  const txt = document.getElementById('zoneText');
+  if (!pill || !txt) return;
+  if (state.viewMode !== 'local') {
+    pill.classList.add('hidden');
+    return;
+  }
+  const zone = getZoneAt(state.player.coord.lat, state.player.coord.lon);
+  const threat = getZoneThreat(zone, state.player.level);
+  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}`;
+  pill.style.borderColor = threat === 'danger' ? '#ef4444' : threat === 'calm' ? '#4ade80' : '#38bdf8';
+  pill.style.color = threat === 'danger' ? '#fecaca' : threat === 'calm' ? '#bbf7d0' : '#e2e8f0';
+  pill.style.background = threat === 'danger' ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15,23,42,.86)';
+  pill.classList.remove('hidden');
+  if (zone.key !== lastZoneKey) {
+    const prevKey = lastZoneKey;
+    lastZoneKey = zone.key;
+    const nowMs = performance.now();
+    if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
+      lastZoneWarnAt = nowMs;
+      addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
+      showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
+    } else if (threat === 'calm' && prevKey) {
+      addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
+    }
+  }
 }
 
 function hasLineOfSight(x0, y0, x1, y1, townLayout) {
@@ -2792,7 +2827,7 @@ function performAttackAction(isAuto = false) {
     state.player.activeBuffs.axeFury = false;
     spawnFloatingText('🩸 ¡Furia!', '#f87171');
   }
-  const res = damageAnimal(target, dmg);
+  const res = damageAnimal(target, dmg, state.player.level);
   spawnCombatGroundFx(res);
   if (isStaffBasic && wtAtk === 'nature' && state.player.hp < state.player.maxHp) {
     const drain = Math.min(3, state.player.maxHp - state.player.hp);
@@ -3466,7 +3501,7 @@ function tick(now) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
           + getStanceDefenseBonus(state.player, state.inventory);
-        const netDmg = Math.max(1, fRes.playerHitDamage - totalDef);
+        const netDmg = getIncomingDamage(fRes.playerHitDamage, totalDef);
         if (state.inventory.equippedShield || state.inventory.equippedArmor === 'escudo_madera') {
           const shRes = grantSkillXp(state.player, 'shield', 5);
           if (shRes.leveledUp) addLog(`¡Tu disciplina de Escudo subió a Nivel ${shRes.level}!`, 'look');
@@ -4021,7 +4056,7 @@ function executeAbility(abilityId) {
   const maxRange = ab.kind === 'instant_dash' ? 2.6 : ab.kind === 'instant_aoe' ? 2.2 : isRangedSkill ? 5.2 : 1.85;
 
   const finishHit = (target, dmg, projColor = null) => {
-    const res = damageAnimal(target, dmg);
+    const res = damageAnimal(target, dmg, state.player.level);
     spawnCombatGroundFx(res);
     if (projColor) {
       state.projectiles.push({
@@ -4034,11 +4069,10 @@ function executeAbility(abilityId) {
       });
     }
     if (res.killed) {
-      const sp = FAUNA_SPECIES[target.species];
-      const xpGain = sp ? sp.xp : 15;
+      const xpGain = computeKillXp(target, state.player.level);
       grantXp(state.player, xpGain);
       if (state.player.targetAnimalId === target.id) state.player.targetAnimalId = null;
-      addLog(`¡Derrotaste a ${sp ? sp.name : 'criatura'} con ${ab.name}! (+${xpGain} XP)`, 'info');
+      addLog(`¡Derrotaste a ${faunaName(target)} con ${ab.name}! (+${xpGain} XP)`, 'info');
     }
     return res;
   };

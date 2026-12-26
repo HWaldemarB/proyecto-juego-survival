@@ -3746,6 +3746,400 @@ function drawFaunaPixelFishFront(c) {
   faunaPixelRect(c, 21, 3, 2, 1, '#9fd8e8');
 }
 
+/* ------------------------------------------------------------------ */
+/* Criaturas nuevas (2026-12): lobo flaco, lobo negro, oso pardo,      */
+/* araña gigante, escorpión gigante y orco explorador.                 */
+/* Mismo estilo 32×32, cuatro direcciones y paso alternado en perfil.  */
+/* ------------------------------------------------------------------ */
+function faunaHexRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+// Recolorea un sprite ya dibujado: cada color del mapa se cambia por su equivalente.
+// Sirve para las variantes de una misma silueta (lobo negro, lobo flaco, orco explorador).
+function drawFaunaPixelRecolor(c, baseDraw, map) {
+  const tmp = document.createElement('canvas');
+  tmp.width = c.canvas.width;
+  tmp.height = c.canvas.height;
+  const tc = tmp.getContext('2d');
+  tc.imageSmoothingEnabled = false;
+  baseDraw(tc);
+  const img = tc.getImageData(0, 0, tmp.width, tmp.height);
+  const d = img.data;
+  const table = {};
+  for (const from of Object.keys(map)) {
+    const a = faunaHexRgb(from);
+    table[`${a[0]},${a[1]},${a[2]}`] = faunaHexRgb(map[from]);
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const rep = table[`${d[i]},${d[i + 1]},${d[i + 2]}`];
+    if (rep) { d[i] = rep[0]; d[i + 1] = rep[1]; d[i + 2] = rep[2]; }
+  }
+  c.putImageData(img, 0, 0);
+}
+
+// Lobo negro: pelaje carbón, ojos ámbar rojizo y colmillos claros.
+const WOLF_BLACK_MAP = {
+  '#4a5158': '#26282c', '#5f6870': '#33363b', '#3d444b': '#1c1e21',
+  '#737b83': '#42464c', '#8a9399': '#535960', '#a6adb3': '#6a7178',
+  '#c2c8cc': '#6a7178', '#d9dde0': '#868e95',
+  '#23272b': '#0d0e10', '#2b3036': '#111316', '#1b1e21': '#08090a', '#16181b': '#060708',
+  '#ffb02e': '#ff6a1a', '#ffb347': '#ff6a1a', '#f2f2ee': '#d7dce0',
+  '#f2e6c4': '#d7dce0', '#fbf3da': '#e8ecef'
+};
+
+// Lobo flaco: pelaje pardo y ralo, más apagado que el lobo gris.
+const WOLF_THIN_MAP = {
+  '#4a5158': '#6b5a45', '#5f6870': '#7d6a52', '#3d444b': '#54463a',
+  '#737b83': '#93806a', '#8a9399': '#a8957c', '#a6adb3': '#c0ae94',
+  '#c2c8cc': '#c0ae94', '#d9dde0': '#dccdb0',
+  '#23272b': '#332a22', '#2b3036': '#3a2f26', '#1b1e21': '#1e1813', '#16181b': '#120e0a',
+  '#ffb02e': '#e8a72a', '#ffb347': '#e8a72a', '#f2f2ee': '#e8e0cc',
+  '#f2e6c4': '#e8e0cc', '#fbf3da': '#efe8d4'
+};
+
+// Orco explorador: piel más clara, cuero marrón en vez de placas y capa verde bosque.
+const ORC_SCOUT_MAP = {
+  '#93b24a': '#a9c464', '#5f7f2a': '#76963e', '#6e8f32': '#86a84c', '#3f5a1e': '#4f6c2a', '#c2d36a': '#cfe08a',
+  '#b9c2c7': '#8a6a44', '#4d5861': '#4a3524', '#59636b': '#5a422c', '#8d979c': '#a07c52', '#7b8790': '#7d5f3e',
+  '#d9e0e4': '#c8a878', '#e1e6e8': '#d9bf94', '#c9d0d4': '#b39262', '#3f474e': '#33261a',
+  '#7a2a1e': '#3f5a1e', '#a13a28': '#587a2c', '#6b241c': '#2f4517', '#c14d35': '#6e8f32',
+  '#3f2516': '#5a3f26', '#4a2a1a': '#6b4a2c', '#2b1a10': '#2e2014', '#4a2f1e': '#6e4e30', '#5a3824': '#7a5836',
+  '#7a4a2a': '#8f6238', '#6b4226': '#86603a', '#8a4f2c': '#a06a3e',
+  '#ffb347': '#ffd24a', '#e2a25f': '#e8b878', '#c07a43': '#c9925a', '#a46c42': '#b98252', '#8a5a35': '#9a6c42'
+};
+
+function drawFaunaPixelWolfBlack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolf, WOLF_BLACK_MAP); }
+function drawFaunaPixelWolfBlackFront(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolfFront, WOLF_BLACK_MAP); }
+function drawFaunaPixelWolfBlackBack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolfBack, WOLF_BLACK_MAP); }
+
+function drawFaunaPixelWolfThin(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolf, WOLF_THIN_MAP);
+  // costillas marcadas y mechones ralos: se le notan los huesos
+  faunaPixelRect(c, 11, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 13, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 15, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 8, 15, 2, 1, '#5a4a38');
+  faunaPixelRect(c, 20, 16, 2, 1, '#5a4a38');
+}
+function drawFaunaPixelWolfThinFront(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolfFront, WOLF_THIN_MAP);
+  faunaPixelRect(c, 13, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 18, 17, 1, 3, '#4a3b2c');
+}
+function drawFaunaPixelWolfThinBack(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolfBack, WOLF_THIN_MAP);
+  faunaPixelRect(c, 12, 15, 1, 4, '#54463a');
+  faunaPixelRect(c, 19, 15, 1, 4, '#54463a');
+}
+
+function drawFaunaPixelOrcScout(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarrior, ORC_SCOUT_MAP); }
+function drawFaunaPixelOrcScoutFront(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarriorFront, ORC_SCOUT_MAP); }
+function drawFaunaPixelOrcScoutBack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarriorBack, ORC_SCOUT_MAP); }
+
+/* ------------------------------- Oso pardo ------------------------------- */
+function drawFaunaPixelBear(c, step) {
+  const sb = step ? 1 : 0;
+  // patas traseras (la de atrás queda en sombra)
+  faunaPixelRect(c, 5 - sb, 20, 4, 8, '#3a2a1c');
+  faunaPixelRect(c, 4 - sb, 27, 5, 3, '#2a1d13');
+  faunaPixelRect(c, 10 + sb, 20, 4, 8, '#5a4028');
+  faunaPixelRect(c, 9 + sb, 27, 5, 3, '#2a1d13');
+  // patas delanteras
+  faunaPixelRect(c, 19 - sb, 20, 4, 8, '#5a4028');
+  faunaPixelRect(c, 18 - sb, 27, 5, 3, '#2a1d13');
+  faunaPixelRect(c, 24 + sb, 20, 4, 8, '#7a5836');
+  faunaPixelRect(c, 23 + sb, 27, 5, 3, '#2a1d13');
+  // cuerpo macizo con joroba
+  faunaPixelRect(c, 5, 11, 20, 11, '#5a4028');
+  faunaPixelRect(c, 9, 8, 11, 4, '#7a5836');
+  faunaPixelRect(c, 7, 9, 4, 3, '#6a4c30');
+  faunaPixelRect(c, 8, 18, 14, 4, '#7a5836');
+  faunaPixelRect(c, 6, 15, 4, 5, '#4a3422');
+  // cola corta
+  faunaPixelRect(c, 3, 14, 3, 4, '#3a2a1c');
+  // cuello y cabeza
+  faunaPixelRect(c, 20, 11, 6, 8, '#6a4c30');
+  faunaPixelRect(c, 22, 9, 8, 10, '#7a5836');
+  faunaPixelRect(c, 23, 9, 6, 2, '#9a744a');
+  // oreja redonda
+  faunaPixelRect(c, 22, 5, 4, 4, '#5a4028');
+  faunaPixelRect(c, 23, 6, 2, 2, '#9a744a');
+  // hocico
+  faunaPixelRect(c, 28, 13, 4, 5, '#b08a5e');
+  faunaPixelRect(c, 27, 17, 4, 2, '#8a6a44');
+  addFaunaPixelOutline(c);
+  // nariz, boca y ojo
+  faunaPixelRect(c, 30, 14, 2, 2, '#1c130c');
+  faunaPixelRect(c, 28, 18, 3, 1, '#2a1d13');
+  faunaPixelRect(c, 25, 11, 2, 2, '#1c130c');
+  faunaPixelRect(c, 26, 12, 1, 1, '#ffcf5a');
+  // garras
+  faunaPixelRect(c, 4 - sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 9 + sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 18 - sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 23 + sb, 28, 1, 2, '#e8dcc0');
+}
+
+function drawFaunaPixelBearFront(c) {
+  // patas delanteras (las traseras quedan ocultas)
+  faunaPixelMirrorRect(c, 11, 20, 4, 9, '#5a4028');
+  faunaPixelMirrorRect(c, 10, 27, 5, 3, '#2a1d13');
+  // cuerpo angosto
+  faunaPixelRect(c, 9, 14, 14, 12, '#5a4028');
+  faunaPixelRect(c, 11, 12, 10, 4, '#7a5836');
+  faunaPixelRect(c, 11, 21, 10, 4, '#7a5836');
+  // orejas redondas
+  faunaPixelMirrorRect(c, 8, 4, 5, 5, '#5a4028');
+  faunaPixelMirrorRect(c, 9, 5, 3, 3, '#9a744a');
+  // cabeza
+  faunaPixelRect(c, 9, 7, 14, 11, '#7a5836');
+  faunaPixelRect(c, 10, 6, 12, 3, '#9a744a');
+  // hocico
+  faunaPixelRect(c, 13, 14, 6, 5, '#b08a5e');
+  faunaPixelRect(c, 14, 15, 4, 2, '#c9a47a');
+  addFaunaPixelOutline(c);
+  // nariz, boca y ojos
+  faunaPixelRect(c, 15, 15, 2, 2, '#1c130c');
+  faunaPixelRect(c, 15, 18, 2, 1, '#2a1d13');
+  faunaPixelMirrorRect(c, 11, 10, 2, 2, '#1c130c');
+  faunaPixelRect(c, 11, 11, 1, 1, '#ffcf5a');
+  faunaPixelRect(c, 20, 11, 1, 1, '#ffcf5a');
+  // garras
+  faunaPixelMirrorRect(c, 11, 28, 1, 2, '#e8dcc0');
+  faunaPixelMirrorRect(c, 13, 28, 1, 2, '#e8dcc0');
+}
+
+function drawFaunaPixelBearBack(c) {
+  // patas traseras visibles
+  faunaPixelMirrorRect(c, 11, 20, 4, 9, '#4a3422');
+  faunaPixelMirrorRect(c, 10, 27, 5, 3, '#2a1d13');
+  // lomo ancho
+  faunaPixelRect(c, 8, 12, 16, 14, '#5a4028');
+  faunaPixelRect(c, 10, 10, 12, 4, '#7a5836');
+  faunaPixelRect(c, 11, 13, 10, 9, '#6a4c30');
+  // orejas y nuca (casi todo cabeza y hombros, sin cara)
+  faunaPixelMirrorRect(c, 8, 4, 5, 5, '#5a4028');
+  faunaPixelMirrorRect(c, 9, 5, 3, 3, '#9a744a');
+  faunaPixelRect(c, 10, 7, 12, 7, '#7a5836');
+  faunaPixelRect(c, 11, 6, 10, 2, '#9a744a');
+  // colita
+  faunaPixelRect(c, 14, 19, 4, 4, '#3a2a1c');
+  faunaPixelRect(c, 15, 20, 2, 2, '#7a5836');
+  addFaunaPixelOutline(c);
+  // pelo del lomo
+  faunaPixelRect(c, 12, 15, 2, 4, '#7a5836');
+  faunaPixelRect(c, 18, 15, 2, 4, '#7a5836');
+  faunaPixelRect(c, 15, 16, 2, 3, '#4a3422');
+  faunaPixelRect(c, 10, 24, 2, 2, '#3a2a1c');
+  faunaPixelRect(c, 20, 24, 2, 2, '#3a2a1c');
+}
+
+/* ------------------------------ Araña gigante ------------------------------ */
+function drawFaunaPixelSpider(c, step) {
+  const sb = step ? 1 : 0;
+  // patas (4 pares vistos de perfil, con rodilla alta)
+  const leg = (kx, topY, footX, footY, col) => {
+    faunaPixelRect(c, kx - 1, topY, 2, 2, col);
+    faunaPixelRect(c, footX, topY + 2, 1, footY - topY - 2, col);
+    faunaPixelRect(c, footX - 1, footY, 2, 1, col);
+  };
+  leg(26 + sb, 15, 28 + sb, 27, '#241c2e');
+  leg(22 - sb, 13, 24 - sb, 28, '#241c2e');
+  leg(18 + sb, 14, 17 + sb, 27, '#241c2e');
+  leg(14 - sb, 15, 12 - sb, 27, '#241c2e');
+  // abdomen grande
+  faunaPixelRect(c, 4, 12, 12, 10, '#3b2f4a');
+  faunaPixelRect(c, 6, 11, 8, 2, '#4f3f63');
+  faunaPixelRect(c, 6, 13, 6, 2, '#6a5580');
+  faunaPixelRect(c, 7, 16, 2, 5, '#241c2e');
+  faunaPixelRect(c, 11, 16, 2, 5, '#241c2e');
+  // cefalotórax
+  faunaPixelRect(c, 15, 14, 10, 8, '#4f3f63');
+  faunaPixelRect(c, 16, 13, 8, 2, '#6a5580');
+  faunaPixelRect(c, 17, 15, 4, 1, '#8a72a3');
+  // quelíceros
+  faunaPixelRect(c, 24, 20, 2, 2, '#241c2e');
+  addFaunaPixelOutline(c);
+  // ojos brillantes y colmillos
+  faunaPixelRect(c, 21, 16, 2, 2, '#f472b6');
+  faunaPixelRect(c, 22, 16, 1, 1, '#fde7f3');
+  faunaPixelRect(c, 18, 16, 1, 1, '#f472b6');
+  faunaPixelRect(c, 24, 21, 1, 2, '#e8e0d0');
+  faunaPixelRect(c, 22, 21, 1, 2, '#e8e0d0');
+  // brillo de seda en la espalda
+  faunaPixelRect(c, 9, 14, 2, 1, '#8a72a3');
+  faunaPixelRect(c, 13, 19, 2, 1, '#6a5580');
+}
+
+function drawFaunaPixelSpiderFront(c) {
+  // patas simétricas (4 por lado)
+  const legs = [
+    [7, 13, 5, 20], [7, 16, 4, 26], [8, 19, 6, 28], [9, 22, 8, 29]
+  ];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 3, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#241c2e');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, 2, '#6a5580');
+  }
+  // abdomen detrás
+  faunaPixelRect(c, 8, 6, 16, 12, '#3b2f4a');
+  faunaPixelRect(c, 10, 5, 12, 2, '#4f3f63');
+  faunaPixelRect(c, 11, 8, 10, 2, '#6a5580');
+  faunaPixelRect(c, 15, 11, 2, 6, '#241c2e');
+  // cabeza adelante
+  faunaPixelRect(c, 10, 14, 12, 9, '#4f3f63');
+  faunaPixelRect(c, 11, 13, 10, 2, '#6a5580');
+  faunaPixelMirrorRect(c, 11, 22, 2, 2, '#241c2e');
+  addFaunaPixelOutline(c);
+  // ojos (cuatro pares) y colmillos
+  faunaPixelMirrorRect(c, 11, 16, 2, 2, '#f472b6');
+  faunaPixelMirrorRect(c, 14, 19, 2, 2, '#f472b6');
+  faunaPixelRect(c, 11, 16, 1, 1, '#fde7f3');
+  faunaPixelRect(c, 15, 21, 2, 2, '#e8e0d0');
+  faunaPixelRect(c, 15, 21, 2, 1, '#f4f0e4');
+  // marca de la espalda
+  faunaPixelRect(c, 15, 7, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 13, 9, 1, 2, '#8a72a3');
+  faunaPixelRect(c, 18, 9, 1, 2, '#8a72a3');
+}
+
+function drawFaunaPixelSpiderBack(c) {
+  const legs = [
+    [7, 13, 5, 20], [7, 16, 4, 26], [8, 19, 6, 28], [9, 22, 8, 29]
+  ];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 3, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#241c2e');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, 2, '#6a5580');
+  }
+  // abdomen grande visto de atrás
+  faunaPixelRect(c, 8, 7, 16, 16, '#3b2f4a');
+  faunaPixelRect(c, 10, 6, 12, 2, '#4f3f63');
+  faunaPixelRect(c, 11, 9, 10, 3, '#6a5580');
+  faunaPixelRect(c, 15, 13, 2, 9, '#241c2e');
+  faunaPixelRect(c, 11, 15, 10, 1, '#241c2e');
+  // hilera y cabeza asomando abajo
+  faunaPixelRect(c, 14, 23, 4, 2, '#241c2e');
+  faunaPixelRect(c, 15, 22, 2, 2, '#4f3f63');
+  addFaunaPixelOutline(c);
+  // dibujo de la espalda
+  faunaPixelRect(c, 15, 8, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 12, 10, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 18, 10, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 14, 19, 1, 3, '#6a5580');
+  faunaPixelRect(c, 17, 19, 1, 3, '#6a5580');
+}
+
+/* ---------------------------- Escorpión gigante ---------------------------- */
+function drawFaunaPixelScorpion(c, step) {
+  const sb = step ? 1 : 0;
+  // patas
+  const leg = (x, y, col) => {
+    faunaPixelRect(c, x, y, 1, 5, col);
+    faunaPixelRect(c, x - 1, y + 5, 3, 1, col);
+  };
+  leg(10 + sb, 22, '#2f2116');
+  leg(14 - sb, 22, '#2f2116');
+  leg(18 + sb, 22, '#2f2116');
+  leg(22 - sb, 22, '#2f2116');
+  // abdomen segmentado
+  faunaPixelRect(c, 5, 14, 11, 9, '#5a3f26');
+  faunaPixelRect(c, 6, 13, 8, 2, '#7d5834');
+  faunaPixelRect(c, 8, 15, 1, 7, '#2f2116');
+  faunaPixelRect(c, 11, 15, 1, 7, '#2f2116');
+  // cefalotórax
+  faunaPixelRect(c, 15, 14, 9, 9, '#6b4a2c');
+  faunaPixelRect(c, 16, 13, 7, 2, '#8a6238');
+  // pinzas
+  faunaPixelRect(c, 24, 13, 4, 3, '#7d5834');
+  faunaPixelRect(c, 28, 13, 3, 2, '#a87c4a');
+  faunaPixelRect(c, 29, 15, 2, 1, '#a87c4a');
+  faunaPixelRect(c, 24, 18, 4, 2, '#5a3f26');
+  faunaPixelRect(c, 28, 18, 3, 2, '#7d5834');
+  faunaPixelRect(c, 24, 20, 2, 3, '#5a3f26');
+  // cola en arco sobre el lomo
+  faunaPixelRect(c, 4, 12, 3, 3, '#5a3f26');
+  faunaPixelRect(c, 3, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 4, 6, 3, 3, '#7d5834');
+  faunaPixelRect(c, 7, 4, 4, 3, '#7d5834');
+  faunaPixelRect(c, 11, 4, 3, 3, '#8a6238');
+  faunaPixelRect(c, 14, 5, 3, 2, '#e8dcc0');
+  faunaPixelRect(c, 17, 6, 1, 2, '#2f2116');
+  faunaPixelRect(c, 14, 5, 2, 1, '#f4f0e4');
+  addFaunaPixelOutline(c);
+  // ojos y pinzas: brillo
+  faunaPixelRect(c, 21, 16, 1, 1, '#fde047');
+  faunaPixelRect(c, 18, 16, 1, 1, '#fde047');
+  faunaPixelRect(c, 28, 13, 2, 1, '#c29a58');
+  faunaPixelRect(c, 29, 18, 2, 1, '#c29a58');
+  faunaPixelRect(c, 16, 14, 3, 1, '#a87c4a');
+}
+
+function drawFaunaPixelScorpionFront(c) {
+  // patas simétricas
+  const legs = [[9, 20, 6, 27], [11, 22, 8, 28], [13, 23, 11, 29]];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 2, 1, '#2f2116');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#2f2116');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#2f2116');
+  }
+  // pinzas alzadas a los costados
+  faunaPixelMirrorRect(c, 3, 12, 4, 4, '#7d5834');
+  faunaPixelMirrorRect(c, 2, 10, 2, 3, '#a87c4a');
+  faunaPixelMirrorRect(c, 6, 14, 3, 3, '#5a3f26');
+  // cuerpo
+  faunaPixelRect(c, 11, 15, 10, 10, '#5a3f26');
+  faunaPixelRect(c, 12, 14, 8, 2, '#7d5834');
+  faunaPixelRect(c, 13, 18, 6, 1, '#2f2116');
+  faunaPixelRect(c, 13, 21, 6, 1, '#2f2116');
+  // cola en arco por detrás de la cabeza
+  faunaPixelRect(c, 11, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 18, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 13, 5, 6, 4, '#7d5834');
+  faunaPixelRect(c, 14, 4, 4, 1, '#8a6238');
+  faunaPixelRect(c, 15, 9, 2, 2, '#e8dcc0');
+  faunaPixelRect(c, 15, 11, 2, 1, '#2f2116');
+  addFaunaPixelOutline(c);
+  // ojos y aguijón
+  faunaPixelMirrorRect(c, 13, 16, 2, 2, '#fde047');
+  faunaPixelRect(c, 15, 5, 2, 2, '#f4f0e4');
+  faunaPixelRect(c, 3, 12, 2, 1, '#c29a58');
+  faunaPixelRect(c, 27, 12, 2, 1, '#c29a58');
+}
+
+function drawFaunaPixelScorpionBack(c) {
+  const legs = [[9, 20, 6, 27], [11, 22, 8, 28], [13, 23, 11, 29]];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 2, 1, '#2f2116');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#2f2116');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#2f2116');
+  }
+  // pinzas asomando a los costados
+  faunaPixelMirrorRect(c, 3, 13, 4, 4, '#5a3f26');
+  faunaPixelMirrorRect(c, 2, 11, 2, 3, '#7d5834');
+  // dorso segmentado
+  faunaPixelRect(c, 10, 14, 12, 11, '#5a3f26');
+  faunaPixelRect(c, 11, 13, 10, 2, '#7d5834');
+  faunaPixelRect(c, 12, 18, 8, 1, '#2f2116');
+  faunaPixelRect(c, 12, 21, 8, 1, '#2f2116');
+  faunaPixelRect(c, 15, 16, 2, 8, '#6b4a2c');
+  // cola subiendo por el centro
+  faunaPixelRect(c, 14, 10, 4, 4, '#6b4a2c');
+  faunaPixelRect(c, 13, 6, 6, 4, '#7d5834');
+  faunaPixelRect(c, 14, 5, 4, 1, '#8a6238');
+  faunaPixelRect(c, 15, 3, 2, 2, '#e8dcc0');
+  addFaunaPixelOutline(c);
+  // brillo de la cola y del dorso
+  faunaPixelRect(c, 15, 4, 1, 1, '#f4f0e4');
+  faunaPixelRect(c, 12, 15, 2, 2, '#8a6238');
+  faunaPixelRect(c, 18, 15, 2, 2, '#8a6238');
+}
+
 const FAUNA_PIXEL_DRAWERS = {
   orc_warrior: { E: drawFaunaPixelOrcWarrior, S: drawFaunaPixelOrcWarriorFront, N: drawFaunaPixelOrcWarriorBack },
   orc_shaman: { E: drawFaunaPixelOrcShaman, S: drawFaunaPixelOrcShamanFront, N: drawFaunaPixelOrcShamanBack },
@@ -3761,6 +4155,12 @@ const FAUNA_PIXEL_DRAWERS = {
   camel: { E: drawFaunaPixelCamel, S: drawFaunaPixelCamelFront, N: drawFaunaPixelCamelBack },
   crab: { E: drawFaunaPixelCrab, S: drawFaunaPixelCrabFront, N: drawFaunaPixelCrabBack },
   fish: { E: drawFaunaPixelFish, S: drawFaunaPixelFishFront, N: drawFaunaPixelFishBack },
+  wolf_thin: { E: drawFaunaPixelWolfThin, S: drawFaunaPixelWolfThinFront, N: drawFaunaPixelWolfThinBack },
+  wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
+  bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
+  spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
+  scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
+  orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
 };
 
 const faunaPixelCache = {};
@@ -3806,7 +4206,7 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   const isBoss = animal.species === 'orc_warchief';
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.
@@ -3818,6 +4218,11 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   if (isLongProfile && isWalking) {
     if (animal.species === 'snake') faunaFrame = 1 + (Math.floor(moveElapsed / 150) % 2);
     else if (animal.species === 'gator') faunaFrame = Math.floor(moveElapsed / 200) % 2;
+  }
+  // Especies nuevas con perfil animado (oso, araña, escorpión): alternan zancada al caminar.
+  if (isNewFauna && !isLongProfile && animal.dir !== 'N' && animal.dir !== 'S' && isWalking) {
+    const drawerSet = FAUNA_PIXEL_DRAWERS[animal.species];
+    if (drawerSet && Array.isArray(drawerSet.E)) faunaFrame = Math.floor(moveElapsed / 170) % 2;
   }
 
   ctx.save();
@@ -3975,11 +4380,23 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
       ctx.font = `700 ${Math.max(9, Math.round(s * 0.26))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      const label = `${isBoss ? '👑 ' : ''}${animal.name || ''} (${Math.max(0, Math.ceil(animal.hp))}/${animal.maxHp})`;
+      const label = `${isBoss ? '👑 ' : ''}${animal.name || ''}${animal.lv ? ` Nv.${animal.lv}` : ''} (${Math.max(0, Math.ceil(animal.hp))}/${animal.maxHp})`;
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
       ctx.fillText(label, cx + 1, by - 2);
       ctx.fillStyle = isBoss ? '#fde047' : '#fca5a5';
       ctx.fillText(label, cx, by - 3);
+      ctx.restore();
+    } else if (animal.lv) {
+      // Nivel del bicho: etiqueta chica sobre la barra cuando está herido o en combate.
+      ctx.save();
+      ctx.font = `700 ${Math.max(8, Math.round(s * 0.22))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const lvLabel = `Nv.${animal.lv}`;
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(lvLabel, cx + 1, by - 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(lvLabel, cx, by - 3);
       ctx.restore();
     }
   }

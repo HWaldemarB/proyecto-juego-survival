@@ -1,0 +1,261 @@
+import { TILE_METERS } from './config.js';
+import { haversineKm } from './coords.js';
+/**
+ * Zonas del mundo con niveles FIJOS por especie.
+ *
+ * En este RPG cada criatura vale siempre lo mismo (un lobo gris es Nv.5 en
+ * cualquier parte del mapa, como en Tibia). Lo que cambia al viajar es QUÉ
+ * especies aparecen en cada región: cerca de Puerto Alba viven bichos Nv.1–3,
+ * en los bosques de Lórien aparecen lobos, arañas y lobos negros, en la
+ * montaña de Forja Alta osos y escorpiones, y en Krag-Mor los orcos.
+ *
+ * Alrededor de cada asentamiento hay tres anillos medidos en tiles:
+ *   Campiña  (0–40 tiles)  → el campo de farmeo seguro pegado al pueblo
+ *   Campos   (40–85 tiles) → un escalón más de fauna
+ *   Frontera (85+ tiles)   → la antesala salvaje
+ * Lejos de toda civilización (más de ZONE_FAR_KM) manda la banda salvaje.
+ */
+let settlementsProvider = null;
+export function setZoneSettlementsProvider(fn) {
+  settlementsProvider = fn;
+}
+export const ZONE_RING_TILES = [40, 85];
+export const ZONE_FAR_KM = 300;
+export const ZONE_WILD_RINGS_KM = [600, 1500];
+export const ZONE_MAX_LEVEL = 30;
+export const ZONE_RING_NAMES = ['Campiña', 'Campos', 'Frontera'];
+export const ZONE_WILD_NAMES = ['Tierras Salvajes', 'Tierras Salvajes Profundas', 'Confines del Mundo'];
+
+/**
+ * Nivel FIJO de cada especie: vida, ataque y XP salen de acá y no cambian nunca.
+ * Es la única fuente de verdad (fauna.js y spriteArt.js la usan).
+ */
+export const SPECIES_LEVEL = {
+  // Fauna menor (Nv.1): se ve en la campiña de Puerto Alba y costas.
+  heron: 1,
+  crab: 1,
+  fish: 1,
+  // Nv.2: lo primero que pica cerca de los pueblos humanos.
+  snake: 2,
+  wolf_thin: 2,
+  deer: 2,
+  penguin: 2,
+  // Nv.3–5: jabalí, yacaré, camello y el primer lobo gris de verdad.
+  boar: 3,
+  gator: 4,
+  camel: 4,
+  goat: 5,
+  wolf: 5,
+  // Nv.7–13: bosque profundo y montaña.
+  spider: 7,
+  wolf_black: 10,
+  bear: 12,
+  scorpion: 13,
+  // Nv.15: avanzada orca fuera de Krag-Mor.
+  orc_scout: 15,
+  // Nv.20–26: la fortaleza orca y su jefe.
+  orc_warrior: 20,
+  orc_shaman: 22,
+  orc_warchief: 26
+};
+
+/** Nivel fijo de una especie (1 si es desconocida). */
+export function getSpeciesLevel(speciesKey) {
+  const lv = SPECIES_LEVEL[speciesKey];
+  return Number.isFinite(lv) ? lv : 1;
+}
+
+/**
+ * Bandas por tipo de asentamiento: icono y lista de criaturas por anillo.
+ * El nivel de la zona sale del mínimo y el máximo de su lista: no se escala
+ * ninguna especie, sólo cambia quién vive ahí.
+ */
+export const ZONE_BANDS = {
+  humans_town: {
+    icon: '⚓',
+    rosters: [
+      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin'],
+      ['snake', 'boar', 'wolf_thin', 'gator', 'wolf'],
+      ['gator', 'wolf', 'spider', 'boar']
+    ]
+  },
+  elves_town: {
+    icon: '🌲',
+    rosters: [
+      ['deer', 'boar', 'wolf', 'spider'],
+      ['wolf', 'spider', 'wolf_black'],
+      ['wolf_black', 'bear', 'spider']
+    ]
+  },
+  dwarves_town: {
+    icon: '⛰️',
+    rosters: [
+      ['goat', 'wolf', 'spider'],
+      ['spider', 'wolf_black', 'bear'],
+      ['bear', 'scorpion', 'orc_scout']
+    ]
+  },
+  orcs_town: {
+    icon: '🪓',
+    rosters: [
+      ['wolf_black', 'orc_scout'],
+      ['orc_scout', 'wolf_black', 'bear'],
+      ['orc_warrior', 'orc_scout', 'bear']
+    ]
+  },
+  humans_village: {
+    icon: '🌾',
+    rosters: [
+      ['deer', 'heron', 'boar', 'snake', 'wolf_thin'],
+      ['boar', 'wolf_thin', 'wolf', 'gator'],
+      ['wolf', 'spider', 'wolf_black']
+    ]
+  },
+  elves_village: {
+    icon: '🍃',
+    rosters: [
+      ['deer', 'boar', 'wolf', 'spider'],
+      ['wolf', 'spider', 'wolf_black'],
+      ['wolf_black', 'bear', 'spider']
+    ]
+  },
+  dwarves_village: {
+    icon: '⛏️',
+    rosters: [
+      ['goat', 'wolf', 'spider'],
+      ['wolf_black', 'bear', 'spider'],
+      ['bear', 'scorpion']
+    ]
+  },
+  orcs_camp: {
+    icon: '🏕️',
+    rosters: [
+      ['orc_scout', 'wolf_black'],
+      ['orc_scout', 'orc_warrior', 'bear'],
+      ['orc_warrior', 'orc_scout', 'scorpion']
+    ]
+  },
+  wild: {
+    icon: '🌵',
+    rosters: [
+      ['wolf', 'spider', 'boar', 'wolf_thin'],
+      ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
+      ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
+    ]
+  }
+};
+
+/**
+ * Campamentos orcos salvajes por banda y anillo (null = no hay campamentos).
+ * Fuera de la tierra orca sólo aparecen como avanzada de exploradores en las
+ * tierras salvajes, nunca en la campiña ni en la frontera de un pueblo humano.
+ */
+export const ORC_CAMP_ROSTERS = {
+  orcs_town: [null, ['orc_scout', 'orc_warrior'], ['orc_warrior', 'orc_shaman']],
+  orcs_camp: [['orc_scout'], ['orc_scout', 'orc_warrior'], ['orc_warrior', 'orc_shaman']],
+  wild: [null, ['orc_scout'], ['orc_scout', 'orc_warrior']]
+};
+
+function rosterRange(roster) {
+  let lo = Infinity;
+  let hi = 0;
+  for (let i = 0; i < roster.length; i++) {
+    const lv = getSpeciesLevel(roster[i]);
+    if (lv < lo) lo = lv;
+    if (lv > hi) hi = lv;
+  }
+  if (!Number.isFinite(lo)) return [1, 1];
+  return [Math.min(ZONE_MAX_LEVEL, lo), Math.min(ZONE_MAX_LEVEL, hi)];
+}
+
+/** Lista de criaturas que pueden aparecer en una zona (array de claves). */
+export function getZoneRoster(zone) {
+  if (!zone || !zone.roster) return [];
+  return zone.roster;
+}
+
+/** Criaturas de un campamento orco en la zona (null si no corresponde campamento). */
+export function getOrcCampRoster(zone) {
+  if (!zone) return null;
+  const table = ORC_CAMP_ROSTERS[zone.bandKey];
+  if (!table) return null;
+  const list = table[zone.ring] || null;
+  return list && list.length ? list : null;
+}
+
+function buildZone(bandKey, ring, settlement, distKm, distTiles) {
+  const band = ZONE_BANDS[bandKey] || ZONE_BANDS.wild;
+  const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
+  const [lo, hi] = rosterRange(roster);
+  const isWild = bandKey === 'wild';
+  const label = isWild
+    ? ZONE_WILD_NAMES[ring]
+    : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  return {
+    key: `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    bandKey,
+    isWild,
+    icon: band.icon,
+    label,
+    ring,
+    lo,
+    hi,
+    roster,
+    settlement: settlement || null,
+    distKm: Number.isFinite(distKm) ? distKm : null,
+    distTiles: Number.isFinite(distTiles) ? distTiles : null
+  };
+}
+
+/** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
+export function getZoneAt(lat, lon) {
+  const settlements = (settlementsProvider && settlementsProvider()) || [];
+  let best = null;
+  let bestKm = Infinity;
+  for (let i = 0; i < settlements.length; i++) {
+    const s = settlements[i];
+    if (!s || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
+    const km = haversineKm({ lat, lon }, { lat: s.lat, lon: s.lon });
+    if (km < bestKm) { bestKm = km; best = s; }
+  }
+  if (!best) return buildZone('wild', 0, null, Infinity, Infinity);
+  const distTiles = (bestKm * 1000) / TILE_METERS;
+  if (bestKm > ZONE_FAR_KM) {
+    const ring = bestKm < ZONE_WILD_RINGS_KM[0] ? 0 : bestKm < ZONE_WILD_RINGS_KM[1] ? 1 : 2;
+    return buildZone('wild', ring, best, bestKm, distTiles);
+  }
+  let bandKey;
+  if (best.isTown && best.townType) bandKey = `${best.townType}_town`;
+  else if (best.factionId === 'orcs') bandKey = 'orcs_camp';
+  else bandKey = `${best.factionId}_village`;
+  if (!ZONE_BANDS[bandKey]) bandKey = 'wild';
+  const ring = distTiles < ZONE_RING_TILES[0] ? 0 : distTiles < ZONE_RING_TILES[1] ? 1 : 2;
+  return buildZone(bandKey, ring, best, bestKm, distTiles);
+}
+
+/**
+ * Probabilidad de que un chunk (14×14 tiles) tenga un campamento orco salvaje.
+ * Sólo en tierra orca (Krag-Mor y Colmillo Gris) y en las tierras salvajes lejanas.
+ */
+export function getOrcCampChance(zone) {
+  if (!zone || !getOrcCampRoster(zone)) return 0;
+  switch (zone.bandKey) {
+    case 'orcs_town': return zone.ring === 1 ? 0.16 : 0.20;
+    case 'orcs_camp': return zone.ring === 0 ? 0.12 : 0.20;
+    case 'wild': return zone.ring === 1 ? 0.09 : 0.14;
+    default: return 0;
+  }
+}
+
+/**
+ * Estado de la zona frente al nivel del jugador: 'danger' | 'calm' | 'normal'.
+ * Peligro si la zona arranca muy por encima tuyo o si el techo se te va de las manos.
+ */
+export function getZoneThreat(zone, playerLevel) {
+  if (!zone) return 'normal';
+  const lv = Number(playerLevel) || 1;
+  if (zone.lo > lv + 2) return 'danger';
+  if (zone.hi > lv + 6) return 'danger';
+  if (zone.hi <= lv - 3) return 'calm';
+  return 'normal';
+}

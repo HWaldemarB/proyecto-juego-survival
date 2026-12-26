@@ -1779,9 +1779,12 @@ html, body {
             <span id="clockUtc">D1 · ☀️ 10:49</span>
           </div>
         </div>
-        <div id="targetPill" class="target-pill hidden">
+        <div id="targetPill" class="target-pill hidden" style="max-width:calc(100vw - 122px);white-space:normal;line-height:1.2;">
           <span id="targetText">🎯 Objetivo</span>
           <button id="btnClearTarget" class="target-close" title="Soltar objetivo">✕</button>
+        </div>
+        <div id="zonePill" class="target-pill hidden" style="background:rgba(15,23,42,.86);border-color:#38bdf8;color:#e2e8f0;max-width:100%;white-space:normal;line-height:1.25;">
+          <span id="zoneText">Zona</span>
         </div>
         <div id="measureBanner" class="measure-banner">
           <span id="measureText">Toca origen...</span>
@@ -4441,18 +4444,24 @@ function getPlayerAttackRange(inv, player = null) {
 
 function getPlayerAttackDamage(player, inv) {
   ensurePlayerSkills(player);
-  let dmg = 5 + (player.level - 1) * 2;
+  const lvl = Math.max(1, player.level || 1);
+  // Puños: 5 + 1 por nivel. El arma suma su bonus multiplicado por el nivel (1 + 15% por nivel):
+  // así, a nivel alto, el arma importa de verdad y pelear sin arma no alcanza contra bichos de nivel alto.
+  let dmg = 5 + (lvl - 1);
+  const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
-  if (wId === 'hacha_orca') dmg += 10;
-  else if (wId === 'arco_elfico') dmg += 9;
-  else if (wId === 'maza_hierro') dmg += 8;
-  else if (wId === 'espada_hierro') dmg += 7;
-  else if (wId === 'baculo_igneo') dmg += 6;
-  else if (wId === 'arco_corto') dmg += 5;
-  else if (wId === 'hacha_mano') dmg += 5;
-  else if (wId === 'maza_madera') dmg += 4;
-  else if (wId === 'baculo_elemental') dmg += 3;
-  else if (wId === 'vara_savia') dmg += 3;
+  let weaponBonus = 0;
+  if (wId === 'hacha_orca') weaponBonus = 10;
+  else if (wId === 'arco_elfico') weaponBonus = 9;
+  else if (wId === 'maza_hierro') weaponBonus = 8;
+  else if (wId === 'espada_hierro') weaponBonus = 7;
+  else if (wId === 'baculo_igneo') weaponBonus = 6;
+  else if (wId === 'arco_corto') weaponBonus = 5;
+  else if (wId === 'hacha_mano') weaponBonus = 5;
+  else if (wId === 'maza_madera') weaponBonus = 4;
+  else if (wId === 'baculo_elemental') weaponBonus = 3;
+  else if (wId === 'vara_savia') weaponBonus = 3;
+  dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
   if (wId === 'arco_elfico' || wId === 'arco_corto') {
@@ -4467,7 +4476,7 @@ function getPlayerAttackDamage(player, inv) {
   if ((player.hunger ?? 100) <= 0) dmg = Math.max(2, dmg - 2);
   const stanceMul = getStanceAttackMultiplier(player);
   if (stanceMul !== 1) dmg = Math.max(1, Math.round(dmg * stanceMul));
-  return dmg;
+  return Math.max(1, Math.round(dmg));
 }
 
 function getSpellDamage(player, branch = 'arcane', bonus = 0) {
@@ -4491,12 +4500,31 @@ function grantXp(player, amount) {
   while (player.xp >= player.xpToNext) {
     player.xp -= player.xpToNext;
     player.level += 1;
-    player.xpToNext = Math.round(player.xpToNext * 1.5);
+    player.xpToNext = Math.round(player.xpToNext * 1.35);
     player.maxHp += 15;
     player.hp = player.maxHp;
     leveledUp = true;
   }
   return { leveledUp, level: player.level };
+}
+
+// ---------------------------------------------------------------------------
+// Defensa con rendimientos decrecientes: la defensa ya no resta punto por punto
+// (con 20 de defensa y bichos de 12 de ataque el daño quedaba en el mínimo de 1).
+// Ahora mitiga un porcentaje: def / (def + DEFENSE_SOFTNESS).
+//   5 de defensa → 25%   ·   11 (cuero completo) → 42%   ·   18 (placas) → 55%   ·   30 → 67%
+// ---------------------------------------------------------------------------
+const DEFENSE_SOFTNESS = 15;
+
+function getDefenseMitigation(def = 0) {
+  const d = Math.max(0, Number(def) || 0);
+  return d / (d + DEFENSE_SOFTNESS);
+}
+
+/** Daño final que entra tras la defensa (siempre al menos 1). */
+function getIncomingDamage(rawAtk, def = 0) {
+  const raw = Math.max(0, Number(rawAtk) || 0);
+  return Math.max(1, Math.round(raw * (1 - getDefenseMitigation(def))));
 }
 
 
@@ -4818,7 +4846,11 @@ const ITEMS = {
   coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 5 ⚖️).', sellPrice: 88 },
   yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 2 ⚖️).', sellPrice: 52 },
   grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 3 ⚖️).', sellPrice: 58 },
-  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 }
+  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 },
+  /* ---------- Botín de las criaturas nuevas ---------- */
+  piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
+  seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
+  aguijon_escorpion: { id: 'aguijon_escorpion', name: 'Aguijón de Escorpión', icon: '🦂', category: 'material', desc: 'Aguijón grueso del escorpión gigante; los alquimistas lo buscan para sus venenos.', sellPrice: 16 }
 };
 
 const CRAFT_RECIPES = [
@@ -5204,6 +5236,18 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (6 💰)',
     desc: '1 🐊 Piel de Yacaré + 1 🍂 Corteza → 2 Cuero Curtido',
     cost: { piel_yacare: 1, corteza_tanino: 1 }
+  },
+  {
+    id: 'curtir_oso',
+    outputId: 'cuero_endurecido',
+    outputQty: 2,
+    name: 'Curtir Piel de Oso',
+    icon: '🟫',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (12 💰)',
+    desc: '1 🐻 Piel de Oso + 2 🍂 Corteza → 2 Cuero Endurecido',
+    cost: { piel_oso: 1, corteza_tanino: 2 }
   },
   {
     id: 'cuero_endurecido',
@@ -6207,6 +6251,269 @@ function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey) {
 }
 
 
+// === zones.js ===
+
+/**
+ * Zonas del mundo con niveles FIJOS por especie.
+ *
+ * En este RPG cada criatura vale siempre lo mismo (un lobo gris es Nv.5 en
+ * cualquier parte del mapa, como en Tibia). Lo que cambia al viajar es QUÉ
+ * especies aparecen en cada región: cerca de Puerto Alba viven bichos Nv.1–3,
+ * en los bosques de Lórien aparecen lobos, arañas y lobos negros, en la
+ * montaña de Forja Alta osos y escorpiones, y en Krag-Mor los orcos.
+ *
+ * Alrededor de cada asentamiento hay tres anillos medidos en tiles:
+ *   Campiña  (0–40 tiles)  → el campo de farmeo seguro pegado al pueblo
+ *   Campos   (40–85 tiles) → un escalón más de fauna
+ *   Frontera (85+ tiles)   → la antesala salvaje
+ * Lejos de toda civilización (más de ZONE_FAR_KM) manda la banda salvaje.
+ */
+let settlementsProvider = null;
+function setZoneSettlementsProvider(fn) {
+  settlementsProvider = fn;
+}
+const ZONE_RING_TILES = [40, 85];
+const ZONE_FAR_KM = 300;
+const ZONE_WILD_RINGS_KM = [600, 1500];
+const ZONE_MAX_LEVEL = 30;
+const ZONE_RING_NAMES = ['Campiña', 'Campos', 'Frontera'];
+const ZONE_WILD_NAMES = ['Tierras Salvajes', 'Tierras Salvajes Profundas', 'Confines del Mundo'];
+
+/**
+ * Nivel FIJO de cada especie: vida, ataque y XP salen de acá y no cambian nunca.
+ * Es la única fuente de verdad (fauna.js y spriteArt.js la usan).
+ */
+const SPECIES_LEVEL = {
+  // Fauna menor (Nv.1): se ve en la campiña de Puerto Alba y costas.
+  heron: 1,
+  crab: 1,
+  fish: 1,
+  // Nv.2: lo primero que pica cerca de los pueblos humanos.
+  snake: 2,
+  wolf_thin: 2,
+  deer: 2,
+  penguin: 2,
+  // Nv.3–5: jabalí, yacaré, camello y el primer lobo gris de verdad.
+  boar: 3,
+  gator: 4,
+  camel: 4,
+  goat: 5,
+  wolf: 5,
+  // Nv.7–13: bosque profundo y montaña.
+  spider: 7,
+  wolf_black: 10,
+  bear: 12,
+  scorpion: 13,
+  // Nv.15: avanzada orca fuera de Krag-Mor.
+  orc_scout: 15,
+  // Nv.20–26: la fortaleza orca y su jefe.
+  orc_warrior: 20,
+  orc_shaman: 22,
+  orc_warchief: 26
+};
+
+/** Nivel fijo de una especie (1 si es desconocida). */
+function getSpeciesLevel(speciesKey) {
+  const lv = SPECIES_LEVEL[speciesKey];
+  return Number.isFinite(lv) ? lv : 1;
+}
+
+/**
+ * Bandas por tipo de asentamiento: icono y lista de criaturas por anillo.
+ * El nivel de la zona sale del mínimo y el máximo de su lista: no se escala
+ * ninguna especie, sólo cambia quién vive ahí.
+ */
+const ZONE_BANDS = {
+  humans_town: {
+    icon: '⚓',
+    rosters: [
+      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin'],
+      ['snake', 'boar', 'wolf_thin', 'gator', 'wolf'],
+      ['gator', 'wolf', 'spider', 'boar']
+    ]
+  },
+  elves_town: {
+    icon: '🌲',
+    rosters: [
+      ['deer', 'boar', 'wolf', 'spider'],
+      ['wolf', 'spider', 'wolf_black'],
+      ['wolf_black', 'bear', 'spider']
+    ]
+  },
+  dwarves_town: {
+    icon: '⛰️',
+    rosters: [
+      ['goat', 'wolf', 'spider'],
+      ['spider', 'wolf_black', 'bear'],
+      ['bear', 'scorpion', 'orc_scout']
+    ]
+  },
+  orcs_town: {
+    icon: '🪓',
+    rosters: [
+      ['wolf_black', 'orc_scout'],
+      ['orc_scout', 'wolf_black', 'bear'],
+      ['orc_warrior', 'orc_scout', 'bear']
+    ]
+  },
+  humans_village: {
+    icon: '🌾',
+    rosters: [
+      ['deer', 'heron', 'boar', 'snake', 'wolf_thin'],
+      ['boar', 'wolf_thin', 'wolf', 'gator'],
+      ['wolf', 'spider', 'wolf_black']
+    ]
+  },
+  elves_village: {
+    icon: '🍃',
+    rosters: [
+      ['deer', 'boar', 'wolf', 'spider'],
+      ['wolf', 'spider', 'wolf_black'],
+      ['wolf_black', 'bear', 'spider']
+    ]
+  },
+  dwarves_village: {
+    icon: '⛏️',
+    rosters: [
+      ['goat', 'wolf', 'spider'],
+      ['wolf_black', 'bear', 'spider'],
+      ['bear', 'scorpion']
+    ]
+  },
+  orcs_camp: {
+    icon: '🏕️',
+    rosters: [
+      ['orc_scout', 'wolf_black'],
+      ['orc_scout', 'orc_warrior', 'bear'],
+      ['orc_warrior', 'orc_scout', 'scorpion']
+    ]
+  },
+  wild: {
+    icon: '🌵',
+    rosters: [
+      ['wolf', 'spider', 'boar', 'wolf_thin'],
+      ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
+      ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
+    ]
+  }
+};
+
+/**
+ * Campamentos orcos salvajes por banda y anillo (null = no hay campamentos).
+ * Fuera de la tierra orca sólo aparecen como avanzada de exploradores en las
+ * tierras salvajes, nunca en la campiña ni en la frontera de un pueblo humano.
+ */
+const ORC_CAMP_ROSTERS = {
+  orcs_town: [null, ['orc_scout', 'orc_warrior'], ['orc_warrior', 'orc_shaman']],
+  orcs_camp: [['orc_scout'], ['orc_scout', 'orc_warrior'], ['orc_warrior', 'orc_shaman']],
+  wild: [null, ['orc_scout'], ['orc_scout', 'orc_warrior']]
+};
+
+function rosterRange(roster) {
+  let lo = Infinity;
+  let hi = 0;
+  for (let i = 0; i < roster.length; i++) {
+    const lv = getSpeciesLevel(roster[i]);
+    if (lv < lo) lo = lv;
+    if (lv > hi) hi = lv;
+  }
+  if (!Number.isFinite(lo)) return [1, 1];
+  return [Math.min(ZONE_MAX_LEVEL, lo), Math.min(ZONE_MAX_LEVEL, hi)];
+}
+
+/** Lista de criaturas que pueden aparecer en una zona (array de claves). */
+function getZoneRoster(zone) {
+  if (!zone || !zone.roster) return [];
+  return zone.roster;
+}
+
+/** Criaturas de un campamento orco en la zona (null si no corresponde campamento). */
+function getOrcCampRoster(zone) {
+  if (!zone) return null;
+  const table = ORC_CAMP_ROSTERS[zone.bandKey];
+  if (!table) return null;
+  const list = table[zone.ring] || null;
+  return list && list.length ? list : null;
+}
+
+function buildZone(bandKey, ring, settlement, distKm, distTiles) {
+  const band = ZONE_BANDS[bandKey] || ZONE_BANDS.wild;
+  const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
+  const [lo, hi] = rosterRange(roster);
+  const isWild = bandKey === 'wild';
+  const label = isWild
+    ? ZONE_WILD_NAMES[ring]
+    : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  return {
+    key: `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    bandKey,
+    isWild,
+    icon: band.icon,
+    label,
+    ring,
+    lo,
+    hi,
+    roster,
+    settlement: settlement || null,
+    distKm: Number.isFinite(distKm) ? distKm : null,
+    distTiles: Number.isFinite(distTiles) ? distTiles : null
+  };
+}
+
+/** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
+function getZoneAt(lat, lon) {
+  const settlements = (settlementsProvider && settlementsProvider()) || [];
+  let best = null;
+  let bestKm = Infinity;
+  for (let i = 0; i < settlements.length; i++) {
+    const s = settlements[i];
+    if (!s || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
+    const km = haversineKm({ lat, lon }, { lat: s.lat, lon: s.lon });
+    if (km < bestKm) { bestKm = km; best = s; }
+  }
+  if (!best) return buildZone('wild', 0, null, Infinity, Infinity);
+  const distTiles = (bestKm * 1000) / TILE_METERS;
+  if (bestKm > ZONE_FAR_KM) {
+    const ring = bestKm < ZONE_WILD_RINGS_KM[0] ? 0 : bestKm < ZONE_WILD_RINGS_KM[1] ? 1 : 2;
+    return buildZone('wild', ring, best, bestKm, distTiles);
+  }
+  let bandKey;
+  if (best.isTown && best.townType) bandKey = `${best.townType}_town`;
+  else if (best.factionId === 'orcs') bandKey = 'orcs_camp';
+  else bandKey = `${best.factionId}_village`;
+  if (!ZONE_BANDS[bandKey]) bandKey = 'wild';
+  const ring = distTiles < ZONE_RING_TILES[0] ? 0 : distTiles < ZONE_RING_TILES[1] ? 1 : 2;
+  return buildZone(bandKey, ring, best, bestKm, distTiles);
+}
+
+/**
+ * Probabilidad de que un chunk (14×14 tiles) tenga un campamento orco salvaje.
+ * Sólo en tierra orca (Krag-Mor y Colmillo Gris) y en las tierras salvajes lejanas.
+ */
+function getOrcCampChance(zone) {
+  if (!zone || !getOrcCampRoster(zone)) return 0;
+  switch (zone.bandKey) {
+    case 'orcs_town': return zone.ring === 1 ? 0.16 : 0.20;
+    case 'orcs_camp': return zone.ring === 0 ? 0.12 : 0.20;
+    case 'wild': return zone.ring === 1 ? 0.09 : 0.14;
+    default: return 0;
+  }
+}
+
+/**
+ * Estado de la zona frente al nivel del jugador: 'danger' | 'calm' | 'normal'.
+ * Peligro si la zona arranca muy por encima tuyo o si el techo se te va de las manos.
+ */
+function getZoneThreat(zone, playerLevel) {
+  if (!zone) return 'normal';
+  const lv = Number(playerLevel) || 1;
+  if (zone.lo > lv + 2) return 'danger';
+  if (zone.hi > lv + 6) return 'danger';
+  if (zone.hi <= lv - 3) return 'calm';
+  return 'normal';
+}
+
+
 // === fauna.js ===
 
 /**
@@ -6366,14 +6673,114 @@ const FAUNA_SPECIES = {
     loot: [{ id: 'pluma', qty: 1, chance: 0.8 }],
     biomes: ['Banquisa Polar']
   },
+  /* ---------- Criaturas nuevas: marcan los escalones de dificultad ---------- */
+  wolf_thin: {
+    id: 'fa_lobo_flaco',
+    name: 'Lobo flaco',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 20,
+    atk: 4,
+    xp: 14,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'colmillo', qty: 1, chance: 0.5 },
+      { id: 'carne', qty: 1, chance: 0.6 },
+      { id: 'piel_lobo', qty: 1, chance: 0.35 }
+    ],
+    biomes: ['Pradera / Pampa', 'Estepa Templada', 'Costa Arenosa', 'Matorral Seco', 'Bosque Templado']
+  },
+  spider: {
+    id: 'fa_arana',
+    name: 'Araña gigante',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 40,
+    atk: 8,
+    xp: 40,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'seda_arana', qty: 1, chance: 0.8 },
+      { id: 'colmillo', qty: 1, chance: 0.35 }
+    ],
+    biomes: ['Bosque Húmedo', 'Selva Tropical', 'Pantano / Humedal', 'Bosque Templado', 'Bosque Estacional']
+  },
+  wolf_black: {
+    id: 'fa_lobo_negro',
+    name: 'Lobo negro',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 72,
+    atk: 11,
+    xp: 66,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_lobo', qty: 2, chance: 0.9 },
+      { id: 'colmillo', qty: 2, chance: 0.85 }
+    ],
+    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional']
+  },
+  bear: {
+    id: 'fa_oso',
+    name: 'Oso pardo',
+    temperament: 'Territorial',
+    habitat: 'land',
+    maxHp: 115,
+    atk: 14,
+    xp: 92,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_oso', qty: 1, chance: 0.9 },
+      { id: 'carne', qty: 3, chance: 0.85 },
+      { id: 'colmillo', qty: 1, chance: 0.5 }
+    ],
+    biomes: ['Alta Montaña', 'Bosque Templado', 'Taiga Boreal', 'Estepa Fría']
+  },
+  scorpion: {
+    id: 'fa_escorpion',
+    name: 'Escorpión gigante',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 64,
+    atk: 12,
+    xp: 78,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'aguijon_escorpion', qty: 1, chance: 0.85 },
+      { id: 'colmillo', qty: 1, chance: 0.3 }
+    ],
+    biomes: ['Matorral Seco', 'Desierto Árido', 'Estepa Fría', 'Sabana']
+  },
+  orc_scout: {
+    id: 'fa_orco_explorador',
+    name: 'Orco Explorador',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 96,
+    atk: 14,
+    xp: 115,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'colmillo', qty: 1, chance: 0.7 },
+      { id: 'carne', qty: 1, chance: 0.6 },
+      { id: 'hacha_orca', qty: 1, chance: 0.12 }
+    ],
+    biomes: []
+  },
   orc_warrior: {
     id: 'fa_orco_guerrero',
     name: 'Guerrero Orco',
     temperament: 'Hostil',
     habitat: 'land',
-    maxHp: 46,
-    atk: 7,
-    xp: 35,
+    maxHp: 186,
+    atk: 26,
+    xp: 368,
     hostile: true,
     retaliates: true,
     loot: [
@@ -6387,9 +6794,9 @@ const FAUNA_SPECIES = {
     name: 'Chamán Orco',
     temperament: 'Hostil',
     habitat: 'land',
-    maxHp: 34,
-    atk: 8,
-    xp: 40,
+    maxHp: 148,
+    atk: 32,
+    xp: 460,
     hostile: true,
     retaliates: true,
     loot: [
@@ -6403,9 +6810,9 @@ const FAUNA_SPECIES = {
     name: 'Grommash, Jefe Orco',
     temperament: 'Jefe Hostil',
     habitat: 'land',
-    maxHp: 95,
-    atk: 12,
-    xp: 90,
+    maxHp: 475,
+    atk: 54,
+    xp: 1215,
     hostile: true,
     retaliates: true,
     isBoss: true,
@@ -6468,6 +6875,50 @@ const FAUNA_AI = {
     alert: '🐊 ¡Abre las fauces!', alertColor: '#86efac',
     log: '🐊 El yacaré abre las fauces y sale a atacarte.'
   },
+  // Lobo flaco: carroñero solitario y flaco, sin manada; ataca de a uno y aguanta poco.
+  wolf_thin: {
+    kind: 'pack', detect: 3.8, leash: 7.0, memoryMs: 2600, stepMs: 1500, returnMs: 800,
+    chaseMs: 900, attackMs: 2000, reaggroMs: 3600,
+    alert: '🐕 ¡Gruñe y se abalanza!', alertColor: '#fcd34d',
+    log: '🐕 Un lobo flaco gruñe y se te tira encima.'
+  },
+  // Araña gigante: emboscada quieta; cuando te ve sale rapidísimo pero insiste poco.
+  spider: {
+    kind: 'ambush', detect: 3.2, leash: 3.6, memoryMs: 2000, stepMs: 3000, returnMs: 600,
+    chaseMs: 520, attackMs: 1300, persistMs: 4200, reaggroMs: 1800, still: true,
+    alert: '🕷️ ¡Se descuelga de su tela!', alertColor: '#c4b5fd',
+    log: '🕷️ La araña gigante se descuelga y corre hacia vos.'
+  },
+  // Lobo negro: la manada brava del bosque profundo; más radio, más rápida de noche.
+  wolf_black: {
+    kind: 'pack', detect: 5.6, detectNight: 7.2, leash: 12.0, memoryMs: 4000, stepMs: 1500, returnMs: 800,
+    chaseMs: 660, chaseNightMs: 600, attackMs: 1500, reaggroMs: 3000, packRadius: 7.0,
+    alert: '🐺 ¡Aúlla a la manada negra!', alertColor: '#e5e7eb',
+    log: '🐺 Un lobo negro aúlla y te marca como presa.',
+    packLog: '🐺 La manada negra responde al aullido.'
+  },
+  // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
+  bear: {
+    kind: 'territorial', detect: 4.2, leash: 9.0, memoryMs: 4000, stepMs: 1600, returnMs: 900,
+    chaseMs: 880, attackMs: 2100, persistMs: 8000, reaggroMs: 3500,
+    chargeSteps: 2, chargeMs: 420, chargeEveryMs: 4200,
+    alert: '🐻 ¡Ruge y se alza!', alertColor: '#fca5a5',
+    log: '🐻 El oso pardo ruge y te carga.'
+  },
+  // Escorpión gigante: emboscado en la roca; detecta poco, pero pega fuerte y rápido.
+  scorpion: {
+    kind: 'ambush', detect: 2.6, leash: 3.0, memoryMs: 1600, stepMs: 3200, returnMs: 700,
+    chaseMs: 560, attackMs: 1400, persistMs: 3600, reaggroMs: 1600, still: true,
+    alert: '🦂 ¡Alza el aguijón!', alertColor: '#fde047',
+    log: '🦂 El escorpión gigante alza el aguijón y ataca.'
+  },
+  // Orco explorador: patrulla alrededor de su avanzada en vez de quedarse quieto.
+  orc_scout: {
+    kind: 'patrol', detect: 5.4, leash: 11.0, memoryMs: 4000, stepMs: 1500, returnMs: 850,
+    chaseMs: 700, attackMs: 1550, callRadius: 3.5, patrolRadius: 4,
+    alert: '🪶 ¡El explorador te vio!', alertColor: '#fca5a5',
+    log: '🪓 Un Orco Explorador te descubre y llama a su partida.'
+  },
   orc_warrior: {
     kind: 'camp', detect: 5.0, leash: 10.0, memoryMs: 4500, stepMs: 1800, returnMs: 900,
     chaseMs: 760, attackMs: 1600, callRadius: 4.5, still: true,
@@ -6490,6 +6941,67 @@ const FAUNA_AI = {
 };
 for (const aiKey of Object.keys(FAUNA_AI)) {
   if (FAUNA_SPECIES[aiKey]) FAUNA_SPECIES[aiKey].ai = FAUNA_AI[aiKey];
+}
+
+// ---------------------------------------------------------------------------
+// Nivel FIJO por especie: cada criatura vale siempre lo mismo (SPECIES_LEVEL en
+// zones.js). No hay escalado por anillo ni por zona: lo que cambia al viajar es
+// QUÉ especie aparece. Sólo la XP se ajusta un poco si farmeás bichos muy por
+// debajo tuyo (para que no rinda eternamente matar bichos Nv.1 en nivel alto).
+// ---------------------------------------------------------------------------
+/** Niveles fijos de los orcos que custodian la fortaleza de Krag-Mor (espejo de SPECIES_LEVEL). */
+const ORC_TOWN_LEVELS = { orc_warrior: 20, orc_shaman: 22, orc_warchief: 26 };
+
+function clampFaunaLevel(lv) {
+  const n = Math.round(Number(lv) || 1);
+  return Math.max(1, Math.min(ZONE_MAX_LEVEL, n));
+}
+
+/** Estadísticas fijas de una especie: { lv, maxHp, atk, xp }. Un lobo es siempre el mismo lobo. */
+function faunaStatsFor(speciesKey) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  if (!sp) return { lv: 1, maxHp: 1, atk: 0, xp: 1 };
+  return { lv: getSpeciesLevel(speciesKey), maxHp: sp.maxHp, atk: sp.atk, xp: sp.xp };
+}
+
+/** Nombre visible con nivel fijo: "Lobo gris Nv.5". */
+function faunaName(animal) {
+  if (!animal) return 'Criatura';
+  const sp = FAUNA_SPECIES[animal.species];
+  const base = sp ? sp.name : (animal.name || 'Criatura');
+  return `${base} Nv.${animal.lv || getSpeciesLevel(animal.species)}`;
+}
+
+/** XP que otorga un bicho según su nivel y el del jugador (farmear bichos muy bajos rinde poco). */
+function computeKillXp(animal, playerLevel = null) {
+  if (!animal) return 1;
+  const sp = FAUNA_SPECIES[animal.species];
+  const base = animal.xp ?? (sp ? sp.xp : 10);
+  const lv = animal.lv || 1;
+  if (!Number.isFinite(playerLevel)) return Math.max(1, Math.round(base));
+  let mult = 1;
+  if (playerLevel > lv + 5) mult = 0.35;
+  else if (lv > playerLevel + 2) mult = 1.15;
+  return Math.max(1, Math.round(base * mult));
+}
+
+/** Crea el objeto animal con las estadísticas fijas de su especie, listo para el combate. */
+function makeFaunaAnimal(speciesKey, extra) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  const stats = faunaStatsFor(speciesKey);
+  return {
+    species: speciesKey,
+    lv: stats.lv,
+    name: sp ? sp.name : 'Criatura',
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    atk: stats.atk,
+    xp: stats.xp,
+    aggro: false,
+    nextAttackAt: 0,
+    aiState: 'idle',
+    ...extra
+  };
 }
 
 const CHUNK_SIZE = 14;
@@ -6539,24 +7051,17 @@ function getTownHostiles(townLayout) {
     spots.forEach((st, idx) => {
       const id = `${tid}_orc_${idx}`;
       if (isFaunaDeadPending(id)) return;
-      const sp = FAUNA_SPECIES[st.sp];
-      list.push({
+      list.push(makeFaunaAnimal(st.sp, {
         id,
         chunkKey: tid,
         isTownHostile: true,
-        species: st.sp,
         tx: townLayout.anchorTx + st.lx,
         ty: townLayout.anchorTy + st.ly,
         homeTx: townLayout.anchorTx + st.lx,
         homeTy: townLayout.anchorTy + st.ly,
-        aiState: 'idle',
-        hp: sp.maxHp,
-        maxHp: sp.maxHp,
-        aggro: false,
-        nextAttackAt: 0,
         dir: idx % 2 === 0 ? 'E' : 'W',
         nextMoveAt: performance.now() + 800 + idx * 250
-      });
+      }));
     });
     townHostilesMap.set(tid, list);
   }
@@ -6573,7 +7078,9 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (sp.habitat === 'amphibious') {
     return (onLand && tile.walkable && !tile.isLake) || tile.isRiver;
   }
-  return onLand && tile.elev <= 0.52 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
+  // 0.64: incluye los pases de montaña caminables (la sierra de Forja Alta queda en 0.52–0.64),
+  // así las cabras y la fauna de farmeo de la montaña tienen dónde aparecer.
+  return onLand && tile.elev <= 0.64 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
 }
 
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -6597,6 +7104,37 @@ function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
   return best || { tx, ty };
 }
 
+/**
+ * Elige entre qué especies sale el bicho de un tile.
+ * Manda la lista de la zona (es lo que marca la dificultad del lugar) y, como
+ * complemento, entra la fauna propia del bioma siempre que su nivel no pase el
+ * techo de la zona: así un oso de montaña no aparece en la campiña de un pueblo.
+ */
+function pickZoneSpecies(tile, zone, h2) {
+  const roster = getZoneRoster(zone).filter(k => isTileValidForSpecies(tile, k));
+  const cap = zone ? zone.hi : 1;
+  const biome = Object.keys(FAUNA_SPECIES).filter(k => {
+    const sp = FAUNA_SPECIES[k];
+    return sp.biomes.includes(tile.biome) && getSpeciesLevel(k) <= cap && isTileValidForSpecies(tile, k);
+  });
+  if (roster.length && (biome.length === 0 || h2 < 0.68)) return roster;
+  if (biome.length) return biome;
+  return roster;
+}
+
+/** Reparte la escuadra de un campamento: el chamán va al medio si la banda lo tiene. */
+function buildCampSquad(roster, count) {
+  const fighter = roster.includes('orc_warrior') ? 'orc_warrior'
+    : roster.includes('orc_scout') ? 'orc_scout'
+      : roster[0];
+  const shaman = roster.includes('orc_shaman') ? 'orc_shaman' : null;
+  const squad = [];
+  for (let i = 0; i < count; i++) {
+    squad.push(i === 1 && shaman ? shaman : fighter);
+  }
+  return squad;
+}
+
 function seedChunk(cx, cy, origin) {
   const key = `${cx},${cy}`;
   if (faunaChunks.has(key)) return faunaChunks.get(key);
@@ -6616,9 +7154,7 @@ function seedChunk(cx, cy, origin) {
     const tile = sampleLocalTile(lat, lon);
     if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
 
-    const candidates = Object.entries(FAUNA_SPECIES)
-      .filter(([, sp]) => sp.biomes.includes(tile.biome))
-      .map(([k]) => k);
+    const candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
     if (candidates.length === 0) continue;
 
     const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
@@ -6632,22 +7168,57 @@ function seedChunk(cx, cy, origin) {
       tx = near.tx;
       ty = near.ty;
     }
-    list.push({
+    list.push(makeFaunaAnimal(spKey, {
       id: globalId,
       chunkKey: key,
-      species: spKey,
       tx,
       ty,
       homeTx: tx,
       homeTy: ty,
-      aiState: 'idle',
-      hp: sp.maxHp,
-      maxHp: sp.maxHp,
-      aggro: false,
-      nextAttackAt: 0,
       dir: h2 > 0.5 ? 'E' : 'W',
       nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200)
-    });
+    }));
+  }
+
+  // Avanzadas orcas: la lista de campamentos de la banda decide quiénes acampan.
+  // Fuera de la tierra orca sólo hay exploradores, y nunca en la campiña de un pueblo.
+  const campLatLon = metersToLatLon(origin.lat, origin.lon, (baseTx + 7) * TILE_METERS, -(baseTy + 7) * TILE_METERS);
+  const campZone = getZoneAt(campLatLon.lat, campLatLon.lon);
+  const campRoster = getOrcCampRoster(campZone);
+  const campChance = getOrcCampChance(campZone);
+  if (campRoster && campChance > 0 && hash2(cx * 3.1 + 7.7, cy * 5.7 + 1.3) < campChance) {
+    const offsets = [[-1, 0], [1, 0], [0, 1]];
+    const spots = [];
+    for (let k = 0; k < offsets.length; k++) {
+      const tx = baseTx + 7 + offsets[k][0];
+      const ty = baseTy + 7 + offsets[k][1];
+      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+      const tile = sampleLocalTile(ll.lat, ll.lon);
+      if (!campRoster.some(sk => isTileValidForSpecies(tile, sk))) continue;
+      const id = `w_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_c${k}`;
+      if (isFaunaDeadPending(id)) continue;
+      spots.push({ k, tx, ty, lat: ll.lat, lon: ll.lon, id, tile });
+    }
+    if (spots.length >= 2) {
+      const squad = buildCampSquad(campRoster, spots.length);
+      spots.forEach((st, idx) => {
+        let spKey = squad[idx] || campRoster[0];
+        if (!isTileValidForSpecies(st.tile, spKey)) {
+          spKey = campRoster.find(sk => isTileValidForSpecies(st.tile, sk)) || spKey;
+        }
+        list.push(makeFaunaAnimal(spKey, {
+          id: st.id,
+          chunkKey: key,
+          tx: st.tx,
+          ty: st.ty,
+          homeTx: st.tx,
+          homeTy: st.ty,
+          dir: idx % 2 === 0 ? 'E' : 'W',
+          nextMoveAt: performance.now() + 900 + idx * 300,
+          isCampOrc: true
+        }));
+      });
+    }
   }
 
   if (faunaChunks.size >= MAX_CHUNKS) {
@@ -6715,10 +7286,11 @@ function getSpeciesBloodColor(species) {
   if (species === 'fish') return 'rgba(56, 189, 248, 0.55)';
   if (species.startsWith('orc_')) return 'rgba(127, 29, 29, 0.8)';
   if (species === 'snake') return 'rgba(132, 204, 22, 0.55)';
+  if (species === 'spider' || species === 'scorpion') return 'rgba(163, 230, 53, 0.6)';
   return 'rgba(153, 27, 27, 0.72)';
 }
 
-function damageAnimal(animal, dmg) {
+function damageAnimal(animal, dmg, playerLevel = null) {
   if (!animal || animal.hp <= 0) return { killed: false };
   const sp = FAUNA_SPECIES[animal.species];
   animal.hp = Math.max(0, animal.hp - dmg);
@@ -6733,7 +7305,7 @@ function damageAnimal(animal, dmg) {
     ty: animal.ty,
     species: animal.species,
     bloodColor: getSpeciesBloodColor(animal.species),
-    name: sp ? sp.name : 'Criatura'
+    name: sp ? faunaName(animal) : 'Criatura'
   };
 
   if (animal.hp > 0) {
@@ -6768,7 +7340,7 @@ function damageAnimal(animal, dmg) {
   return {
     killed: true,
     name: fxMeta.name,
-    xp: sp ? sp.xp : 10,
+    xp: computeKillXp(animal, playerLevel),
     lootItems,
     goldDrop,
     ...fxMeta
@@ -6778,7 +7350,7 @@ function damageAnimal(animal, dmg) {
 function describeFauna(animal) {
   const sp = FAUNA_SPECIES[animal.species];
   if (!sp) return 'Ves una criatura silvestre.';
-  return `Ves ${sp.name} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
+  return `Ves ${faunaName(animal)} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
 
 // ---------------------------------------------------------------------------
@@ -6955,16 +7527,16 @@ function beginFaunaChase(a, sp, ai, now, ctx, reason) {
   if (ai.persistMs) a.persistUntil = now + ai.persistMs;
   if (ai.chargeSteps) a.nextChargeAt = now + (reason === 'sight' ? 650 : 1600);
   setFaunaAlert(a, ai.alert || '¡Al ataque!', ai.alertColor, 1800, now);
-  const ev = { type: 'aggro', species: a.species, id: a.id, name: sp.name, reason };
+  const ev = { type: 'aggro', species: a.species, id: a.id, name: faunaName(a), reason };
   if (reason === 'help') {
     if (now - (FAUNA_PACK_LOG_AT[a.species] || -99999) > 2500) {
       FAUNA_PACK_LOG_AT[a.species] = now;
-      ev.log = ai.packLog || `¡${sp.name} se suma al ataque!`;
+      ev.log = `${ai.packLog || `¡${sp.name} se suma al ataque!`} (Nv.${a.lv || 1})`;
     }
   } else if (now - (a.lastAggroLogAt || -99999) > 6000) {
     // Un mismo bicho no repite el aviso en el registro si vuelve a agredir a los pocos segundos.
     a.lastAggroLogAt = now;
-    ev.log = ai.log || `${sp.name} te ha detectado.`;
+    ev.log = `${ai.log || `${sp.name} te ha detectado.`} (Nv.${a.lv || 1})`;
   }
   ctx.res.events.push(ev);
 
@@ -7171,12 +7743,13 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
     const ally = findWoundedOrcAlly(a, ctx, ai);
     if (ally) {
       a.nextHealAt = now + ai.healMs;
-      const heal = Math.min(ai.healAmt || 8, ally.maxHp - ally.hp);
+      const healAmt = Math.round((ai.healAmt || 8) * (1 + 0.1 * ((a.lv || 1) - 1)));
+      const heal = Math.min(healAmt, ally.maxHp - ally.hp);
       if (heal > 0) {
         ally.hp += heal;
         setFaunaAlert(ally, `+${heal} ❤️`, '#4ade80', 1300, now);
         setFaunaAlert(a, '✨ Cura', '#86efac', 900, now);
-        ctx.res.events.push({ type: 'heal', species: a.species, id: a.id, log: `✨ El ${sp.name} cura a un aliado (+${heal} ❤️).` });
+        ctx.res.events.push({ type: 'heal', species: a.species, id: a.id, log: `✨ ${faunaName(a)} cura a un aliado (+${heal} ❤️).` });
         markFaunaMoved(ctx, 200);
       }
     } else {
@@ -7192,8 +7765,8 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
     else a.dir = dy > 0 ? 'N' : 'S';
     if (now >= (a.nextAttackAt || 0)) {
       a.nextAttackAt = now + (ai.attackMs || 1850);
-      ctx.res.playerHitDamage += sp.atk;
-      ctx.res.attackerName = sp.name;
+      ctx.res.playerHitDamage += (a.atk ?? sp.atk);
+      ctx.res.attackerName = faunaName(a);
       setFaunaAlert(a, '💢', '#f87171', 450, now);
       markFaunaMoved(ctx, 120);
     }
@@ -7217,7 +7790,7 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
 
   // Velocidad según especie / terreno.
   let stepMs = ai.chaseMs || 760;
-  if (a.species === 'wolf' && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
+  if ((a.species === 'wolf' || a.species === 'wolf_black') && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
   if (a.species === 'gator') stepMs = isWaterAt(state, a.tx, a.ty) ? (ai.waterChaseMs || 520) : (ai.chaseMs || 1150);
 
   // Embestida recta (jabalí territorial, jefe orco): unos pasos seguidos y rápidos.
@@ -7305,11 +7878,27 @@ function actFauna(state, a, now, ctx) {
     if (d) { stepFauna(a, d, now, 240); markFaunaMoved(ctx, 240); }
     return;
   }
+  // Orco explorador: patrulla alrededor de su avanzada (va y vuelve a casa si se aleja).
+  if (ai.kind === 'patrol') {
+    if (now < a.nextMoveAt) return;
+    a.nextMoveAt = now + 900 + Math.floor(Math.random() * 1200);
+    const dHome = Math.hypot(a.tx - a.homeTx, a.ty - a.homeTy);
+    let d = null;
+    if (dHome > (ai.patrolRadius || 4)) {
+      d = pickFaunaStep(state, a, a.homeTx, a.homeTy, 'toward', ctx.townLayout, false);
+    } else if (Math.random() < 0.35) {
+      d = pickFaunaStep(state, a, a.homeTx, a.homeTy, 'toward', ctx.townLayout, false);
+    } else {
+      d = pickFaunaStep(state, a, 0, 0, 'random', ctx.townLayout, false);
+    }
+    if (d) { stepFauna(a, d, now, 220); markFaunaMoved(ctx, 220); }
+    return;
+  }
   if (ai.still) return;
   if (now < a.nextMoveAt) return;
   a.nextMoveAt = now + 1600 + Math.floor(Math.random() * 1800);
   let d = null;
-  if (a.species === 'wolf') {
+  if (a.species === 'wolf' || a.species === 'wolf_black') {
     const prey = ctx.list.find(o => o !== a && o.hp > 0 && o.species === 'deer' && Math.hypot(o.tx - a.tx, o.ty - a.ty) <= 3.5);
     if (prey) d = pickFaunaStep(state, a, prey.tx, prey.ty, 'toward', ctx.townLayout, false);
   }
@@ -12441,6 +13030,400 @@ function drawFaunaPixelFishFront(c) {
   faunaPixelRect(c, 21, 3, 2, 1, '#9fd8e8');
 }
 
+/* ------------------------------------------------------------------ */
+/* Criaturas nuevas (2026-12): lobo flaco, lobo negro, oso pardo,      */
+/* araña gigante, escorpión gigante y orco explorador.                 */
+/* Mismo estilo 32×32, cuatro direcciones y paso alternado en perfil.  */
+/* ------------------------------------------------------------------ */
+function faunaHexRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+// Recolorea un sprite ya dibujado: cada color del mapa se cambia por su equivalente.
+// Sirve para las variantes de una misma silueta (lobo negro, lobo flaco, orco explorador).
+function drawFaunaPixelRecolor(c, baseDraw, map) {
+  const tmp = document.createElement('canvas');
+  tmp.width = c.canvas.width;
+  tmp.height = c.canvas.height;
+  const tc = tmp.getContext('2d');
+  tc.imageSmoothingEnabled = false;
+  baseDraw(tc);
+  const img = tc.getImageData(0, 0, tmp.width, tmp.height);
+  const d = img.data;
+  const table = {};
+  for (const from of Object.keys(map)) {
+    const a = faunaHexRgb(from);
+    table[`${a[0]},${a[1]},${a[2]}`] = faunaHexRgb(map[from]);
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const rep = table[`${d[i]},${d[i + 1]},${d[i + 2]}`];
+    if (rep) { d[i] = rep[0]; d[i + 1] = rep[1]; d[i + 2] = rep[2]; }
+  }
+  c.putImageData(img, 0, 0);
+}
+
+// Lobo negro: pelaje carbón, ojos ámbar rojizo y colmillos claros.
+const WOLF_BLACK_MAP = {
+  '#4a5158': '#26282c', '#5f6870': '#33363b', '#3d444b': '#1c1e21',
+  '#737b83': '#42464c', '#8a9399': '#535960', '#a6adb3': '#6a7178',
+  '#c2c8cc': '#6a7178', '#d9dde0': '#868e95',
+  '#23272b': '#0d0e10', '#2b3036': '#111316', '#1b1e21': '#08090a', '#16181b': '#060708',
+  '#ffb02e': '#ff6a1a', '#ffb347': '#ff6a1a', '#f2f2ee': '#d7dce0',
+  '#f2e6c4': '#d7dce0', '#fbf3da': '#e8ecef'
+};
+
+// Lobo flaco: pelaje pardo y ralo, más apagado que el lobo gris.
+const WOLF_THIN_MAP = {
+  '#4a5158': '#6b5a45', '#5f6870': '#7d6a52', '#3d444b': '#54463a',
+  '#737b83': '#93806a', '#8a9399': '#a8957c', '#a6adb3': '#c0ae94',
+  '#c2c8cc': '#c0ae94', '#d9dde0': '#dccdb0',
+  '#23272b': '#332a22', '#2b3036': '#3a2f26', '#1b1e21': '#1e1813', '#16181b': '#120e0a',
+  '#ffb02e': '#e8a72a', '#ffb347': '#e8a72a', '#f2f2ee': '#e8e0cc',
+  '#f2e6c4': '#e8e0cc', '#fbf3da': '#efe8d4'
+};
+
+// Orco explorador: piel más clara, cuero marrón en vez de placas y capa verde bosque.
+const ORC_SCOUT_MAP = {
+  '#93b24a': '#a9c464', '#5f7f2a': '#76963e', '#6e8f32': '#86a84c', '#3f5a1e': '#4f6c2a', '#c2d36a': '#cfe08a',
+  '#b9c2c7': '#8a6a44', '#4d5861': '#4a3524', '#59636b': '#5a422c', '#8d979c': '#a07c52', '#7b8790': '#7d5f3e',
+  '#d9e0e4': '#c8a878', '#e1e6e8': '#d9bf94', '#c9d0d4': '#b39262', '#3f474e': '#33261a',
+  '#7a2a1e': '#3f5a1e', '#a13a28': '#587a2c', '#6b241c': '#2f4517', '#c14d35': '#6e8f32',
+  '#3f2516': '#5a3f26', '#4a2a1a': '#6b4a2c', '#2b1a10': '#2e2014', '#4a2f1e': '#6e4e30', '#5a3824': '#7a5836',
+  '#7a4a2a': '#8f6238', '#6b4226': '#86603a', '#8a4f2c': '#a06a3e',
+  '#ffb347': '#ffd24a', '#e2a25f': '#e8b878', '#c07a43': '#c9925a', '#a46c42': '#b98252', '#8a5a35': '#9a6c42'
+};
+
+function drawFaunaPixelWolfBlack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolf, WOLF_BLACK_MAP); }
+function drawFaunaPixelWolfBlackFront(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolfFront, WOLF_BLACK_MAP); }
+function drawFaunaPixelWolfBlackBack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelWolfBack, WOLF_BLACK_MAP); }
+
+function drawFaunaPixelWolfThin(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolf, WOLF_THIN_MAP);
+  // costillas marcadas y mechones ralos: se le notan los huesos
+  faunaPixelRect(c, 11, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 13, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 15, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 8, 15, 2, 1, '#5a4a38');
+  faunaPixelRect(c, 20, 16, 2, 1, '#5a4a38');
+}
+function drawFaunaPixelWolfThinFront(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolfFront, WOLF_THIN_MAP);
+  faunaPixelRect(c, 13, 17, 1, 3, '#4a3b2c');
+  faunaPixelRect(c, 18, 17, 1, 3, '#4a3b2c');
+}
+function drawFaunaPixelWolfThinBack(c) {
+  drawFaunaPixelRecolor(c, drawFaunaPixelWolfBack, WOLF_THIN_MAP);
+  faunaPixelRect(c, 12, 15, 1, 4, '#54463a');
+  faunaPixelRect(c, 19, 15, 1, 4, '#54463a');
+}
+
+function drawFaunaPixelOrcScout(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarrior, ORC_SCOUT_MAP); }
+function drawFaunaPixelOrcScoutFront(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarriorFront, ORC_SCOUT_MAP); }
+function drawFaunaPixelOrcScoutBack(c) { drawFaunaPixelRecolor(c, drawFaunaPixelOrcWarriorBack, ORC_SCOUT_MAP); }
+
+/* ------------------------------- Oso pardo ------------------------------- */
+function drawFaunaPixelBear(c, step) {
+  const sb = step ? 1 : 0;
+  // patas traseras (la de atrás queda en sombra)
+  faunaPixelRect(c, 5 - sb, 20, 4, 8, '#3a2a1c');
+  faunaPixelRect(c, 4 - sb, 27, 5, 3, '#2a1d13');
+  faunaPixelRect(c, 10 + sb, 20, 4, 8, '#5a4028');
+  faunaPixelRect(c, 9 + sb, 27, 5, 3, '#2a1d13');
+  // patas delanteras
+  faunaPixelRect(c, 19 - sb, 20, 4, 8, '#5a4028');
+  faunaPixelRect(c, 18 - sb, 27, 5, 3, '#2a1d13');
+  faunaPixelRect(c, 24 + sb, 20, 4, 8, '#7a5836');
+  faunaPixelRect(c, 23 + sb, 27, 5, 3, '#2a1d13');
+  // cuerpo macizo con joroba
+  faunaPixelRect(c, 5, 11, 20, 11, '#5a4028');
+  faunaPixelRect(c, 9, 8, 11, 4, '#7a5836');
+  faunaPixelRect(c, 7, 9, 4, 3, '#6a4c30');
+  faunaPixelRect(c, 8, 18, 14, 4, '#7a5836');
+  faunaPixelRect(c, 6, 15, 4, 5, '#4a3422');
+  // cola corta
+  faunaPixelRect(c, 3, 14, 3, 4, '#3a2a1c');
+  // cuello y cabeza
+  faunaPixelRect(c, 20, 11, 6, 8, '#6a4c30');
+  faunaPixelRect(c, 22, 9, 8, 10, '#7a5836');
+  faunaPixelRect(c, 23, 9, 6, 2, '#9a744a');
+  // oreja redonda
+  faunaPixelRect(c, 22, 5, 4, 4, '#5a4028');
+  faunaPixelRect(c, 23, 6, 2, 2, '#9a744a');
+  // hocico
+  faunaPixelRect(c, 28, 13, 4, 5, '#b08a5e');
+  faunaPixelRect(c, 27, 17, 4, 2, '#8a6a44');
+  addFaunaPixelOutline(c);
+  // nariz, boca y ojo
+  faunaPixelRect(c, 30, 14, 2, 2, '#1c130c');
+  faunaPixelRect(c, 28, 18, 3, 1, '#2a1d13');
+  faunaPixelRect(c, 25, 11, 2, 2, '#1c130c');
+  faunaPixelRect(c, 26, 12, 1, 1, '#ffcf5a');
+  // garras
+  faunaPixelRect(c, 4 - sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 9 + sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 18 - sb, 28, 1, 2, '#e8dcc0');
+  faunaPixelRect(c, 23 + sb, 28, 1, 2, '#e8dcc0');
+}
+
+function drawFaunaPixelBearFront(c) {
+  // patas delanteras (las traseras quedan ocultas)
+  faunaPixelMirrorRect(c, 11, 20, 4, 9, '#5a4028');
+  faunaPixelMirrorRect(c, 10, 27, 5, 3, '#2a1d13');
+  // cuerpo angosto
+  faunaPixelRect(c, 9, 14, 14, 12, '#5a4028');
+  faunaPixelRect(c, 11, 12, 10, 4, '#7a5836');
+  faunaPixelRect(c, 11, 21, 10, 4, '#7a5836');
+  // orejas redondas
+  faunaPixelMirrorRect(c, 8, 4, 5, 5, '#5a4028');
+  faunaPixelMirrorRect(c, 9, 5, 3, 3, '#9a744a');
+  // cabeza
+  faunaPixelRect(c, 9, 7, 14, 11, '#7a5836');
+  faunaPixelRect(c, 10, 6, 12, 3, '#9a744a');
+  // hocico
+  faunaPixelRect(c, 13, 14, 6, 5, '#b08a5e');
+  faunaPixelRect(c, 14, 15, 4, 2, '#c9a47a');
+  addFaunaPixelOutline(c);
+  // nariz, boca y ojos
+  faunaPixelRect(c, 15, 15, 2, 2, '#1c130c');
+  faunaPixelRect(c, 15, 18, 2, 1, '#2a1d13');
+  faunaPixelMirrorRect(c, 11, 10, 2, 2, '#1c130c');
+  faunaPixelRect(c, 11, 11, 1, 1, '#ffcf5a');
+  faunaPixelRect(c, 20, 11, 1, 1, '#ffcf5a');
+  // garras
+  faunaPixelMirrorRect(c, 11, 28, 1, 2, '#e8dcc0');
+  faunaPixelMirrorRect(c, 13, 28, 1, 2, '#e8dcc0');
+}
+
+function drawFaunaPixelBearBack(c) {
+  // patas traseras visibles
+  faunaPixelMirrorRect(c, 11, 20, 4, 9, '#4a3422');
+  faunaPixelMirrorRect(c, 10, 27, 5, 3, '#2a1d13');
+  // lomo ancho
+  faunaPixelRect(c, 8, 12, 16, 14, '#5a4028');
+  faunaPixelRect(c, 10, 10, 12, 4, '#7a5836');
+  faunaPixelRect(c, 11, 13, 10, 9, '#6a4c30');
+  // orejas y nuca (casi todo cabeza y hombros, sin cara)
+  faunaPixelMirrorRect(c, 8, 4, 5, 5, '#5a4028');
+  faunaPixelMirrorRect(c, 9, 5, 3, 3, '#9a744a');
+  faunaPixelRect(c, 10, 7, 12, 7, '#7a5836');
+  faunaPixelRect(c, 11, 6, 10, 2, '#9a744a');
+  // colita
+  faunaPixelRect(c, 14, 19, 4, 4, '#3a2a1c');
+  faunaPixelRect(c, 15, 20, 2, 2, '#7a5836');
+  addFaunaPixelOutline(c);
+  // pelo del lomo
+  faunaPixelRect(c, 12, 15, 2, 4, '#7a5836');
+  faunaPixelRect(c, 18, 15, 2, 4, '#7a5836');
+  faunaPixelRect(c, 15, 16, 2, 3, '#4a3422');
+  faunaPixelRect(c, 10, 24, 2, 2, '#3a2a1c');
+  faunaPixelRect(c, 20, 24, 2, 2, '#3a2a1c');
+}
+
+/* ------------------------------ Araña gigante ------------------------------ */
+function drawFaunaPixelSpider(c, step) {
+  const sb = step ? 1 : 0;
+  // patas (4 pares vistos de perfil, con rodilla alta)
+  const leg = (kx, topY, footX, footY, col) => {
+    faunaPixelRect(c, kx - 1, topY, 2, 2, col);
+    faunaPixelRect(c, footX, topY + 2, 1, footY - topY - 2, col);
+    faunaPixelRect(c, footX - 1, footY, 2, 1, col);
+  };
+  leg(26 + sb, 15, 28 + sb, 27, '#241c2e');
+  leg(22 - sb, 13, 24 - sb, 28, '#241c2e');
+  leg(18 + sb, 14, 17 + sb, 27, '#241c2e');
+  leg(14 - sb, 15, 12 - sb, 27, '#241c2e');
+  // abdomen grande
+  faunaPixelRect(c, 4, 12, 12, 10, '#3b2f4a');
+  faunaPixelRect(c, 6, 11, 8, 2, '#4f3f63');
+  faunaPixelRect(c, 6, 13, 6, 2, '#6a5580');
+  faunaPixelRect(c, 7, 16, 2, 5, '#241c2e');
+  faunaPixelRect(c, 11, 16, 2, 5, '#241c2e');
+  // cefalotórax
+  faunaPixelRect(c, 15, 14, 10, 8, '#4f3f63');
+  faunaPixelRect(c, 16, 13, 8, 2, '#6a5580');
+  faunaPixelRect(c, 17, 15, 4, 1, '#8a72a3');
+  // quelíceros
+  faunaPixelRect(c, 24, 20, 2, 2, '#241c2e');
+  addFaunaPixelOutline(c);
+  // ojos brillantes y colmillos
+  faunaPixelRect(c, 21, 16, 2, 2, '#f472b6');
+  faunaPixelRect(c, 22, 16, 1, 1, '#fde7f3');
+  faunaPixelRect(c, 18, 16, 1, 1, '#f472b6');
+  faunaPixelRect(c, 24, 21, 1, 2, '#e8e0d0');
+  faunaPixelRect(c, 22, 21, 1, 2, '#e8e0d0');
+  // brillo de seda en la espalda
+  faunaPixelRect(c, 9, 14, 2, 1, '#8a72a3');
+  faunaPixelRect(c, 13, 19, 2, 1, '#6a5580');
+}
+
+function drawFaunaPixelSpiderFront(c) {
+  // patas simétricas (4 por lado)
+  const legs = [
+    [7, 13, 5, 20], [7, 16, 4, 26], [8, 19, 6, 28], [9, 22, 8, 29]
+  ];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 3, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#241c2e');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, 2, '#6a5580');
+  }
+  // abdomen detrás
+  faunaPixelRect(c, 8, 6, 16, 12, '#3b2f4a');
+  faunaPixelRect(c, 10, 5, 12, 2, '#4f3f63');
+  faunaPixelRect(c, 11, 8, 10, 2, '#6a5580');
+  faunaPixelRect(c, 15, 11, 2, 6, '#241c2e');
+  // cabeza adelante
+  faunaPixelRect(c, 10, 14, 12, 9, '#4f3f63');
+  faunaPixelRect(c, 11, 13, 10, 2, '#6a5580');
+  faunaPixelMirrorRect(c, 11, 22, 2, 2, '#241c2e');
+  addFaunaPixelOutline(c);
+  // ojos (cuatro pares) y colmillos
+  faunaPixelMirrorRect(c, 11, 16, 2, 2, '#f472b6');
+  faunaPixelMirrorRect(c, 14, 19, 2, 2, '#f472b6');
+  faunaPixelRect(c, 11, 16, 1, 1, '#fde7f3');
+  faunaPixelRect(c, 15, 21, 2, 2, '#e8e0d0');
+  faunaPixelRect(c, 15, 21, 2, 1, '#f4f0e4');
+  // marca de la espalda
+  faunaPixelRect(c, 15, 7, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 13, 9, 1, 2, '#8a72a3');
+  faunaPixelRect(c, 18, 9, 1, 2, '#8a72a3');
+}
+
+function drawFaunaPixelSpiderBack(c) {
+  const legs = [
+    [7, 13, 5, 20], [7, 16, 4, 26], [8, 19, 6, 28], [9, 22, 8, 29]
+  ];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 3, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#241c2e');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#241c2e');
+    faunaPixelMirrorRect(c, lx, sy, 1, 2, '#6a5580');
+  }
+  // abdomen grande visto de atrás
+  faunaPixelRect(c, 8, 7, 16, 16, '#3b2f4a');
+  faunaPixelRect(c, 10, 6, 12, 2, '#4f3f63');
+  faunaPixelRect(c, 11, 9, 10, 3, '#6a5580');
+  faunaPixelRect(c, 15, 13, 2, 9, '#241c2e');
+  faunaPixelRect(c, 11, 15, 10, 1, '#241c2e');
+  // hilera y cabeza asomando abajo
+  faunaPixelRect(c, 14, 23, 4, 2, '#241c2e');
+  faunaPixelRect(c, 15, 22, 2, 2, '#4f3f63');
+  addFaunaPixelOutline(c);
+  // dibujo de la espalda
+  faunaPixelRect(c, 15, 8, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 12, 10, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 18, 10, 2, 2, '#8a72a3');
+  faunaPixelRect(c, 14, 19, 1, 3, '#6a5580');
+  faunaPixelRect(c, 17, 19, 1, 3, '#6a5580');
+}
+
+/* ---------------------------- Escorpión gigante ---------------------------- */
+function drawFaunaPixelScorpion(c, step) {
+  const sb = step ? 1 : 0;
+  // patas
+  const leg = (x, y, col) => {
+    faunaPixelRect(c, x, y, 1, 5, col);
+    faunaPixelRect(c, x - 1, y + 5, 3, 1, col);
+  };
+  leg(10 + sb, 22, '#2f2116');
+  leg(14 - sb, 22, '#2f2116');
+  leg(18 + sb, 22, '#2f2116');
+  leg(22 - sb, 22, '#2f2116');
+  // abdomen segmentado
+  faunaPixelRect(c, 5, 14, 11, 9, '#5a3f26');
+  faunaPixelRect(c, 6, 13, 8, 2, '#7d5834');
+  faunaPixelRect(c, 8, 15, 1, 7, '#2f2116');
+  faunaPixelRect(c, 11, 15, 1, 7, '#2f2116');
+  // cefalotórax
+  faunaPixelRect(c, 15, 14, 9, 9, '#6b4a2c');
+  faunaPixelRect(c, 16, 13, 7, 2, '#8a6238');
+  // pinzas
+  faunaPixelRect(c, 24, 13, 4, 3, '#7d5834');
+  faunaPixelRect(c, 28, 13, 3, 2, '#a87c4a');
+  faunaPixelRect(c, 29, 15, 2, 1, '#a87c4a');
+  faunaPixelRect(c, 24, 18, 4, 2, '#5a3f26');
+  faunaPixelRect(c, 28, 18, 3, 2, '#7d5834');
+  faunaPixelRect(c, 24, 20, 2, 3, '#5a3f26');
+  // cola en arco sobre el lomo
+  faunaPixelRect(c, 4, 12, 3, 3, '#5a3f26');
+  faunaPixelRect(c, 3, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 4, 6, 3, 3, '#7d5834');
+  faunaPixelRect(c, 7, 4, 4, 3, '#7d5834');
+  faunaPixelRect(c, 11, 4, 3, 3, '#8a6238');
+  faunaPixelRect(c, 14, 5, 3, 2, '#e8dcc0');
+  faunaPixelRect(c, 17, 6, 1, 2, '#2f2116');
+  faunaPixelRect(c, 14, 5, 2, 1, '#f4f0e4');
+  addFaunaPixelOutline(c);
+  // ojos y pinzas: brillo
+  faunaPixelRect(c, 21, 16, 1, 1, '#fde047');
+  faunaPixelRect(c, 18, 16, 1, 1, '#fde047');
+  faunaPixelRect(c, 28, 13, 2, 1, '#c29a58');
+  faunaPixelRect(c, 29, 18, 2, 1, '#c29a58');
+  faunaPixelRect(c, 16, 14, 3, 1, '#a87c4a');
+}
+
+function drawFaunaPixelScorpionFront(c) {
+  // patas simétricas
+  const legs = [[9, 20, 6, 27], [11, 22, 8, 28], [13, 23, 11, 29]];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 2, 1, '#2f2116');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#2f2116');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#2f2116');
+  }
+  // pinzas alzadas a los costados
+  faunaPixelMirrorRect(c, 3, 12, 4, 4, '#7d5834');
+  faunaPixelMirrorRect(c, 2, 10, 2, 3, '#a87c4a');
+  faunaPixelMirrorRect(c, 6, 14, 3, 3, '#5a3f26');
+  // cuerpo
+  faunaPixelRect(c, 11, 15, 10, 10, '#5a3f26');
+  faunaPixelRect(c, 12, 14, 8, 2, '#7d5834');
+  faunaPixelRect(c, 13, 18, 6, 1, '#2f2116');
+  faunaPixelRect(c, 13, 21, 6, 1, '#2f2116');
+  // cola en arco por detrás de la cabeza
+  faunaPixelRect(c, 11, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 18, 9, 3, 3, '#6b4a2c');
+  faunaPixelRect(c, 13, 5, 6, 4, '#7d5834');
+  faunaPixelRect(c, 14, 4, 4, 1, '#8a6238');
+  faunaPixelRect(c, 15, 9, 2, 2, '#e8dcc0');
+  faunaPixelRect(c, 15, 11, 2, 1, '#2f2116');
+  addFaunaPixelOutline(c);
+  // ojos y aguijón
+  faunaPixelMirrorRect(c, 13, 16, 2, 2, '#fde047');
+  faunaPixelRect(c, 15, 5, 2, 2, '#f4f0e4');
+  faunaPixelRect(c, 3, 12, 2, 1, '#c29a58');
+  faunaPixelRect(c, 27, 12, 2, 1, '#c29a58');
+}
+
+function drawFaunaPixelScorpionBack(c) {
+  const legs = [[9, 20, 6, 27], [11, 22, 8, 28], [13, 23, 11, 29]];
+  for (const [sx, sy, lx, ly] of legs) {
+    faunaPixelMirrorRect(c, sx, sy, 2, 1, '#2f2116');
+    faunaPixelMirrorRect(c, lx, sy, 1, ly - sy, '#2f2116');
+    faunaPixelMirrorRect(c, lx - 1, ly, 2, 1, '#2f2116');
+  }
+  // pinzas asomando a los costados
+  faunaPixelMirrorRect(c, 3, 13, 4, 4, '#5a3f26');
+  faunaPixelMirrorRect(c, 2, 11, 2, 3, '#7d5834');
+  // dorso segmentado
+  faunaPixelRect(c, 10, 14, 12, 11, '#5a3f26');
+  faunaPixelRect(c, 11, 13, 10, 2, '#7d5834');
+  faunaPixelRect(c, 12, 18, 8, 1, '#2f2116');
+  faunaPixelRect(c, 12, 21, 8, 1, '#2f2116');
+  faunaPixelRect(c, 15, 16, 2, 8, '#6b4a2c');
+  // cola subiendo por el centro
+  faunaPixelRect(c, 14, 10, 4, 4, '#6b4a2c');
+  faunaPixelRect(c, 13, 6, 6, 4, '#7d5834');
+  faunaPixelRect(c, 14, 5, 4, 1, '#8a6238');
+  faunaPixelRect(c, 15, 3, 2, 2, '#e8dcc0');
+  addFaunaPixelOutline(c);
+  // brillo de la cola y del dorso
+  faunaPixelRect(c, 15, 4, 1, 1, '#f4f0e4');
+  faunaPixelRect(c, 12, 15, 2, 2, '#8a6238');
+  faunaPixelRect(c, 18, 15, 2, 2, '#8a6238');
+}
+
 const FAUNA_PIXEL_DRAWERS = {
   orc_warrior: { E: drawFaunaPixelOrcWarrior, S: drawFaunaPixelOrcWarriorFront, N: drawFaunaPixelOrcWarriorBack },
   orc_shaman: { E: drawFaunaPixelOrcShaman, S: drawFaunaPixelOrcShamanFront, N: drawFaunaPixelOrcShamanBack },
@@ -12456,6 +13439,12 @@ const FAUNA_PIXEL_DRAWERS = {
   camel: { E: drawFaunaPixelCamel, S: drawFaunaPixelCamelFront, N: drawFaunaPixelCamelBack },
   crab: { E: drawFaunaPixelCrab, S: drawFaunaPixelCrabFront, N: drawFaunaPixelCrabBack },
   fish: { E: drawFaunaPixelFish, S: drawFaunaPixelFishFront, N: drawFaunaPixelFishBack },
+  wolf_thin: { E: drawFaunaPixelWolfThin, S: drawFaunaPixelWolfThinFront, N: drawFaunaPixelWolfThinBack },
+  wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
+  bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
+  spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
+  scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
+  orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
 };
 
 const faunaPixelCache = {};
@@ -12501,7 +13490,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   const isBoss = animal.species === 'orc_warchief';
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.
@@ -12513,6 +13502,10 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   if (isLongProfile && isWalking) {
     if (animal.species === 'snake') faunaFrame = 1 + (Math.floor(moveElapsed / 150) % 2);
     else if (animal.species === 'gator') faunaFrame = Math.floor(moveElapsed / 200) % 2;
+  }
+  if (isNewFauna && !isLongProfile && animal.dir !== 'N' && animal.dir !== 'S' && isWalking) {
+    const drawerSet = FAUNA_PIXEL_DRAWERS[animal.species];
+    if (drawerSet && Array.isArray(drawerSet.E)) faunaFrame = Math.floor(moveElapsed / 170) % 2;
   }
 
   ctx.save();
@@ -12670,11 +13663,23 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
       ctx.font = `700 ${Math.max(9, Math.round(s * 0.26))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      const label = `${isBoss ? '👑 ' : ''}${animal.name || ''} (${Math.max(0, Math.ceil(animal.hp))}/${animal.maxHp})`;
+      const label = `${isBoss ? '👑 ' : ''}${animal.name || ''}${animal.lv ? ` Nv.${animal.lv}` : ''} (${Math.max(0, Math.ceil(animal.hp))}/${animal.maxHp})`;
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
       ctx.fillText(label, cx + 1, by - 2);
       ctx.fillStyle = isBoss ? '#fde047' : '#fca5a5';
       ctx.fillText(label, cx, by - 3);
+      ctx.restore();
+    } else if (animal.lv) {
+      // Nivel del bicho: etiqueta chica sobre la barra cuando está herido o en combate.
+      ctx.save();
+      ctx.font = `700 ${Math.max(8, Math.round(s * 0.22))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const lvLabel = `Nv.${animal.lv}`;
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText(lvLabel, cx + 1, by - 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(lvLabel, cx, by - 3);
       ctx.restore();
     }
   }
@@ -22109,6 +23114,8 @@ const state = {
 };
 
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
+// Las zonas de nivel leen siempre los asentamientos actuales (sobreviven a carga de partida y reinicio).
+setZoneSettlementsProvider(() => factionState.settlements);
 
 function isNearAnchoredShip() {
   if (!state.anchoredShip || state.viewMode !== 'local') return false;
@@ -22608,6 +23615,7 @@ function updateHUD() {
     if (xpText) xpText.textContent = `${state.player.xp}/${state.player.xpToNext}`;
     if (xpFill) xpFill.style.width = `${Math.min(100, (state.player.xp / state.player.xpToNext) * 100)}%`;
     updateTargetPill();
+    updateZonePill();
 
     const realStam = state.realisticStamina || !FREE_EXPLORATION_MODE;
     if (!realStam) {
@@ -23067,8 +24075,7 @@ canvas.addEventListener('pointerdown', e => {
         state.player.autoAttack = true;
         state.player.walkTarget = null;
         state.player.lookTile = null;
-        const sp = FAUNA_SPECIES[clickedAnimal.species];
-        showToast(`🎯 Objetivo: ${sp ? sp.name : 'Criatura'}`);
+        showToast(`🎯 Objetivo: ${faunaName(clickedAnimal)}`);
         render();
       } else {
         state.compassTarget = null;
@@ -23423,7 +24430,7 @@ function renderInventoryUI() {
   const armorWeight = getArmorWeight(inv);
   const weightSlowPct = Math.round(getArmorWeightSlow(inv) * 100);
   const weightTxt = armorWeight > 0 ? ` · Peso: ${armorWeight} ⚖️ (-${weightSlowPct}% paso)` : '';
-  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️${weightTxt} · ⛪ ${templeName}`;
+  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ (-${Math.round(getDefenseMitigation(defVal) * 100)}% daño)${weightTxt} · ⛪ ${templeName}`;
 
   const renderBarCard = (icon, name, lvl, xp, fillColor) => {
     const need = getSkillXpToNext(lvl);
@@ -23872,8 +24879,8 @@ function openNpcModal(npc, feedback = null) {
       ? `<strong>En Depósito:</strong> ` + depotEntries.map(([id, q]) => `${ITEMS[id]?.icon || ''} ${ITEMS[id]?.name || id} ×${q}`).join(' · ')
       : '<em>Tu Depósito está vacío.</em>';
   } else if (npc.id === 'npc_alchemist') {
-    descEl.textContent = `Tengo pociones frescas y compro bayas, hongos, juncos y carne.${ecoLine}`;
-    const alchIds = ['bayas', 'hongo', 'junco', 'carne'];
+    descEl.textContent = `Tengo pociones frescas y compro bayas, hongos, juncos, carne y aguijones de escorpión.${ecoLine}`;
+    const alchIds = ['bayas', 'hongo', 'junco', 'carne', 'aguijon_escorpion'];
     const prev = getDynamicSellPreview(state.inventory, alchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -24182,8 +25189,8 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón y lino.${ecoLine}`;
-    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino'];
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
       { id: 'fibra_lino', name: 'Hilado de Lino', price: 6 },
@@ -24231,12 +25238,13 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí y yacaré, corteza y plumas.${ecoLine}`;
-    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'corteza_tanino', 'pluma'];
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
       { id: 'curtir_jabali', name: 'Curtir Piel de Jabalí', price: 6 },
       { id: 'curtir_yacare', name: 'Curtir Piel de Yacaré', price: 6 },
+      { id: 'curtir_oso', name: 'Curtir Piel de Oso', price: 12 },
       { id: 'cuero_endurecido', name: 'Cuero Endurecido', price: 10 },
       { id: 'coleto_cuero', name: 'Coleto de Cuero', price: 26 },
       { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', price: 18 },
@@ -24640,9 +25648,40 @@ function updateTargetPill() {
     pill.classList.add('hidden');
     return;
   }
-  const sp = FAUNA_SPECIES[target.species];
-  txt.textContent = `🎯 ${sp ? sp.name : 'Criatura'} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
+  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
   pill.classList.remove('hidden');
+}
+
+// Píldora de zona: banda de nivel del lugar donde estás y aviso si es peligrosa para tu nivel.
+let lastZoneKey = null;
+let lastZoneWarnAt = -99999;
+function updateZonePill() {
+  const pill = document.getElementById('zonePill');
+  const txt = document.getElementById('zoneText');
+  if (!pill || !txt) return;
+  if (state.viewMode !== 'local') {
+    pill.classList.add('hidden');
+    return;
+  }
+  const zone = getZoneAt(state.player.coord.lat, state.player.coord.lon);
+  const threat = getZoneThreat(zone, state.player.level);
+  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}`;
+  pill.style.borderColor = threat === 'danger' ? '#ef4444' : threat === 'calm' ? '#4ade80' : '#38bdf8';
+  pill.style.color = threat === 'danger' ? '#fecaca' : threat === 'calm' ? '#bbf7d0' : '#e2e8f0';
+  pill.style.background = threat === 'danger' ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15,23,42,.86)';
+  pill.classList.remove('hidden');
+  if (zone.key !== lastZoneKey) {
+    const prevKey = lastZoneKey;
+    lastZoneKey = zone.key;
+    const nowMs = performance.now();
+    if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
+      lastZoneWarnAt = nowMs;
+      addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
+      showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
+    } else if (threat === 'calm' && prevKey) {
+      addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
+    }
+  }
 }
 
 function hasLineOfSight(x0, y0, x1, y1, townLayout) {
@@ -24776,7 +25815,7 @@ function performAttackAction(isAuto = false) {
     state.player.activeBuffs.axeFury = false;
     spawnFloatingText('🩸 ¡Furia!', '#f87171');
   }
-  const res = damageAnimal(target, dmg);
+  const res = damageAnimal(target, dmg, state.player.level);
   spawnCombatGroundFx(res);
   if (isStaffBasic && wtAtk === 'nature' && state.player.hp < state.player.maxHp) {
     const drain = Math.min(3, state.player.maxHp - state.player.hp);
@@ -25450,7 +26489,7 @@ function tick(now) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
           + getStanceDefenseBonus(state.player, state.inventory);
-        const netDmg = Math.max(1, fRes.playerHitDamage - totalDef);
+        const netDmg = getIncomingDamage(fRes.playerHitDamage, totalDef);
         if (state.inventory.equippedShield || state.inventory.equippedArmor === 'escudo_madera') {
           const shRes = grantSkillXp(state.player, 'shield', 5);
           if (shRes.leveledUp) addLog(`¡Tu disciplina de Escudo subió a Nivel ${shRes.level}!`, 'look');
@@ -26006,7 +27045,7 @@ function executeAbility(abilityId) {
   const maxRange = ab.kind === 'instant_dash' ? 2.6 : ab.kind === 'instant_aoe' ? 2.2 : isRangedSkill ? 5.2 : 1.85;
 
   const finishHit = (target, dmg, projColor = null) => {
-    const res = damageAnimal(target, dmg);
+    const res = damageAnimal(target, dmg, state.player.level);
     spawnCombatGroundFx(res);
     if (projColor) {
       state.projectiles.push({
@@ -26019,11 +27058,10 @@ function executeAbility(abilityId) {
       });
     }
     if (res.killed) {
-      const sp = FAUNA_SPECIES[target.species];
-      const xpGain = sp ? sp.xp : 15;
+      const xpGain = computeKillXp(target, state.player.level);
       grantXp(state.player, xpGain);
       if (state.player.targetAnimalId === target.id) state.player.targetAnimalId = null;
-      addLog(`¡Derrotaste a ${sp ? sp.name : 'criatura'} con ${ab.name}! (+${xpGain} XP)`, 'info');
+      addLog(`¡Derrotaste a ${faunaName(target)} con ${ab.name}! (+${xpGain} XP)`, 'info');
     }
     return res;
   };

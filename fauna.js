@@ -2,6 +2,7 @@ import { TILE_METERS } from './config.js';
 import { metersToLatLon } from './coords.js';
 import { hash2 } from './noise.js';
 import { sampleLocalTile } from './worldGen.js';
+import { ZONE_MAX_LEVEL, getOrcCampChance, getOrcCampRoster, getSpeciesLevel, getZoneAt, getZoneRoster } from './zones.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -160,14 +161,114 @@ export const FAUNA_SPECIES = {
     loot: [{ id: 'pluma', qty: 1, chance: 0.8 }],
     biomes: ['Banquisa Polar']
   },
+  /* ---------- Criaturas nuevas: marcan los escalones de dificultad ---------- */
+  wolf_thin: {
+    id: 'fa_lobo_flaco',
+    name: 'Lobo flaco',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 20,
+    atk: 4,
+    xp: 14,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'colmillo', qty: 1, chance: 0.5 },
+      { id: 'carne', qty: 1, chance: 0.6 },
+      { id: 'piel_lobo', qty: 1, chance: 0.35 }
+    ],
+    biomes: ['Pradera / Pampa', 'Estepa Templada', 'Costa Arenosa', 'Matorral Seco', 'Bosque Templado']
+  },
+  spider: {
+    id: 'fa_arana',
+    name: 'Araña gigante',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 40,
+    atk: 8,
+    xp: 40,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'seda_arana', qty: 1, chance: 0.8 },
+      { id: 'colmillo', qty: 1, chance: 0.35 }
+    ],
+    biomes: ['Bosque Húmedo', 'Selva Tropical', 'Pantano / Humedal', 'Bosque Templado', 'Bosque Estacional']
+  },
+  wolf_black: {
+    id: 'fa_lobo_negro',
+    name: 'Lobo negro',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 72,
+    atk: 11,
+    xp: 66,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_lobo', qty: 2, chance: 0.9 },
+      { id: 'colmillo', qty: 2, chance: 0.85 }
+    ],
+    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional']
+  },
+  bear: {
+    id: 'fa_oso',
+    name: 'Oso pardo',
+    temperament: 'Territorial',
+    habitat: 'land',
+    maxHp: 115,
+    atk: 14,
+    xp: 92,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_oso', qty: 1, chance: 0.9 },
+      { id: 'carne', qty: 3, chance: 0.85 },
+      { id: 'colmillo', qty: 1, chance: 0.5 }
+    ],
+    biomes: ['Alta Montaña', 'Bosque Templado', 'Taiga Boreal', 'Estepa Fría']
+  },
+  scorpion: {
+    id: 'fa_escorpion',
+    name: 'Escorpión gigante',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 64,
+    atk: 12,
+    xp: 78,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'aguijon_escorpion', qty: 1, chance: 0.85 },
+      { id: 'colmillo', qty: 1, chance: 0.3 }
+    ],
+    biomes: ['Matorral Seco', 'Desierto Árido', 'Estepa Fría', 'Sabana']
+  },
+  orc_scout: {
+    id: 'fa_orco_explorador',
+    name: 'Orco Explorador',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 96,
+    atk: 14,
+    xp: 115,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'colmillo', qty: 1, chance: 0.7 },
+      { id: 'carne', qty: 1, chance: 0.6 },
+      { id: 'hacha_orca', qty: 1, chance: 0.12 }
+    ],
+    biomes: []
+  },
   orc_warrior: {
     id: 'fa_orco_guerrero',
     name: 'Guerrero Orco',
     temperament: 'Hostil',
     habitat: 'land',
-    maxHp: 46,
-    atk: 7,
-    xp: 35,
+    maxHp: 186,
+    atk: 26,
+    xp: 368,
     hostile: true,
     retaliates: true,
     loot: [
@@ -181,9 +282,9 @@ export const FAUNA_SPECIES = {
     name: 'Chamán Orco',
     temperament: 'Hostil',
     habitat: 'land',
-    maxHp: 34,
-    atk: 8,
-    xp: 40,
+    maxHp: 148,
+    atk: 32,
+    xp: 460,
     hostile: true,
     retaliates: true,
     loot: [
@@ -197,9 +298,9 @@ export const FAUNA_SPECIES = {
     name: 'Grommash, Jefe Orco',
     temperament: 'Jefe Hostil',
     habitat: 'land',
-    maxHp: 95,
-    atk: 12,
-    xp: 90,
+    maxHp: 475,
+    atk: 54,
+    xp: 1215,
     hostile: true,
     retaliates: true,
     isBoss: true,
@@ -262,6 +363,50 @@ export const FAUNA_AI = {
     alert: '🐊 ¡Abre las fauces!', alertColor: '#86efac',
     log: '🐊 El yacaré abre las fauces y sale a atacarte.'
   },
+  // Lobo flaco: carroñero solitario y flaco, sin manada; ataca de a uno y aguanta poco.
+  wolf_thin: {
+    kind: 'pack', detect: 3.8, leash: 7.0, memoryMs: 2600, stepMs: 1500, returnMs: 800,
+    chaseMs: 900, attackMs: 2000, reaggroMs: 3600,
+    alert: '🐕 ¡Gruñe y se abalanza!', alertColor: '#fcd34d',
+    log: '🐕 Un lobo flaco gruñe y se te tira encima.'
+  },
+  // Araña gigante: emboscada quieta; cuando te ve sale rapidísimo pero insiste poco.
+  spider: {
+    kind: 'ambush', detect: 3.2, leash: 3.6, memoryMs: 2000, stepMs: 3000, returnMs: 600,
+    chaseMs: 520, attackMs: 1300, persistMs: 4200, reaggroMs: 1800, still: true,
+    alert: '🕷️ ¡Se descuelga de su tela!', alertColor: '#c4b5fd',
+    log: '🕷️ La araña gigante se descuelga y corre hacia vos.'
+  },
+  // Lobo negro: la manada brava del bosque profundo; más radio, más rápida de noche.
+  wolf_black: {
+    kind: 'pack', detect: 5.6, detectNight: 7.2, leash: 12.0, memoryMs: 4000, stepMs: 1500, returnMs: 800,
+    chaseMs: 660, chaseNightMs: 600, attackMs: 1500, reaggroMs: 3000, packRadius: 7.0,
+    alert: '🐺 ¡Aúlla a la manada negra!', alertColor: '#e5e7eb',
+    log: '🐺 Un lobo negro aúlla y te marca como presa.',
+    packLog: '🐺 La manada negra responde al aullido.'
+  },
+  // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
+  bear: {
+    kind: 'territorial', detect: 4.2, leash: 9.0, memoryMs: 4000, stepMs: 1600, returnMs: 900,
+    chaseMs: 880, attackMs: 2100, persistMs: 8000, reaggroMs: 3500,
+    chargeSteps: 2, chargeMs: 420, chargeEveryMs: 4200,
+    alert: '🐻 ¡Ruge y se alza!', alertColor: '#fca5a5',
+    log: '🐻 El oso pardo ruge y te carga.'
+  },
+  // Escorpión gigante: emboscado en la roca; detecta poco, pero pega fuerte y rápido.
+  scorpion: {
+    kind: 'ambush', detect: 2.6, leash: 3.0, memoryMs: 1600, stepMs: 3200, returnMs: 700,
+    chaseMs: 560, attackMs: 1400, persistMs: 3600, reaggroMs: 1600, still: true,
+    alert: '🦂 ¡Alza el aguijón!', alertColor: '#fde047',
+    log: '🦂 El escorpión gigante alza el aguijón y ataca.'
+  },
+  // Orco explorador: patrulla alrededor de su avanzada en vez de quedarse quieto.
+  orc_scout: {
+    kind: 'patrol', detect: 5.4, leash: 11.0, memoryMs: 4000, stepMs: 1500, returnMs: 850,
+    chaseMs: 700, attackMs: 1550, callRadius: 3.5, patrolRadius: 4,
+    alert: '🪶 ¡El explorador te vio!', alertColor: '#fca5a5',
+    log: '🪓 Un Orco Explorador te descubre y llama a su partida.'
+  },
   orc_warrior: {
     kind: 'camp', detect: 5.0, leash: 10.0, memoryMs: 4500, stepMs: 1800, returnMs: 900,
     chaseMs: 760, attackMs: 1600, callRadius: 4.5, still: true,
@@ -284,6 +429,67 @@ export const FAUNA_AI = {
 };
 for (const aiKey of Object.keys(FAUNA_AI)) {
   if (FAUNA_SPECIES[aiKey]) FAUNA_SPECIES[aiKey].ai = FAUNA_AI[aiKey];
+}
+
+// ---------------------------------------------------------------------------
+// Nivel FIJO por especie: cada criatura vale siempre lo mismo (SPECIES_LEVEL en
+// zones.js). No hay escalado por anillo ni por zona: lo que cambia al viajar es
+// QUÉ especie aparece. Sólo la XP se ajusta un poco si farmeás bichos muy por
+// debajo tuyo (para que no rinda eternamente matar bichos Nv.1 en nivel alto).
+// ---------------------------------------------------------------------------
+/** Niveles fijos de los orcos que custodian la fortaleza de Krag-Mor (espejo de SPECIES_LEVEL). */
+export const ORC_TOWN_LEVELS = { orc_warrior: 20, orc_shaman: 22, orc_warchief: 26 };
+
+export function clampFaunaLevel(lv) {
+  const n = Math.round(Number(lv) || 1);
+  return Math.max(1, Math.min(ZONE_MAX_LEVEL, n));
+}
+
+/** Estadísticas fijas de una especie: { lv, maxHp, atk, xp }. Un lobo es siempre el mismo lobo. */
+export function faunaStatsFor(speciesKey) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  if (!sp) return { lv: 1, maxHp: 1, atk: 0, xp: 1 };
+  return { lv: getSpeciesLevel(speciesKey), maxHp: sp.maxHp, atk: sp.atk, xp: sp.xp };
+}
+
+/** Nombre visible con nivel fijo: "Lobo gris Nv.5". */
+export function faunaName(animal) {
+  if (!animal) return 'Criatura';
+  const sp = FAUNA_SPECIES[animal.species];
+  const base = sp ? sp.name : (animal.name || 'Criatura');
+  return `${base} Nv.${animal.lv || getSpeciesLevel(animal.species)}`;
+}
+
+/** XP que otorga un bicho según su nivel y el del jugador (farmear bichos muy bajos rinde poco). */
+export function computeKillXp(animal, playerLevel = null) {
+  if (!animal) return 1;
+  const sp = FAUNA_SPECIES[animal.species];
+  const base = animal.xp ?? (sp ? sp.xp : 10);
+  const lv = animal.lv || 1;
+  if (!Number.isFinite(playerLevel)) return Math.max(1, Math.round(base));
+  let mult = 1;
+  if (playerLevel > lv + 5) mult = 0.35;
+  else if (lv > playerLevel + 2) mult = 1.15;
+  return Math.max(1, Math.round(base * mult));
+}
+
+/** Crea el objeto animal con las estadísticas fijas de su especie, listo para el combate. */
+function makeFaunaAnimal(speciesKey, extra) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  const stats = faunaStatsFor(speciesKey);
+  return {
+    species: speciesKey,
+    lv: stats.lv,
+    name: sp ? sp.name : 'Criatura',
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    atk: stats.atk,
+    xp: stats.xp,
+    aggro: false,
+    nextAttackAt: 0,
+    aiState: 'idle',
+    ...extra
+  };
 }
 
 const CHUNK_SIZE = 14;
@@ -333,24 +539,17 @@ function getTownHostiles(townLayout) {
     spots.forEach((st, idx) => {
       const id = `${tid}_orc_${idx}`;
       if (isFaunaDeadPending(id)) return;
-      const sp = FAUNA_SPECIES[st.sp];
-      list.push({
+      list.push(makeFaunaAnimal(st.sp, {
         id,
         chunkKey: tid,
         isTownHostile: true,
-        species: st.sp,
         tx: townLayout.anchorTx + st.lx,
         ty: townLayout.anchorTy + st.ly,
         homeTx: townLayout.anchorTx + st.lx,
         homeTy: townLayout.anchorTy + st.ly,
-        aiState: 'idle',
-        hp: sp.maxHp,
-        maxHp: sp.maxHp,
-        aggro: false,
-        nextAttackAt: 0,
         dir: idx % 2 === 0 ? 'E' : 'W',
         nextMoveAt: performance.now() + 800 + idx * 250
-      });
+      }));
     });
     townHostilesMap.set(tid, list);
   }
@@ -367,7 +566,9 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (sp.habitat === 'amphibious') {
     return (onLand && tile.walkable && !tile.isLake) || tile.isRiver;
   }
-  return onLand && tile.elev <= 0.52 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
+  // 0.64: incluye los pases de montaña caminables (la sierra de Forja Alta queda en 0.52–0.64),
+  // así las cabras y la fauna de farmeo de la montaña tienen dónde aparecer.
+  return onLand && tile.elev <= 0.64 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
 }
 
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -391,6 +592,37 @@ function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
   return best || { tx, ty };
 }
 
+/**
+ * Elige entre qué especies sale el bicho de un tile.
+ * Manda la lista de la zona (es lo que marca la dificultad del lugar) y, como
+ * complemento, entra la fauna propia del bioma siempre que su nivel no pase el
+ * techo de la zona: así un oso de montaña no aparece en la campiña de un pueblo.
+ */
+function pickZoneSpecies(tile, zone, h2) {
+  const roster = getZoneRoster(zone).filter(k => isTileValidForSpecies(tile, k));
+  const cap = zone ? zone.hi : 1;
+  const biome = Object.keys(FAUNA_SPECIES).filter(k => {
+    const sp = FAUNA_SPECIES[k];
+    return sp.biomes.includes(tile.biome) && getSpeciesLevel(k) <= cap && isTileValidForSpecies(tile, k);
+  });
+  if (roster.length && (biome.length === 0 || h2 < 0.68)) return roster;
+  if (biome.length) return biome;
+  return roster;
+}
+
+/** Reparte la escuadra de un campamento: el chamán va al medio si la banda lo tiene. */
+function buildCampSquad(roster, count) {
+  const fighter = roster.includes('orc_warrior') ? 'orc_warrior'
+    : roster.includes('orc_scout') ? 'orc_scout'
+      : roster[0];
+  const shaman = roster.includes('orc_shaman') ? 'orc_shaman' : null;
+  const squad = [];
+  for (let i = 0; i < count; i++) {
+    squad.push(i === 1 && shaman ? shaman : fighter);
+  }
+  return squad;
+}
+
 function seedChunk(cx, cy, origin) {
   const key = `${cx},${cy}`;
   if (faunaChunks.has(key)) return faunaChunks.get(key);
@@ -410,9 +642,7 @@ function seedChunk(cx, cy, origin) {
     const tile = sampleLocalTile(lat, lon);
     if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
 
-    const candidates = Object.entries(FAUNA_SPECIES)
-      .filter(([, sp]) => sp.biomes.includes(tile.biome))
-      .map(([k]) => k);
+    const candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
     if (candidates.length === 0) continue;
 
     const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
@@ -426,22 +656,57 @@ function seedChunk(cx, cy, origin) {
       tx = near.tx;
       ty = near.ty;
     }
-    list.push({
+    list.push(makeFaunaAnimal(spKey, {
       id: globalId,
       chunkKey: key,
-      species: spKey,
       tx,
       ty,
       homeTx: tx,
       homeTy: ty,
-      aiState: 'idle',
-      hp: sp.maxHp,
-      maxHp: sp.maxHp,
-      aggro: false,
-      nextAttackAt: 0,
       dir: h2 > 0.5 ? 'E' : 'W',
       nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200)
-    });
+    }));
+  }
+
+  // Avanzadas orcas: la lista de campamentos de la banda decide quiénes acampan.
+  // Fuera de la tierra orca sólo hay exploradores, y nunca en la campiña de un pueblo.
+  const campLatLon = metersToLatLon(origin.lat, origin.lon, (baseTx + 7) * TILE_METERS, -(baseTy + 7) * TILE_METERS);
+  const campZone = getZoneAt(campLatLon.lat, campLatLon.lon);
+  const campRoster = getOrcCampRoster(campZone);
+  const campChance = getOrcCampChance(campZone);
+  if (campRoster && campChance > 0 && hash2(cx * 3.1 + 7.7, cy * 5.7 + 1.3) < campChance) {
+    const offsets = [[-1, 0], [1, 0], [0, 1]];
+    const spots = [];
+    for (let k = 0; k < offsets.length; k++) {
+      const tx = baseTx + 7 + offsets[k][0];
+      const ty = baseTy + 7 + offsets[k][1];
+      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+      const tile = sampleLocalTile(ll.lat, ll.lon);
+      if (!campRoster.some(sk => isTileValidForSpecies(tile, sk))) continue;
+      const id = `w_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_c${k}`;
+      if (isFaunaDeadPending(id)) continue;
+      spots.push({ k, tx, ty, lat: ll.lat, lon: ll.lon, id, tile });
+    }
+    if (spots.length >= 2) {
+      const squad = buildCampSquad(campRoster, spots.length);
+      spots.forEach((st, idx) => {
+        let spKey = squad[idx] || campRoster[0];
+        if (!isTileValidForSpecies(st.tile, spKey)) {
+          spKey = campRoster.find(sk => isTileValidForSpecies(st.tile, sk)) || spKey;
+        }
+        list.push(makeFaunaAnimal(spKey, {
+          id: st.id,
+          chunkKey: key,
+          tx: st.tx,
+          ty: st.ty,
+          homeTx: st.tx,
+          homeTy: st.ty,
+          dir: idx % 2 === 0 ? 'E' : 'W',
+          nextMoveAt: performance.now() + 900 + idx * 300,
+          isCampOrc: true
+        }));
+      });
+    }
   }
 
   if (faunaChunks.size >= MAX_CHUNKS) {
@@ -509,10 +774,11 @@ export function getSpeciesBloodColor(species) {
   if (species === 'fish') return 'rgba(56, 189, 248, 0.55)';
   if (species.startsWith('orc_')) return 'rgba(127, 29, 29, 0.8)';
   if (species === 'snake') return 'rgba(132, 204, 22, 0.55)';
+  if (species === 'spider' || species === 'scorpion') return 'rgba(163, 230, 53, 0.6)';
   return 'rgba(153, 27, 27, 0.72)';
 }
 
-export function damageAnimal(animal, dmg) {
+export function damageAnimal(animal, dmg, playerLevel = null) {
   if (!animal || animal.hp <= 0) return { killed: false };
   const sp = FAUNA_SPECIES[animal.species];
   animal.hp = Math.max(0, animal.hp - dmg);
@@ -527,7 +793,7 @@ export function damageAnimal(animal, dmg) {
     ty: animal.ty,
     species: animal.species,
     bloodColor: getSpeciesBloodColor(animal.species),
-    name: sp ? sp.name : 'Criatura'
+    name: sp ? faunaName(animal) : 'Criatura'
   };
 
   if (animal.hp > 0) {
@@ -562,7 +828,7 @@ export function damageAnimal(animal, dmg) {
   return {
     killed: true,
     name: fxMeta.name,
-    xp: sp ? sp.xp : 10,
+    xp: computeKillXp(animal, playerLevel),
     lootItems,
     goldDrop,
     ...fxMeta
@@ -572,7 +838,7 @@ export function damageAnimal(animal, dmg) {
 export function describeFauna(animal) {
   const sp = FAUNA_SPECIES[animal.species];
   if (!sp) return 'Ves una criatura silvestre.';
-  return `Ves ${sp.name} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
+  return `Ves ${faunaName(animal)} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
 
 // ---------------------------------------------------------------------------
@@ -749,16 +1015,16 @@ function beginFaunaChase(a, sp, ai, now, ctx, reason) {
   if (ai.persistMs) a.persistUntil = now + ai.persistMs;
   if (ai.chargeSteps) a.nextChargeAt = now + (reason === 'sight' ? 650 : 1600);
   setFaunaAlert(a, ai.alert || '¡Al ataque!', ai.alertColor, 1800, now);
-  const ev = { type: 'aggro', species: a.species, id: a.id, name: sp.name, reason };
+  const ev = { type: 'aggro', species: a.species, id: a.id, name: faunaName(a), reason };
   if (reason === 'help') {
     if (now - (FAUNA_PACK_LOG_AT[a.species] || -99999) > 2500) {
       FAUNA_PACK_LOG_AT[a.species] = now;
-      ev.log = ai.packLog || `¡${sp.name} se suma al ataque!`;
+      ev.log = `${ai.packLog || `¡${sp.name} se suma al ataque!`} (Nv.${a.lv || 1})`;
     }
   } else if (now - (a.lastAggroLogAt || -99999) > 6000) {
     // Un mismo bicho no repite el aviso en el registro si vuelve a agredir a los pocos segundos.
     a.lastAggroLogAt = now;
-    ev.log = ai.log || `${sp.name} te ha detectado.`;
+    ev.log = `${ai.log || `${sp.name} te ha detectado.`} (Nv.${a.lv || 1})`;
   }
   ctx.res.events.push(ev);
 
@@ -965,12 +1231,13 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
     const ally = findWoundedOrcAlly(a, ctx, ai);
     if (ally) {
       a.nextHealAt = now + ai.healMs;
-      const heal = Math.min(ai.healAmt || 8, ally.maxHp - ally.hp);
+      const healAmt = Math.round((ai.healAmt || 8) * (1 + 0.1 * ((a.lv || 1) - 1)));
+      const heal = Math.min(healAmt, ally.maxHp - ally.hp);
       if (heal > 0) {
         ally.hp += heal;
         setFaunaAlert(ally, `+${heal} ❤️`, '#4ade80', 1300, now);
         setFaunaAlert(a, '✨ Cura', '#86efac', 900, now);
-        ctx.res.events.push({ type: 'heal', species: a.species, id: a.id, log: `✨ El ${sp.name} cura a un aliado (+${heal} ❤️).` });
+        ctx.res.events.push({ type: 'heal', species: a.species, id: a.id, log: `✨ ${faunaName(a)} cura a un aliado (+${heal} ❤️).` });
         markFaunaMoved(ctx, 200);
       }
     } else {
@@ -986,8 +1253,8 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
     else a.dir = dy > 0 ? 'N' : 'S';
     if (now >= (a.nextAttackAt || 0)) {
       a.nextAttackAt = now + (ai.attackMs || 1850);
-      ctx.res.playerHitDamage += sp.atk;
-      ctx.res.attackerName = sp.name;
+      ctx.res.playerHitDamage += (a.atk ?? sp.atk);
+      ctx.res.attackerName = faunaName(a);
       setFaunaAlert(a, '💢', '#f87171', 450, now);
       markFaunaMoved(ctx, 120);
     }
@@ -1011,7 +1278,7 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
 
   // Velocidad según especie / terreno.
   let stepMs = ai.chaseMs || 760;
-  if (a.species === 'wolf' && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
+  if ((a.species === 'wolf' || a.species === 'wolf_black') && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
   if (a.species === 'gator') stepMs = isWaterAt(state, a.tx, a.ty) ? (ai.waterChaseMs || 520) : (ai.chaseMs || 1150);
 
   // Embestida recta (jabalí territorial, jefe orco): unos pasos seguidos y rápidos.
@@ -1099,11 +1366,27 @@ function actFauna(state, a, now, ctx) {
     if (d) { stepFauna(a, d, now, 240); markFaunaMoved(ctx, 240); }
     return;
   }
+  // Orco explorador: patrulla alrededor de su avanzada (va y vuelve a casa si se aleja).
+  if (ai.kind === 'patrol') {
+    if (now < a.nextMoveAt) return;
+    a.nextMoveAt = now + 900 + Math.floor(Math.random() * 1200);
+    const dHome = Math.hypot(a.tx - a.homeTx, a.ty - a.homeTy);
+    let d = null;
+    if (dHome > (ai.patrolRadius || 4)) {
+      d = pickFaunaStep(state, a, a.homeTx, a.homeTy, 'toward', ctx.townLayout, false);
+    } else if (Math.random() < 0.35) {
+      d = pickFaunaStep(state, a, a.homeTx, a.homeTy, 'toward', ctx.townLayout, false);
+    } else {
+      d = pickFaunaStep(state, a, 0, 0, 'random', ctx.townLayout, false);
+    }
+    if (d) { stepFauna(a, d, now, 220); markFaunaMoved(ctx, 220); }
+    return;
+  }
   if (ai.still) return;
   if (now < a.nextMoveAt) return;
   a.nextMoveAt = now + 1600 + Math.floor(Math.random() * 1800);
   let d = null;
-  if (a.species === 'wolf') {
+  if (a.species === 'wolf' || a.species === 'wolf_black') {
     const prey = ctx.list.find(o => o !== a && o.hp > 0 && o.species === 'deer' && Math.hypot(o.tx - a.tx, o.ty - a.ty) <= 3.5);
     if (prey) d = pickFaunaStep(state, a, prey.tx, prey.ty, 'toward', ctx.townLayout, false);
   }

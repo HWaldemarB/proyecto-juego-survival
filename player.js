@@ -727,18 +727,24 @@ export function getPlayerAttackRange(inv, player = null) {
 
 export function getPlayerAttackDamage(player, inv) {
   ensurePlayerSkills(player);
-  let dmg = 5 + (player.level - 1) * 2;
+  const lvl = Math.max(1, player.level || 1);
+  // Puños: 5 + 1 por nivel. El arma suma su bonus multiplicado por el nivel (1 + 15% por nivel):
+  // así, a nivel alto, el arma importa de verdad y pelear sin arma no alcanza contra bichos de nivel alto.
+  let dmg = 5 + (lvl - 1);
+  const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
-  if (wId === 'hacha_orca') dmg += 10;
-  else if (wId === 'arco_elfico') dmg += 9;
-  else if (wId === 'maza_hierro') dmg += 8;
-  else if (wId === 'espada_hierro') dmg += 7;
-  else if (wId === 'baculo_igneo') dmg += 6;
-  else if (wId === 'arco_corto') dmg += 5;
-  else if (wId === 'hacha_mano') dmg += 5;
-  else if (wId === 'maza_madera') dmg += 4;
-  else if (wId === 'baculo_elemental') dmg += 3;
-  else if (wId === 'vara_savia') dmg += 3;
+  let weaponBonus = 0;
+  if (wId === 'hacha_orca') weaponBonus = 10;
+  else if (wId === 'arco_elfico') weaponBonus = 9;
+  else if (wId === 'maza_hierro') weaponBonus = 8;
+  else if (wId === 'espada_hierro') weaponBonus = 7;
+  else if (wId === 'baculo_igneo') weaponBonus = 6;
+  else if (wId === 'arco_corto') weaponBonus = 5;
+  else if (wId === 'hacha_mano') weaponBonus = 5;
+  else if (wId === 'maza_madera') weaponBonus = 4;
+  else if (wId === 'baculo_elemental') weaponBonus = 3;
+  else if (wId === 'vara_savia') weaponBonus = 3;
+  dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
   if (wId === 'arco_elfico' || wId === 'arco_corto') {
@@ -753,7 +759,7 @@ export function getPlayerAttackDamage(player, inv) {
   if ((player.hunger ?? 100) <= 0) dmg = Math.max(2, dmg - 2);
   const stanceMul = getStanceAttackMultiplier(player);
   if (stanceMul !== 1) dmg = Math.max(1, Math.round(dmg * stanceMul));
-  return dmg;
+  return Math.max(1, Math.round(dmg));
 }
 
 export function getSpellDamage(player, branch = 'arcane', bonus = 0) {
@@ -777,12 +783,31 @@ export function grantXp(player, amount) {
   while (player.xp >= player.xpToNext) {
     player.xp -= player.xpToNext;
     player.level += 1;
-    player.xpToNext = Math.round(player.xpToNext * 1.5);
+    player.xpToNext = Math.round(player.xpToNext * 1.35);
     player.maxHp += 15;
     player.hp = player.maxHp;
     leveledUp = true;
   }
   return { leveledUp, level: player.level };
+}
+
+// ---------------------------------------------------------------------------
+// Defensa con rendimientos decrecientes: la defensa ya no resta punto por punto
+// (con 20 de defensa y bichos de 12 de ataque el daño quedaba en el mínimo de 1).
+// Ahora mitiga un porcentaje: def / (def + DEFENSE_SOFTNESS).
+//   5 de defensa → 25%   ·   11 (cuero completo) → 42%   ·   18 (placas) → 55%   ·   30 → 67%
+// ---------------------------------------------------------------------------
+export const DEFENSE_SOFTNESS = 15;
+
+export function getDefenseMitigation(def = 0) {
+  const d = Math.max(0, Number(def) || 0);
+  return d / (d + DEFENSE_SOFTNESS);
+}
+
+/** Daño final que entra tras la defensa (siempre al menos 1). */
+export function getIncomingDamage(rawAtk, def = 0) {
+  const raw = Math.max(0, Number(rawAtk) || 0);
+  return Math.max(1, Math.round(raw * (1 - getDefenseMitigation(def))));
 }
 
 

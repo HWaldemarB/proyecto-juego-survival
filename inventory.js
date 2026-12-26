@@ -82,7 +82,11 @@ export const ITEMS = {
   coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 5 ⚖️).', sellPrice: 88 },
   yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 2 ⚖️).', sellPrice: 52 },
   grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 3 ⚖️).', sellPrice: 58 },
-  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 }
+  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 },
+  /* ---------- Botín de las criaturas nuevas ---------- */
+  piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
+  seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
+  aguijon_escorpion: { id: 'aguijon_escorpion', name: 'Aguijón de Escorpión', icon: '🦂', category: 'material', desc: 'Aguijón grueso del escorpión gigante; los alquimistas lo buscan para sus venenos.', sellPrice: 16 }
 };
 
 export const CRAFT_RECIPES = [
@@ -468,6 +472,18 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (6 💰)',
     desc: '1 🐊 Piel de Yacaré + 1 🍂 Corteza → 2 Cuero Curtido',
     cost: { piel_yacare: 1, corteza_tanino: 1 }
+  },
+  {
+    id: 'curtir_oso',
+    outputId: 'cuero_endurecido',
+    outputQty: 2,
+    name: 'Curtir Piel de Oso',
+    icon: '🟫',
+    trade: 'leatherwork',
+    repeatable: true,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (12 💰)',
+    desc: '1 🐻 Piel de Oso + 2 🍂 Corteza → 2 Cuero Endurecido',
+    cost: { piel_oso: 1, corteza_tanino: 2 }
   },
   {
     id: 'cuero_endurecido',
