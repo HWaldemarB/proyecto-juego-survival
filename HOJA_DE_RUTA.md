@@ -88,7 +88,7 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 2. **Más piezas de herrería pesada** (el usuario quiere seguir armando piezas): definir qué más entra en el set o en armas.
 
 ### C — Transporte, monturas y recorrido del mapa (idea del usuario, 2026-12-26)
-1. **Monturas** (el usuario quiere que quede anotado): caballos u otros animales que se puedan domar o comprar y cabalgar para viajar más rápido; con sprite propio y cuatro direcciones.
+1. **Monturas** (idea del usuario, 2026-12-26): un caballo comprado en una tienda puede ser la primera montura para salir del paso, pero lo que quiere es un sistema de captura de criaturas al estilo Tibia: juntar ítems del mundo, fabricar con ellos herramientas (cebos, lazos, trampas) y usarlas para capturar ciertas criaturas, que después se montan y viajan más rápido. Cada criatura capturable con su herramienta y su dificultad, y sprites propios en cuatro direcciones.
 2. El mapa es enorme; las caravanas y los barcos ya existen. Pensar otras formas de viaje rápido: rutas de carreta entre ciudades, barcos con horarios, o piedras de teletransporte entre templos ya visitados.
 3. Que viajar largo sea una decisión (costo, tiempo, riesgos) y no una caminata tediosa.
 
