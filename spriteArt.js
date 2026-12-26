@@ -4140,6 +4140,583 @@ function drawFaunaPixelScorpionBack(c) {
   faunaPixelRect(c, 18, 15, 2, 2, '#8a6238');
 }
 
+/* ------------------ Zonas exclusivas de nivel alto (sección H) ------------------ */
+/* Dragones (Montaña de Dragones) y Minotauros (Laberinto): sprites aprobados en la lámina
+   propuesta-endgame.html. El minotauro es bípedo (bestia legendaria: torso humano, taparrabo,
+   cabeza de toro con cuernos y pezuñas) y el Rey Minotauro lleva corona, capa, oro y hacha doble.
+   Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
+   tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
+   contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42 };
+/* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0] };
+
+const EG_OUTL = '#17120d';
+const _EG_COL = new Map();
+function egCol(hex){ let v=_EG_COL.get(hex); if(!v){ const h=hex.replace('#',''); v=[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16),255]; _EG_COL.set(hex,v); } return v; }
+
+class EgPix {
+  constructor(w,h){ this.w=w; this.h=h; this.d=new Uint8ClampedArray(w*h*4); }
+  alpha(x,y){ if(x<0||y<0||x>=this.w||y>=this.h) return 0; return this.d[(y*this.w+x)*4+3]; }
+  set(x,y,c){ if(x<0||y<0||x>=this.w||y>=this.h) return; const i=(y*this.w+x)*4; this.d[i]=c[0]; this.d[i+1]=c[1]; this.d[i+2]=c[2]; this.d[i+3]=255; }
+  rect(x,y,w,h,c,clip=false){
+    const cc = typeof c==='string'?egCol(c):c;
+    const x0=Math.round(x), y0=Math.round(y), x1=Math.round(x+w), y1=Math.round(y+h);
+    for(let j=y0;j<y1;j++) for(let i=x0;i<x1;i++){ if(clip && !this.alpha(i,j)) continue; this.set(i,j,cc); }
+    return this;
+  }
+  poly(pts,c,clip=false){
+    const cc = typeof c==='string'?egCol(c):c;
+    let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+    for(const p of pts){ if(p[0]<minx)minx=p[0]; if(p[0]>maxx)maxx=p[0]; if(p[1]<miny)miny=p[1]; if(p[1]>maxy)maxy=p[1]; }
+    const x0=Math.max(0,Math.floor(minx)), x1=Math.min(this.w-1,Math.ceil(maxx));
+    const y0=Math.max(0,Math.floor(miny)), y1=Math.min(this.h-1,Math.ceil(maxy));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+      if(clip && !this.alpha(x,y)) continue;
+      const px=x+0.5, py=y+0.5; let inside=false;
+      for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+        const xi=pts[i][0], yi=pts[i][1], xj=pts[j][0], yj=pts[j][1];
+        if(((yi>py)!==(yj>py)) && (px < (xj-xi)*(py-yi)/(yj-yi)+xi)) inside=!inside;
+      }
+      if(inside) this.set(x,y,cc);
+    }
+    return this;
+  }
+  ell(cx,cy,rx,ry,c,clip=false){
+    const cc = typeof c==='string'?egCol(c):c;
+    const x0=Math.max(0,Math.floor(cx-rx-1)), x1=Math.min(this.w-1,Math.ceil(cx+rx+1));
+    const y0=Math.max(0,Math.floor(cy-ry-1)), y1=Math.min(this.h-1,Math.ceil(cy+ry+1));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+      if(clip && !this.alpha(x,y)) continue;
+      const dx=(x+0.5-cx)/rx, dy=(y+0.5-cy)/ry;
+      if(dx*dx+dy*dy<=1) this.set(x,y,cc);
+    }
+    return this;
+  }
+  line(x0,y0,x1,y1,r,c,clip=false){
+    const cc = typeof c==='string'?egCol(c):c;
+    const dx=x1-x0, dy=y1-y0, len=Math.hypot(dx,dy)||1, steps=Math.max(2,Math.ceil(len*2.5));
+    for(let s=0;s<=steps;s++){
+      const t=s/steps, cx=x0+dx*t, cy=y0+dy*t;
+      for(let y=Math.floor(cy-r-1); y<=Math.ceil(cy+r+1); y++) for(let x=Math.floor(cx-r-1); x<=Math.ceil(cx+r+1); x++){
+        if(clip && !this.alpha(x,y)) continue;
+        const ddx=x+0.5-cx, ddy=y+0.5-cy;
+        if(ddx*ddx+ddy*ddy<=r*r) this.set(x,y,cc);
+      }
+    }
+    return this;
+  }
+  outline(c=EG_OUTL){
+    const W=this.w, H=this.h, src=this.d.slice(), cc=egCol(c);
+    const a=(x,y)=> (x<0||y<0||x>=W||y>=H)?0:src[(y*W+x)*4+3];
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      if(a(x,y)) continue;
+      if(a(x-1,y)||a(x+1,y)||a(x,y-1)||a(x,y+1)) this.set(x,y,cc);
+    }
+    return this;
+  }
+  toCanvas(){
+    const cv=document.createElement('canvas'); cv.width=this.w; cv.height=this.h;
+    const g=cv.getContext('2d'); const im=g.createImageData(this.w,this.h); im.data.set(this.d); g.putImageData(im,0,0);
+    return cv;
+  }
+}
+
+/* ============================ MINOTAUROS ============================ */
+const EG_MP = {
+  minotaur: { fur:'#8a5a2b', furD:'#5c3a1a', furL:'#b98a4e', muzzle:'#c9a26b', muzzleD:'#a47c50',
+    horn:'#f5f0dc', hornD:'#cbbd93', hornT:'#fffdf2', cloth:'#7f1d1d', clothD:'#5a1414', gold:'#fbbf24', goldD:'#b45309',
+    eye:'#f87171', metal:'#cbd5e1', metalD:'#64748b', metalL:'#f1f5f9', wood:'#78350f', woodL:'#92400e',
+    hoof:'#1c1917', hoofL:'#44403c', leather:'#3f2413', dark:'#17120d' },
+  king: { fur:'#5f3d20', furD:'#3a2412', furL:'#8f6336', muzzle:'#b08557', muzzleD:'#8a6339',
+    horn:'#fde68a', hornD:'#d4a72c', hornT:'#fff7cc', cloth:'#991b1b', clothD:'#6b1010', gold:'#facc15', goldD:'#a16207',
+    eye:'#fef08a', metal:'#e2e8f0', metalD:'#94a3b8', metalL:'#ffffff', wood:'#5a2a0d', woodL:'#7c3f14',
+    hoof:'#0c0a09', hoofL:'#292524', leather:'#2b1a0e', dark:'#17120d' }
+};
+
+function egMinoSprite(P, view, frame, king){
+  const U = king ? 1.25 : 1;
+  const N = (king ? 40 : 32) + 2;   // + 1 px lógico de margen a cada lado para que el contorno no se corte
+  const b = new EgPix(N, N);
+  const R  = (x,y,w,h,c,clip)=> b.rect(Math.round(x*U)+1,Math.round(y*U)+1,Math.round((x+w)*U)-Math.round(x*U),Math.round((y+h)*U)-Math.round(y*U),c,clip);
+  const MR = (x,y,w,h,c,clip)=> { R(x,y,w,h,c,clip); R(32-x-w,y,w,h,c,clip); };
+  const POLY = (pts,c,clip)=> b.poly(pts.map(p=>[p[0]*U+1,p[1]*U+1]), c, clip);
+
+  if (view === 'S') {
+    /* --- capa del rey (detrás) --- */
+    if (king) {
+      POLY([[10.5,15],[21.5,15],[26.5,31],[5.5,31]], P.cloth);
+      POLY([[8.5,17],[10.5,17],[8,31],[5.5,31]], P.clothD);
+      POLY([[21.5,17],[23.5,17],[26.5,31],[24,31]], P.clothD);
+      R(6.5,30,19,1,P.goldD);
+    }
+    /* --- piernas y pezuñas --- */
+    const lift = frame ? 1 : 0;
+    R(11,24,4,4-lift,P.furD); R(10,28-lift,5,2,P.hoof); R(10,28-lift,5,1,P.hoofL);
+    R(17,24,4,4,P.fur);       R(17,28,5,2,P.hoof);      R(17,28,5,1,P.hoofL);
+    R(14,24,1,4,P.furD);
+    /* --- taparrabo --- */
+    R(11,22,10,5,P.cloth);
+    R(13,22,1,5,P.clothD); R(18,22,1,5,P.clothD);
+    R(11,26,2,1,P.cloth); R(15,26,2,1,P.cloth); R(19,26,2,1,P.cloth);
+    R(12,27,1,1,P.cloth); R(16,27,1,1,P.cloth);
+    /* --- cinturón --- */
+    R(10,20,12,2,P.leather);
+    R(15,20,2,2,P.gold); R(15,21,2,1,P.goldD);
+    R(12,20,1,1,P.goldD); R(19,20,1,1,P.goldD);
+    /* --- torso --- */
+    R(9,15,14,6,P.fur);
+    R(9,15,1,6,P.furD); R(22,15,1,6,P.furD);
+    R(11,16,4,3,P.furL); R(17,16,4,3,P.furL);
+    R(15,16,2,3,P.furD);
+    R(12,19,8,1,P.furD);
+    R(13,19,2,1,P.furL); R(17,19,2,1,P.furL);
+    /* --- hombros --- */
+    R(8,15,3,4,P.fur); R(21,15,3,4,P.fur);
+    R(8,15,3,1,P.furL); R(21,15,3,1,P.furL);
+    if (king) {
+      R(7,14,4,3,P.gold); R(21,14,4,3,P.gold);
+      R(7,14,4,1,P.metalL); R(21,14,4,1,P.metalL);
+      R(7,16,4,1,P.goldD); R(21,16,4,1,P.goldD);
+    }
+    /* --- brazos --- */
+    R(6,18,3,6,P.furD); R(6,23,3,3,P.furL);
+    R(23,18,3,6,P.fur);
+    if (king) { R(6,20,3,2,P.gold); R(23,20,3,2,P.gold); R(6,21,3,1,P.goldD); R(23,21,3,1,P.goldD); }
+    /* --- cuello --- */
+    R(12,13,8,3,P.fur); R(12,13,2,3,P.furD); R(18,13,2,3,P.furD); R(14,13,4,1,P.furL);
+    /* --- orejas y cuernos --- */
+    MR(7,7,3,3,P.furD); MR(8,8,1,2,P.fur);
+    MR(8,4,3,3,P.hornD); MR(6,2,3,2,P.horn); MR(4,0,2,3,P.horn); MR(4,0,1,1,P.hornT);
+    if (king) MR(8,4,1,2,P.gold);
+    /* --- cabeza --- */
+    R(10,4,12,9,P.fur);
+    R(11,3,10,2,P.furL);
+    R(10,4,12,1,P.furL);
+    R(12,10,8,4,P.muzzle);
+    R(15,9,2,1,P.furL);
+    R(13,12,2,1,P.muzzleD); R(17,12,2,1,P.muzzleD);
+    R(15,13,2,1,P.gold); R(14,13,1,1,P.muzzleD); R(17,13,1,1,P.muzzleD);
+    R(13,14,6,1,P.furD);
+    /* --- corona del rey --- */
+    if (king) {
+      R(12,2,8,2,P.gold);
+      R(12,1,2,2,P.gold); R(15,0,2,2,P.gold); R(18,1,2,2,P.gold);
+      R(12,1,1,1,P.goldD); R(18,1,1,1,P.goldD); R(15,1,2,1,'#b91c1c');
+    }
+    /* --- hacha --- */
+    if (!king) {
+      R(26,8,2,21,P.wood); R(26,9,1,19,P.woodL);
+      R(28,5,3,8,P.metal); R(30,6,1,6,P.metalL); R(27,5,1,8,P.metalD); R(27,12,2,2,P.metalD);
+      R(24,7,2,2,P.metalD);
+    } else {
+      R(26,7,2,22,P.wood); R(26,8,1,20,P.woodL);
+      R(28,4,3,10,P.metal); R(30,5,1,8,P.metalL); R(28,4,3,1,P.metalL); R(27,4,1,10,P.metalD);
+      R(23,4,3,10,P.metal); R(23,5,1,8,P.metalL); R(23,4,3,1,P.metalL);
+      R(26,3,2,12,P.metalD); R(26,3,2,1,P.gold); R(26,14,2,1,P.gold);
+    }
+    /* --- mano derecha sobre el mango --- */
+    R(23,23,4,3,P.furL); R(23,25,4,1,P.fur);
+    b.outline(EG_OUTL);
+    /* --- cara --- */
+    R(12,7,3,2,P.dark); R(17,7,3,2,P.dark);
+    R(12,8,2,1,P.eye);  R(18,8,2,1,P.eye);
+    R(11,6,10,1,P.furD);
+    R(14,14,1,1,P.horn); R(17,14,1,1,P.horn);
+  }
+
+  if (view === 'E') {
+    /* --- hacha al hombro (detrás del cuerpo) --- */
+    R(15,19,2,4,P.wood); R(13,15,2,4,P.wood); R(11,11,2,4,P.wood); R(9,7,2,4,P.wood);
+    R(15,20,1,3,P.woodL); R(13,16,1,3,P.woodL); R(11,12,1,3,P.woodL); R(9,8,1,3,P.woodL);
+    POLY([[10,5],[7,3],[4,3.4],[2,6],[2,10],[4,12.6],[7,13],[10,11]], P.metalD);
+    POLY([[4,3.4],[2,6],[2,10],[4,12.6],[5,12],[3.3,10],[3.3,6],[5,4]], P.metal);
+    R(2,6,1,5,P.metalL); R(4,3,1,1,P.metalL); R(4,12,1,1,P.metalL);
+    if (king) { POLY([[4,3.4],[2,6],[2,10],[4,12.6],[5,12],[3.3,10],[3.3,6],[5,4]], P.gold); R(2,6,1,5,P.goldD); R(9,5,1,6,P.gold); }
+    /* --- cola (o capa del rey) --- */
+    if (king) {
+      POLY([[10.5,15],[13.5,16],[12,28.5],[6,27.5]], P.cloth);
+      POLY([[10.5,15],[11.6,15.5],[9.4,27.4],[6,27.5]], P.clothD);
+      R(6,27.5,6,1,P.goldD);
+    } else {
+      R(10,21,2,2,P.fur); R(8,21,2,2,P.fur); R(6,21,2,3,P.furD);
+      R(4,20,2,3,P.furD); R(3,18,2,3,P.furD); R(2,15,3,3,P.dark);
+    }
+    /* --- pierna y brazo lejanos --- */
+    const farX = frame ? 11 : 17, nearX = frame ? 15 : 11;
+    R(farX,24,4,5,P.furD); R(farX-1,28,5,2,P.hoof); R(farX-1,28,5,1,P.hoofL);
+    R(17,15,3,6,P.furD); R(17,20,3,2,P.furD);
+    /* --- pierna cercana --- */
+    R(nearX,24,4,5,P.fur); R(nearX-1,28,6,2,P.hoof); R(nearX-1,28,6,1,P.hoofL);
+    R(nearX+3,24,1,5,P.furD);
+    /* --- taparrabo y cinturón --- */
+    R(11,21,10,2,P.cloth); R(12,23,3,4,P.cloth); R(17,23,3,4,P.cloth);
+    R(15,23,2,2,P.clothD); R(13,23,1,4,P.clothD); R(18,23,1,4,P.clothD);
+    R(10,20,11,2,P.leather); R(18,20,2,2,P.gold); R(18,21,2,1,P.goldD);
+    /* --- torso --- */
+    R(11,13,10,8,P.fur);
+    R(10,14,2,6,P.furD);
+    R(18,14,3,4,P.furL);
+    R(18,17,2,3,P.fur);
+    R(12,14,2,5,P.fur);
+    R(14,13,4,1,P.furL);
+    /* --- brazo cercano --- */
+    R(13,14,4,4,P.furL); R(13,17,3,5,P.fur); R(15,21,4,3,P.furL);
+    if (king) { R(13,19,3,2,P.gold); R(13,20,3,1,P.goldD); R(13,14,4,2,P.gold); R(13,15,4,1,P.goldD); }
+    /* --- cuello --- */
+    R(14,11,6,3,P.fur); R(18,12,2,2,P.furL);
+    /* --- cuerno lejano, oreja --- */
+    R(13,4,2,2,P.hornD); R(14,2,2,2,P.hornD);
+    R(14,6,2,3,P.furD); R(14,7,1,2,P.fur);
+    /* --- cabeza --- */
+    R(14,4,9,8,P.fur);
+    R(15,3,7,2,P.furL);
+    R(21,6,5,2,P.fur);
+    R(21,7,6,5,P.muzzle);
+    R(25,8,2,1,P.muzzleD);
+    R(22,11,5,1,P.furD);
+    R(21,12,5,1,P.furD);
+    /* --- cuerno cercano --- */
+    R(16,3,3,2,P.hornD); R(18,1,3,2,P.horn); R(20,0,2,2,P.horn); R(20,0,1,1,P.hornT);
+    if (king) R(16,3,1,2,P.gold);
+    if (king) { R(15,2,8,1,P.gold); R(15,0,2,2,P.gold); R(19,0,2,2,P.gold); R(22,1,2,1,P.gold); R(21,2,1,1,'#b91c1c'); R(15,2,1,1,P.goldD); }
+    b.outline(EG_OUTL);
+    /* --- cara --- */
+    R(19,7,2,2,P.dark); R(20,7,1,1,P.eye);
+    R(18,6,3,1,P.furD);
+    R(23,11,1,1,P.horn); R(25,11,1,1,P.horn);
+  }
+
+  if (view === 'N') {
+    /* --- piernas y pezuñas (la pierna derecha levanta en el segundo fotograma, espejo de la vista S) --- */
+    const liftN = frame ? 1 : 0;
+    R(11,24,4,4,P.furD); R(10,28,5,2,P.hoof); R(10,28,5,1,P.hoofL);
+    R(17,24,4,4-liftN,P.fur);  R(17,28-liftN,5,2,P.hoof); R(17,28-liftN,5,1,P.hoofL);
+    /* --- taparrabo y cinturón --- */
+    R(11,22,10,5,P.cloth); R(13,22,1,5,P.clothD); R(18,22,1,5,P.clothD);
+    R(11,26,2,1,P.cloth); R(15,26,2,1,P.cloth); R(19,26,2,1,P.cloth);
+    R(10,20,12,2,P.leather); R(12,20,1,2,P.goldD); R(19,20,1,2,P.goldD);
+    /* --- espalda --- */
+    R(9,15,14,6,P.fur);
+    R(10,16,2,4,P.furD); R(20,16,2,4,P.furD);
+    R(12,16,3,2,P.furL); R(17,16,3,2,P.furL);
+    R(15,15,2,6,P.furD);
+    if (king) {
+      /* la capa cubre la espalda pero deja ver las pezuñas; en el segundo fotograma el ruedo se mece */
+      const hem = frame ? 27.5 : 28.5;
+      POLY([[9.5,15],[22.5,15],[26.5,hem],[5.5,hem]], P.cloth);
+      POLY([[12,16],[13.5,16],[11.5,hem],[8,hem]], P.clothD);
+      POLY([[18.5,16],[20,16],[24,hem],[20,hem]], P.clothD);
+      R(6.5,hem-1,19,1,P.goldD);
+    }
+    /* --- hombros --- */
+    R(8,15,3,4,P.fur); R(21,15,3,4,P.fur);
+    R(8,15,3,1,P.furL); R(21,15,3,1,P.furL);
+    if (king) {
+      R(7,14,4,3,P.gold); R(21,14,4,3,P.gold);
+      R(7,14,4,1,P.metalL); R(21,14,4,1,P.metalL);
+      R(7,16,4,1,P.goldD); R(21,16,4,1,P.goldD);
+    }
+    /* --- brazos --- */
+    R(6,18,3,6,P.furD); R(6,23,3,3,P.furL);
+    R(23,18,3,6,P.fur);
+    if (king) { R(6,20,3,2,P.gold); R(23,20,3,2,P.gold); R(6,21,3,1,P.goldD); R(23,21,3,1,P.goldD); }
+    /* --- cuello y nuca --- */
+    R(12,13,8,3,P.fur); R(12,13,2,3,P.furD); R(18,13,2,3,P.furD); R(15,13,2,3,P.furD);
+    /* --- orejas y cuernos --- */
+    MR(7,7,3,3,P.furD);
+    MR(8,4,3,3,P.hornD); MR(6,2,3,2,P.horn); MR(4,0,2,3,P.horn); MR(4,0,1,1,P.hornT);
+    if (king) MR(8,4,1,2,P.gold);
+    /* --- nuca --- */
+    R(10,4,12,9,P.furD);
+    R(11,3,10,2,P.furL);
+    R(13,6,6,3,P.fur); R(15,6,2,4,P.furD);
+    if (king) {
+      R(12,2,8,2,P.gold);
+      R(12,1,2,2,P.gold); R(15,0,2,2,P.gold); R(18,1,2,2,P.gold);
+      R(12,1,1,1,P.goldD); R(18,1,1,1,P.goldD);
+    }
+    /* --- cola --- */
+    R(15,22,2,6,P.furD); R(14,27,4,2,P.fur); R(14,28,4,1,P.furD);
+    /* --- hacha --- */
+    if (!king) {
+      R(26,8,2,21,P.wood); R(26,9,1,19,P.woodL);
+      R(28,5,3,8,P.metal); R(30,6,1,6,P.metalL); R(27,5,1,8,P.metalD); R(27,12,2,2,P.metalD);
+      R(24,7,2,2,P.metalD);
+    } else {
+      R(26,7,2,22,P.wood); R(26,8,1,20,P.woodL);
+      R(28,4,3,10,P.metal); R(30,5,1,8,P.metalL); R(28,4,3,1,P.metalL); R(27,4,1,10,P.metalD);
+      R(23,4,3,10,P.metal); R(23,5,1,8,P.metalL); R(23,4,3,1,P.metalL);
+      R(26,3,2,12,P.metalD); R(26,3,2,1,P.gold); R(26,14,2,1,P.gold);
+    }
+    R(23,23,4,3,P.furL); R(23,25,4,1,P.fur);
+    b.outline(EG_OUTL);
+  }
+  return b;
+}
+
+/* ============================== DRAGONES ============================== */
+const EG_DRAG = {
+  drake:  { body:'#9a3412', bodyD:'#7c2d12', bodyL:'#c2410c', belly:'#fbbf24', bellyD:'#d97706', wing:'#7f1d1d', wingD:'#450a0a', wingE:'#b91c1c', horn:'#fde68a', hornD:'#d4a72c', eye:'#fef08a', claw:'#f5f5f4', ember:null, glow:null },
+  dragon: { body:'#7c2d12', bodyD:'#5a1f0d', bodyL:'#b45309', belly:'#f59e0b', bellyD:'#c2410c', wing:'#6b1d1d', wingD:'#3b0d0d', wingE:'#991b1b', horn:'#fcd34d', hornD:'#b45309', eye:'#fef08a', claw:'#f5f5f4', ember:null, glow:null },
+  elder:  { body:'#3f1d12', bodyD:'#26100a', bodyL:'#7c2d12', belly:'#f97316', bellyD:'#b45309', wing:'#3b0d0d', wingD:'#1c0707', wingE:'#7f1d1d', horn:'#e7e5e4', hornD:'#a8a29e', eye:'#fef08a', claw:'#e7e5e4', ember:'#fb923c', glow:'#fde68a' }
+};
+
+function egDragonSprite(P, K, tier, view, frame) {
+  if (view === 'E') return egDragonProfile(P, K, tier, frame);
+  return egDragonFront(P, K, tier, frame, view === 'N');
+}
+
+/* --------------------------- perfil (mira al este) --------------------------- */
+function egDragonProfile(P, K, tier, frame) {
+  const N = Math.round(48 * K) + 2;   // + 1 px lógico de margen por lado (contorno)
+  const b = new EgPix(N, N);
+  const poly = (pts, c, clip) => b.poly(pts.map(p => [p[0]*K+1, p[1]*K+1]), c, clip);
+  const ell  = (cx, cy, rx, ry, c, clip) => b.ell(cx*K+1, cy*K+1, rx*K, ry*K, c, clip);
+  const line = (x0, y0, x1, y1, r, c, clip) => b.line(x0*K+1, y0*K+1, x1*K+1, y1*K+1, r*K, c, clip);
+  const rect = (x, y, w, h, c, clip) => b.rect(Math.round(x*K)+1, Math.round(y*K)+1, Math.round((x+w)*K)-Math.round(x*K), Math.round((y+h)*K)-Math.round(y*K), c, clip);
+  const claws = (fx, fy, dir) => { for (let i = 0; i < 3; i++) { const x = fx + dir * (i * 1.75 - 1); poly([[x, fy - 0.4], [x + 1.5 * dir, fy - 0.2], [x + 0.6 * dir, fy + 2.4]], P.claw); } };
+  const wingLift = frame ? -1 : 0;
+
+  /* ala lejana (detrás y en sombra) */
+  if (tier >= 3) poly([[28,21],[33,6.5],[29,3],[21,4],[14,8.5],[11,16],[20,23]], P.wingD);
+  else if (tier === 2) poly([[27,21],[32,7],[27,3],[20,4.5],[14,9],[12,16],[20,23]], P.wingD);
+  else poly([[27,21],[31,8.5],[27,4],[21,5],[16,9.5],[13,16],[20,23]], P.wingD);
+
+  /* cola */
+  line(14, 30, 9, 33, 3.4, P.body);
+  line(9, 33, 5, 37, 2.6, P.body);
+  line(5, 37, 3, 40, 1.8, P.body);
+  poly([[4,38],[8.5,42],[5,46.5],[1,42]], P.bodyL);
+  poly([[4,40],[6.4,42],[4,44.4],[2,42]], P.body);
+
+  /* patas traseras: lejana y cercana */
+  line(19, 32, 17, 38, 2.8, P.bodyD); line(17, 38, 20, 43, 2.6, P.bodyD); ell(21, 44.6, 3, 1.6, P.bodyD); claws(21, 44.6, 1);
+  ell(16, 33, 4.6, 5.2, P.body);
+  line(15, 35, 13, 40, 2.9, P.body); line(13, 40, 16, 43.5, 2.7, P.body); ell(18, 44.6, 3.2, 1.7, P.body); claws(18, 44.6, 1);
+
+  /* pata delantera lejana */
+  line(30, 31, 32, 37, 2.6, P.bodyD); line(32, 37, 31, 43, 2.4, P.bodyD); ell(32, 44.4, 3, 1.6, P.bodyD); claws(32, 44.4, 1);
+
+  /* espinas del lomo (detrás del cuerpo para que la base quede tapada) */
+  const spineH = tier >= 3 ? 3.4 : tier === 2 ? 2.8 : 2.1;
+  const spines = tier >= 3 ? [[16,22.6,0.9],[19,21.4,1],[22,21.2,1],[25,21.6,1],[28,22,0.9],[30.6,22.6,0.8]]
+               : tier === 2 ? [[17,22.2,0.9],[20,21.4,1],[23,21.4,1],[26,21.8,0.95],[29,22.4,0.85]]
+               : [[18,22.2,0.9],[21,21.6,1],[24,21.8,0.95],[27,22.4,0.85]];
+  for (const [sx, sy, sk] of spines) poly([[sx - 1.9*sk, sy], [sx + 0.2*sk, sy - spineH*sk], [sx + 1.9*sk, sy]], tier >= 3 ? P.bodyL : P.bodyL);
+
+  /* cuerpo */
+  ell(22, 28, 10.6, 7.2, P.body);
+  ell(29, 26.5, 5.8, 6.8, P.body);
+
+  /* cuello */
+  line(31, 23, 34, 17, 4.4, P.body);
+  line(34, 17, 37.5, 13, 3.4, P.body);
+
+  /* cabeza */
+  poly([[40,13],[45.5,14.6],[44,17.2],[39,16]], P.bodyD);              // mandíbula
+  ell(39, 11, 5.2, 4.4, P.body);                                        // cráneo
+  poly([[40,7.6],[46,9.4],[47.6,12],[46,13.8],[42,14],[39,12]], P.body); // hocico
+  ell(40, 9.2, 3.4, 1.9, P.body);                                       // ceja
+  if (tier >= 2) poly([[40.6,16],[43.2,18.8],[39.2,17.2]], P.horn);      // barba
+  /* cuernos */
+  if (tier === 1) { line(37, 8.5, 32.5, 4, 1.7, P.horn); line(38.5, 7.6, 35.4, 2.6, 1.35, P.hornD); }
+  else if (tier === 2) { line(36, 8.5, 30.5, 2.6, 1.8, P.horn); line(38, 7.6, 34, 1.6, 1.5, P.horn); line(39.6, 8.2, 37, 3.6, 1.2, P.hornD); }
+  else {
+    line(35, 8.6, 27, 4.4, 1.9, P.horn); line(37, 7.6, 31, 2.4, 1.8, P.horn); line(39, 7.6, 35, 2.4, 1.55, P.horn);
+    line(40.2, 8.6, 38, 4.2, 1.25, P.hornD); line(34, 10.6, 28.4, 8.4, 1.3, P.hornD);
+  }
+
+  /* pata delantera cercana */
+  ell(27, 32, 4.2, 4.8, P.body);
+  line(26, 34, 27, 39, 2.9, P.body); line(27, 39, 25.6, 43.5, 2.7, P.body); ell(27, 44.6, 3.2, 1.7, P.body); claws(27, 44.6, 1);
+
+  /* ala cercana */
+  const wing = tier >= 3
+    ? [[26,21],[30,11],[37,3],[37,0.5],[31,2],[26,0.5],[23,4],[17,2],[19,8],[11,8],[14,14],[6,17],[12,21],[20,24]]
+    : tier === 2
+      ? [[26,21],[30,12],[35,4],[34,0.5],[29,3],[24,0.5],[22,5],[16,4],[18,9],[11,10],[13,15],[7,18],[13,21],[20,24]]
+      : [[26,21],[29,13],[34,5],[33,0.5],[28,3],[23,1],[22,5],[15,5],[17,9],[10,11],[13,15],[8,19],[14,21],[20,24]];
+  poly(wing, P.wing);
+  /* nervios y borde del ala */
+  const wrist = tier >= 3 ? [37, 3] : tier === 2 ? [35, 4] : [34, 5];
+  const tips = tier >= 3 ? [[37,0.5],[26,0.5],[17,2],[11,8],[6,17]] : tier === 2 ? [[34,0.5],[24,0.5],[16,4],[11,10],[7,18]] : [[33,0.5],[23,1],[15,5],[10,11],[8,19]];
+  for (const t of tips) line(wrist[0], wrist[1] + wingLift, t[0], t[1] + wingLift, 0.65, P.wingD, true);
+  line(26, 21, wrist[0], wrist[1], 1.25, P.wingE, true);
+  poly([[wrist[0]-1.2, wrist[1]+0.4],[wrist[0]+2, wrist[1]-2.6],[wrist[0]+1.6, wrist[1]+1.6]], P.horn);
+
+  /* ---- sombreado (solo dentro de la silueta) ---- */
+  ell(24, 33.2, 9.2, 3.6, P.belly, true);
+  for (let y = 31.4; y <= 36.2; y += 2.1) line(15, y, 32, y, 0.55, P.bellyD, true);
+  ell(21, 24, 8, 2.6, P.bodyL, true);
+  ell(29, 24, 3.4, 3.4, P.bodyL, true);
+  line(31, 22, 36, 14, 1.3, P.bodyL, true);
+  ell(38, 9.6, 3, 1.6, P.bodyL, true);
+  line(27, 20, 33, 6, 2.2, P.wingD, true);
+  if (tier >= 2) { ell(14, 10, 1.6, 1.2, P.wingD, true); ell(20, 6, 1.4, 1, P.wingD, true); }
+  if (tier >= 3) {
+    line(22, 25, 26, 29, 0.55, P.ember, true); line(19, 28, 22, 31, 0.5, P.ember, true);
+    line(27, 24, 29, 27, 0.5, P.ember, true); line(15, 31, 18, 33, 0.5, P.ember, true);
+    line(24, 30, 27, 32, 0.5, P.ember, true);
+    ell(29, 28, 1.9, 1.9, P.ember, true); ell(29, 28, 0.95, 0.95, P.glow, true);
+    line(8, 19, 14, 21, 0.6, P.ember, true); line(13, 15, 16, 17, 0.6, P.ember, true);
+    line(32, 18, 35, 15, 0.5, P.ember, true);
+  }
+
+  b.outline(EG_OUTL);
+
+  /* ---- detalles encima ---- */
+  ell(40.6, 10.6, 1.7, 1.3, P.bodyD); ell(41.1, 10.6, 0.85, 0.85, P.eye);
+  line(37.4, 8.6, 43.2, 9.4, 0.7, P.bodyD);
+  rect(45.6, 10.6, 1, 1, P.bodyD);
+  rect(43, 13.4, 1, 1.2, P.claw); rect(45, 13.6, 1, 1.2, P.claw);
+  if (tier >= 3) { ell(46.8, 9.8, 0.7, 0.7, P.ember); ell(38.2, 4.2, 0.7, 0.7, P.ember); ell(22, 18, 0.6, 0.6, P.ember); }
+  return b;
+}
+
+/* --------------------------- frente (S) y espalda (N) --------------------------- */
+function egDragonFront(P, K, tier, frame, back) {
+  const N = Math.round(48 * K) + 2;   // + 1 px lógico de margen por lado (contorno)
+  const b = new EgPix(N, N);
+  const poly = (pts, c, clip) => b.poly(pts.map(p => [p[0]*K+1, p[1]*K+1]), c, clip);
+  const polyM = (pts, c, clip) => { poly(pts, c, clip); poly(pts.map(p => [48 - p[0], p[1]]), c, clip); };
+  const ell  = (cx, cy, rx, ry, c, clip) => b.ell(cx*K+1, cy*K+1, rx*K, ry*K, c, clip);
+  const ellM = (cx, cy, rx, ry, c, clip) => { ell(cx, cy, rx, ry, c, clip); ell(48 - cx, cy, rx, ry, c, clip); };
+  const line = (x0, y0, x1, y1, r, c, clip) => b.line(x0*K+1, y0*K+1, x1*K+1, y1*K+1, r*K, c, clip);
+  const lineM = (x0, y0, x1, y1, r, c, clip) => { line(x0, y0, x1, y1, r, c, clip); line(48 - x0, y0, 48 - x1, y1, r, c, clip); };
+  const rect = (x, y, w, h, c, clip) => b.rect(Math.round(x*K)+1, Math.round(y*K)+1, Math.round((x+w)*K)-Math.round(x*K), Math.round((y+h)*K)-Math.round(y*K), c, clip);
+  const claws = (fx, fy, dir) => { for (let i = 0; i < 3; i++) { const x = fx + dir * (i * 1.7 - 1); poly([[x, fy - 0.4], [x + 1.5 * dir, fy - 0.2], [x + 0.6 * dir, fy + 2.3]], P.claw); } };
+  const wl = frame ? -1 : 0;
+
+  /* alas desplegadas (detrás de todo) */
+  const wingDef = tier >= 3 ? { w:[8.5,3], t:[[4,1.3],[0.5,4.2],[0.4,11.5],[2.6,19.5]] }
+    : tier === 2 ? { w:[9.5,4], t:[[4.6,1.5],[1,4.6],[0.6,12],[3.5,19]] }
+    : { w:[10.5,4.6], t:[[6,1.9],[2,5],[1.4,12],[4.5,18.5]] };
+  const wingPts = (w, t) => {
+    const pts = [[19,22],[(19+w[0])/2,(22+w[1])/2 - 0.6],[w[0],w[1]]];
+    for (let i=0;i<t.length;i++){
+      pts.push(t[i]);
+      if (i < t.length-1) { const n=t[i+1]; pts.push([(t[i][0]+n[0])/2*0.74 + w[0]*0.26, (t[i][1]+n[1])/2*0.74 + w[1]*0.26]); }
+    }
+    pts.push([14,25]);
+    return pts;
+  };
+  polyM(wingPts(wingDef.w, wingDef.t).map(p => [p[0], p[1] + wl]), P.wing);
+  for (const tp of wingDef.t) lineM(wingDef.w[0], wingDef.w[1] + wl, tp[0], tp[1] + wl, 0.65, P.wingD, true);
+  lineM(19, 22, wingDef.w[0], wingDef.w[1] + wl, 1.2, P.wingE, true);
+  poly([[wingDef.w[0]-0.8, wingDef.w[1]+0.6],[wingDef.w[0]+2.2, wingDef.w[1]-1.8],[wingDef.w[0]+1.6, wingDef.w[1]+2]], P.horn);
+  poly([[48-wingDef.w[0]+0.8, wingDef.w[1]+0.6],[48-wingDef.w[0]-2.2, wingDef.w[1]-1.8],[48-wingDef.w[0]-1.6, wingDef.w[1]+2]], P.horn);
+
+  /* cola */
+  if (!back) {
+    line(24, 35, 30, 39, 3.2, P.body);
+    line(30, 39, 36, 41, 2.4, P.body);
+    poly([[36,38.6],[42.4,42],[39,47],[33,44]], P.bodyL);
+    poly([[36,40.6],[39,42],[37.4,44.4],[34.6,42.6]], P.body);
+  } else {
+    line(24, 34, 24.6, 40, 3.4, P.body);
+    line(24.6, 40, 23.6, 43, 2.6, P.body);
+    poly([[24,41],[29.6,45.4],[24,48],[18.4,45.4]], P.bodyL);
+    poly([[24,43],[26.6,45.4],[24,47.2],[21.4,45.4]], P.body);
+  }
+
+  /* patas traseras (detrás) */
+  ellM(15, 37, 4.2, 5.2, P.bodyD);
+  lineM(15, 38, 14.4, 43, 2.8, P.bodyD); ellM(14.4, 44.6, 3.2, 1.7, P.bodyD); claws(14.4, 44.6, -1); claws(48 - 14.4, 44.6, 1);
+
+  /* torso y cuello */
+  ell(24, 29.5, 9.4, 9.2, P.body);
+  ell(24, 19.5, 5.6, 6.2, P.body);
+  /* patas delanteras */
+  ellM(14.6, 31, 3.7, 4.8, P.body);
+  lineM(14, 33, 13.2, 42, 2.9, P.body); ellM(13.2, 44.6, 3.4, 1.8, P.body); claws(13.2, 44.6, -1); claws(48 - 13.2, 44.6, 1);
+
+  /* cabeza */
+  if (!back) {
+    ell(24, 11.5, 6.2, 5.2, P.body);
+    ell(24, 15.4, 4.4, 3.4, P.body);           // hocico
+    ell(24, 17.6, 3.4, 2.1, P.bodyD);          // mandíbula
+    /* cuernos */
+    if (tier === 1) { lineM(19.6, 8.4, 12.4, 2.6, 1.9, P.horn); lineM(19.4, 10.6, 13.4, 7.4, 1.3, P.hornD); }
+    else if (tier === 2) { lineM(19.4, 8.4, 11, 1.8, 2, P.horn); lineM(19.8, 10.8, 12.4, 6.6, 1.5, P.horn); lineM(21.6, 7.4, 17.4, 1.6, 1.3, P.hornD); }
+    else { lineM(19.2, 8.6, 10.4, 2.2, 2.1, P.horn); lineM(19.8, 10.8, 11.4, 6.2, 1.6, P.horn); lineM(21.6, 7.2, 16.6, 2.8, 1.5, P.horn); lineM(22.6, 6.6, 20, 3.0, 1.2, P.hornD); }
+  } else {
+    ell(24, 11.5, 6.2, 5.2, P.bodyD);
+    ell(24, 13, 4.6, 3.6, P.bodyD);
+    if (tier === 1) { lineM(19.6, 8.4, 12.4, 2.6, 1.9, P.horn); lineM(19.4, 10.6, 13.4, 7.4, 1.3, P.hornD); }
+    else if (tier === 2) { lineM(19.4, 8.4, 11, 1.8, 2, P.horn); lineM(19.8, 10.8, 12.4, 6.6, 1.5, P.horn); lineM(21.6, 7.4, 17.4, 1.6, 1.3, P.hornD); }
+    else { lineM(19.2, 8.6, 10.4, 2.2, 2.1, P.horn); lineM(19.8, 10.8, 11.4, 6.2, 1.6, P.horn); lineM(21.6, 7.2, 16.6, 2.8, 1.5, P.horn); lineM(22.6, 6.6, 20, 3.0, 1.2, P.hornD); }
+  }
+
+  /* espinas de la nuca y el lomo */
+  const spineH = tier >= 3 ? 3.2 : tier === 2 ? 2.6 : 2;
+  if (!back) {
+    for (const [sx, sy] of [[24, 6.6], [20.6, 8.2], [27.4, 8.2], [18.6, 16], [29.4, 16]]) poly([[sx - 1.6, sy], [sx, sy - spineH], [sx + 1.6, sy]], P.bodyL);
+  } else {
+    for (const [sx, sy] of [[24, 7], [20.6, 8.6], [27.4, 8.6], [24, 17], [24, 21], [24, 25], [24, 29], [24, 33]]) poly([[sx - 1.7, sy], [sx, sy - spineH], [sx + 1.7, sy]], P.bodyL);
+  }
+
+  /* ---- sombreado ---- */
+  if (!back) {
+    rect(17, 22, 14, 13, P.belly, true);
+    for (let y = 24; y <= 35; y += 2.1) line(17, y, 31, y, 0.55, P.bellyD, true);
+    ell(24, 18, 4.4, 4, P.bodyL, true);
+    ellM(16, 26, 2.4, 3.4, P.bodyL, true);
+    ell(24, 9.6, 3.4, 1.6, P.bodyL, true);
+  } else {
+    rect(23, 14, 2, 22, P.bodyL, true);
+    ellM(18, 24, 3, 3, P.bodyL, true);
+    ell(24, 18, 4.6, 4.6, P.bodyL, true);
+    ell(24, 30, 6, 6, P.body, true);
+  }
+  line(20, 22, 15, 6, 2.2, P.wingD, true);
+  line(28, 22, 33, 6, 2.2, P.wingD, true);
+  if (tier >= 2) { ellM(12, 12, 1.5, 1.1, P.wingD, true); }
+  if (tier >= 3) {
+    ell(24, 28, 2.2, 2.2, P.ember, true); ell(24, 28, 1.1, 1.1, P.glow, true);
+    line(21, 24, 24, 26, 0.5, P.ember, true); line(27, 24, 24, 26, 0.5, P.ember, true);
+    line(21, 32, 24, 30, 0.5, P.ember, true); line(27, 32, 24, 30, 0.5, P.ember, true);
+    line(20, 36, 22, 34, 0.5, P.ember, true); line(28, 36, 26, 34, 0.5, P.ember, true);
+  }
+
+  b.outline(EG_OUTL);
+
+  /* ---- cara / detalles ---- */
+  if (!back) {
+    ellM(20.6, 11.6, 1.9, 1.4, P.bodyD);
+    ellM(20.6, 11.6, 0.9, 0.9, P.eye);
+    lineM(18, 9.4, 23, 10, 0.75, P.bodyD);
+    rect(22.4, 15.2, 1.2, 1.2, P.bodyD); rect(24.4, 15.2, 1.2, 1.2, P.bodyD);
+    rect(21.4, 17.4, 1, 1.3, P.claw); rect(25.6, 17.4, 1, 1.3, P.claw);
+    if (tier >= 3) { ell(24, 14.2, 1.2, 0.9, P.ember); }
+  } else {
+    rect(22, 14, 4, 1.2, P.bodyD);
+  }
+  if (tier >= 3) { ell(10, 3, 0.8, 0.8, P.ember); ell(38, 3, 0.8, 0.8, P.ember); }
+  return b;
+}
+
+/* ---- Envoltorios que usa el juego: dibujan el buffer 1:1 sobre el canvas lógico ---- */
+function egBlitPix(c, b) {
+  c.imageSmoothingEnabled = false;
+  c.drawImage(b.toCanvas(), 0, 0);
+}
+function drawFaunaPixelDrakeE(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.drake, 1, 1, 'E', step ? 1 : 0)); }
+function drawFaunaPixelDrakeFront(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.drake, 1, 1, 'S', step ? 1 : 0)); }
+function drawFaunaPixelDrakeBack(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.drake, 1, 1, 'N', step ? 1 : 0)); }
+function drawFaunaPixelDragonProfileE(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.dragon, 4 / 3, 2, 'E', step ? 1 : 0)); }
+function drawFaunaPixelDragonFrontView(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.dragon, 4 / 3, 2, 'S', step ? 1 : 0)); }
+function drawFaunaPixelDragonBackView(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.dragon, 4 / 3, 2, 'N', step ? 1 : 0)); }
+function drawFaunaPixelDragonElderE(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.elder, 5 / 3, 3, 'E', step ? 1 : 0)); }
+function drawFaunaPixelDragonElderFront(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.elder, 5 / 3, 3, 'S', step ? 1 : 0)); }
+function drawFaunaPixelDragonElderBack(c, step) { egBlitPix(c, egDragonSprite(EG_DRAG.elder, 5 / 3, 3, 'N', step ? 1 : 0)); }
+function drawFaunaPixelMinotaurProfileE(c, step) { egBlitPix(c, egMinoSprite(EG_MP.minotaur, 'E', step ? 1 : 0, false)); }
+function drawFaunaPixelMinotaurFrontView(c, step) { egBlitPix(c, egMinoSprite(EG_MP.minotaur, 'S', step ? 1 : 0, false)); }
+function drawFaunaPixelMinotaurBackView(c, step) { egBlitPix(c, egMinoSprite(EG_MP.minotaur, 'N', step ? 1 : 0, false)); }
+function drawFaunaPixelMinotaurKingE(c, step) { egBlitPix(c, egMinoSprite(EG_MP.king, 'E', step ? 1 : 0, true)); }
+function drawFaunaPixelMinotaurKingFront(c, step) { egBlitPix(c, egMinoSprite(EG_MP.king, 'S', step ? 1 : 0, true)); }
+function drawFaunaPixelMinotaurKingBack(c, step) { egBlitPix(c, egMinoSprite(EG_MP.king, 'N', step ? 1 : 0, true)); }
+
 const FAUNA_PIXEL_DRAWERS = {
   orc_warrior: { E: drawFaunaPixelOrcWarrior, S: drawFaunaPixelOrcWarriorFront, N: drawFaunaPixelOrcWarriorBack },
   orc_shaman: { E: drawFaunaPixelOrcShaman, S: drawFaunaPixelOrcShamanFront, N: drawFaunaPixelOrcShamanBack },
@@ -4161,6 +4738,12 @@ const FAUNA_PIXEL_DRAWERS = {
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
+  // Zonas exclusivas de nivel alto: dragones y minotauros con zancada en las cuatro vistas.
+  drake: { E: [drawFaunaPixelDrakeE, (c) => drawFaunaPixelDrakeE(c, 1)], S: [drawFaunaPixelDrakeFront, (c) => drawFaunaPixelDrakeFront(c, 1)], N: [drawFaunaPixelDrakeBack, (c) => drawFaunaPixelDrakeBack(c, 1)] },
+  dragon: { E: [drawFaunaPixelDragonProfileE, (c) => drawFaunaPixelDragonProfileE(c, 1)], S: [drawFaunaPixelDragonFrontView, (c) => drawFaunaPixelDragonFrontView(c, 1)], N: [drawFaunaPixelDragonBackView, (c) => drawFaunaPixelDragonBackView(c, 1)] },
+  dragon_elder: { E: [drawFaunaPixelDragonElderE, (c) => drawFaunaPixelDragonElderE(c, 1)], S: [drawFaunaPixelDragonElderFront, (c) => drawFaunaPixelDragonElderFront(c, 1)], N: [drawFaunaPixelDragonElderBack, (c) => drawFaunaPixelDragonElderBack(c, 1)] },
+  minotaur: { E: [drawFaunaPixelMinotaurProfileE, (c) => drawFaunaPixelMinotaurProfileE(c, 1)], S: [drawFaunaPixelMinotaurFrontView, (c) => drawFaunaPixelMinotaurFrontView(c, 1)], N: [drawFaunaPixelMinotaurBackView, (c) => drawFaunaPixelMinotaurBackView(c, 1)] },
+  minotaur_king: { E: [drawFaunaPixelMinotaurKingE, (c) => drawFaunaPixelMinotaurKingE(c, 1)], S: [drawFaunaPixelMinotaurKingFront, (c) => drawFaunaPixelMinotaurKingFront(c, 1)], N: [drawFaunaPixelMinotaurKingBack, (c) => drawFaunaPixelMinotaurKingBack(c, 1)] },
 };
 
 const faunaPixelCache = {};
@@ -4173,8 +4756,9 @@ function getFaunaPixelSprite(key, view = 'E', frame = 0) {
   const cacheKey = typeof entry === 'function' ? key : `${key}:${view}:${frame}`;
   if (faunaPixelCache[cacheKey]) return faunaPixelCache[cacheKey];
   const cv = document.createElement('canvas');
-  cv.width = (entry && entry.wideE && view === 'E') ? entry.wideE : FAUNA_PIXEL_SIZE;
-  cv.height = FAUNA_PIXEL_SIZE;
+  const logicalSize = FAUNA_PIXEL_SIZES[key] || FAUNA_PIXEL_SIZE;
+  cv.width = (entry && entry.wideE && view === 'E') ? entry.wideE : logicalSize;
+  cv.height = logicalSize;
   const c = cv.getContext('2d');
   c.imageSmoothingEnabled = false;
   draw(c);
@@ -4184,14 +4768,63 @@ function getFaunaPixelSprite(key, view = 'E', frame = 0) {
 
 // Dibuja el sprite de fauna aprobado dentro del transform actual (posición, flip y filtro de golpe).
 // Los perfiles anchos (yacaré y serpiente, 64×32) se centran en el tile y ocupan dos tiles de ancho.
+// Los dragones y minotauros (34 a 82 px lógicos) se anclan por los pies: el borde inferior del
+// sprite queda 2 px lógicos por debajo de la base, igual que los clásicos de 32×32, y crecen
+// hacia arriba. Antes se dibujaban con el alto de 32 px y el alto real se salía del cuadro.
 function drawFaunaPixelSprite(ctx, species, s, dir = 'E', frame = 0) {
   const view = dir === 'N' ? 'N' : dir === 'S' ? 'S' : 'E';
   const spr = getFaunaPixelSprite(species, view, frame);
   if (!spr) return false;
   const scale = s / FAUNA_PIXEL_SIZE;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(spr, Math.round(-(spr.width * scale) / 2), Math.round(-29 * scale), spr.width * scale, s);
+  const big = Boolean(FAUNA_PIXEL_SIZES[species]);
+  const top = big ? -(spr.height - 2) * scale : -29 * scale;
+  const h = big ? spr.height * scale : s;
+  ctx.drawImage(spr, Math.round(-(spr.width * scale) / 2), Math.round(top), spr.width * scale, h);
   return true;
+}
+// Borde visible de un sprite de fauna en píxeles de pantalla, relativo a su base y a su centro.
+// Lo usa el render para el recorte (que un dragón de 2,5 tiles no se corte en el borde) y
+// drawFaunaSprite para poner la barra, la etiqueta y el aviso "!" por encima de la cabeza.
+export function faunaSpriteExtent(species, s) {
+  const scale = s / FAUNA_PIXEL_SIZE;
+  const size = FAUNA_PIXEL_SIZES[species];
+  if (size) return { up: (size - 2) * scale, down: 2 * scale, side: (size * scale) / 2 };
+  return { up: 29 * scale, down: 3 * scale, side: (FAUNA_PIXEL_SIZE * scale) / 2 };
+}
+// Mantiene una etiqueta centrada dentro del ancho visible del canvas: los jefes grandes cerca
+// del borde de la pantalla ya no pierden el nombre por la izquierda o por la derecha.
+// Achica la fuente de una etiqueta larga (jefes con vida, por ejemplo) hasta que entre en el ancho visible.
+function fitFaunaLabel(ctx, text, px) {
+  let f = px;
+  try {
+    const cv = ctx.canvas;
+    const inv = ctx.getTransform().inverse();
+    const visW = Math.abs(cv.width * inv.a);
+    const maxW = Math.max(60, visW - 14);
+    ctx.font = `700 ${f}px system-ui, sans-serif`;
+    while (f > 8 && ctx.measureText(text).width > maxW) {
+      f -= 1;
+      ctx.font = `700 ${f}px system-ui, sans-serif`;
+    }
+  } catch (err) {
+    ctx.font = `700 ${px}px system-ui, sans-serif`;
+  }
+}
+function clampFaunaLabelX(ctx, x, text) {
+  try {
+    const cv = ctx.canvas;
+    if (!cv || typeof ctx.getTransform !== 'function') return x;
+    const inv = ctx.getTransform().inverse();
+    if (!isFinite(inv.a) || !isFinite(inv.e)) return x;
+    const left = inv.e;
+    const right = inv.e + cv.width * inv.a;
+    const half = ctx.measureText(text).width / 2 + 6;
+    if (right - left <= half * 2) return (left + right) / 2;
+    return Math.max(left + half, Math.min(right - half, x));
+  } catch (err) {
+    return x;
+  }
 }
 
 // Sprites de fauna silvestre pixel art
@@ -4203,7 +4836,12 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   // quede en la misma mano y cambie de lado al pasar de frente a espalda.
   const flip = (animal.dir === 'W' || animal.dir === 'S') ? -1 : 1;
   const isNewFauna = Object.prototype.hasOwnProperty.call(FAUNA_PIXEL_DRAWERS, animal.species);
-  const isBoss = animal.species === 'orc_warchief';
+  const isBoss = ['orc_warchief', 'dragon_elder', 'minotaur_king'].includes(animal.species);
+  // Especies con sprite grande (dragones y minotauros): alto visible desde la base y sombra propia.
+  const bigSize = FAUNA_PIXEL_SIZES[animal.species] || 0;
+  const bigExtent = bigSize ? faunaSpriteExtent(animal.species, s) : null;
+  const headY = bigExtent ? baseY - bigExtent.up : baseY;
+  const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
     ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
@@ -4219,10 +4857,12 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     if (animal.species === 'snake') faunaFrame = 1 + (Math.floor(moveElapsed / 150) % 2);
     else if (animal.species === 'gator') faunaFrame = Math.floor(moveElapsed / 200) % 2;
   }
-  // Especies nuevas con perfil animado (oso, araña, escorpión): alternan zancada al caminar.
-  if (isNewFauna && !isLongProfile && animal.dir !== 'N' && animal.dir !== 'S' && isWalking) {
+  // Especies nuevas con zancada animada: perfil (oso, araña, escorpión) y también frente/espalda
+  // en las que tienen dos fotogramas en esa vista (dragones y minotauros).
+  if (isNewFauna && !isLongProfile && isWalking) {
     const drawerSet = FAUNA_PIXEL_DRAWERS[animal.species];
-    if (drawerSet && Array.isArray(drawerSet.E)) faunaFrame = Math.floor(moveElapsed / 170) % 2;
+    const viewKey = animal.dir === 'N' ? 'N' : animal.dir === 'S' ? 'S' : 'E';
+    if (drawerSet && Array.isArray(drawerSet[viewKey])) faunaFrame = Math.floor(moveElapsed / 170) % 2;
   }
 
   ctx.save();
@@ -4256,14 +4896,16 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     ctx.ellipse(0, -u * 0.7, u * 3.6, u * 1.8, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else {
-    // Sombra (los sprites nuevos tienen una silueta más ancha y apoyan sobre una base acorde)
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    // Sombra (los sprites nuevos tienen una silueta más ancha y apoyan sobre una base acorde).
+    // Un dragón en vuelo se despega del piso: sombra más chica y tenue.
+    const flying = Boolean(animal.flying);
+    ctx.fillStyle = flying ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.28)';
     ctx.beginPath();
     ctx.ellipse(
       0,
       0,
-      u * (isLongProfile ? 13.5 : (isNewFauna ? (isBoss ? 6.5 : (isNarrowQuadruped ? 3.5 : 5.2)) : 4)),
-      u * (isLongProfile ? 2.2 : (isNewFauna ? (isBoss ? 2.2 : 1.8) : 1.5)),
+      u * (bigShadow ? bigShadow[0] : (isLongProfile ? 13.5 : (isNewFauna ? (isBoss ? 6.5 : (isNarrowQuadruped ? 3.5 : 5.2)) : 4))) * (flying ? 0.72 : 1),
+      u * (bigShadow ? bigShadow[1] : (isLongProfile ? 2.2 : (isNewFauna ? (isBoss ? 2.2 : 1.8) : 1.5))) * (flying ? 0.8 : 1),
       0,
       0,
       Math.PI * 2
@@ -4276,9 +4918,11 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, -u * 1.2, u * 5.2, u * 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -u * 1.2, u * (bigShadow ? bigShadow[0] * 1.06 : 5.2), u * (bigShadow ? bigShadow[1] * 1.06 : 2.2), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Dragón volando: el sprite sube respecto de su sombra (el ala ya está desplegada en el dibujo).
+    if (animal.flying) ctx.translate(0, -u * 2.6);
     drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
   } else {
     switch (animal.species) {
@@ -4363,7 +5007,8 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     const bh = isBoss ? 4.5 : 3.5;
     const bx = cx - bw / 2;
     // Los sprites nuevos son más altos: subir la barra para que no tape la cara.
-    const by = baseY - u * (isNewFauna ? 15.6 : (isBoss ? 11.2 : 9.8));
+    // Dragones y minotauros: justo arriba de la punta del sprite (cuernos, alas o corona).
+    const by = bigExtent ? headY - 9 : baseY - u * (isNewFauna ? 15.6 : (isBoss ? 11.2 : 9.8));
     const pct = Math.max(0, Math.min(1, animal.hp / animal.maxHp));
     ctx.fillStyle = 'rgba(0,0,0,0.82)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -4377,26 +5022,28 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
 
     if (isBoss || isTarget) {
       ctx.save();
-      ctx.font = `700 ${Math.max(9, Math.round(s * 0.26))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const label = `${isBoss ? '👑 ' : ''}${animal.name || ''}${animal.lv ? ` Nv.${animal.lv}` : ''} (${Math.max(0, Math.ceil(animal.hp))}/${animal.maxHp})`;
+      fitFaunaLabel(ctx, label, Math.max(9, Math.round(s * 0.26)));
+      const labelX = clampFaunaLabelX(ctx, cx, label);
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
-      ctx.fillText(label, cx + 1, by - 2);
+      ctx.fillText(label, labelX + 1, by - 2);
       ctx.fillStyle = isBoss ? '#fde047' : '#fca5a5';
-      ctx.fillText(label, cx, by - 3);
+      ctx.fillText(label, labelX, by - 3);
       ctx.restore();
     } else if (animal.lv) {
       // Nivel del bicho: etiqueta chica sobre la barra cuando está herido o en combate.
       ctx.save();
-      ctx.font = `700 ${Math.max(8, Math.round(s * 0.22))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const lvLabel = `Nv.${animal.lv}`;
+      fitFaunaLabel(ctx, lvLabel, Math.max(8, Math.round(s * 0.22)));
+      const lvX = clampFaunaLabelX(ctx, cx, lvLabel);
       ctx.fillStyle = 'rgba(0,0,0,0.8)';
-      ctx.fillText(lvLabel, cx + 1, by - 2);
+      ctx.fillText(lvLabel, lvX + 1, by - 2);
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(lvLabel, cx, by - 3);
+      ctx.fillText(lvLabel, lvX, by - 3);
       ctx.restore();
     }
   }
@@ -4407,7 +5054,7 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   const inFight = animal.aggro || animal.aiState === 'chase' || animal.aiState === 'retreat';
   if (inFight && animal.hp > 0 && !isBoss) {
     const pulse = 1 + Math.sin(nowAlert / 140) * 0.1;
-    const ey = baseY - u * (isNewFauna ? 18.4 : 12.6);
+    const ey = bigExtent ? headY - 30 : baseY - u * (isNewFauna ? 18.4 : 12.6);
     const rw = u * 2.6 * pulse;
     const rh = u * 3.4 * pulse;
     ctx.save();
@@ -4429,7 +5076,7 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     const prog = Math.max(0, Math.min(1, 1 - remain / dur));
     const alpha = Math.min(1, remain / 350);
     const rise = prog * Math.max(10, s * 0.36);
-    const ty = baseY - u * (isNewFauna ? 20.4 : 14.6) - rise;
+    const ty = (bigExtent ? headY - (isBoss ? 30 : 46) : baseY - u * (isNewFauna ? 20.4 : 14.6)) - rise;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `800 ${Math.max(10, Math.round(s * 0.27))}px system-ui, sans-serif`;
@@ -6017,6 +6664,51 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     ctx.fillRect(cx - u * 1.6, by - u * 12, u * 3.2, u * 3.5);
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(cx - u * 0.8, by - u * 13, u * 1.6, u * 2);
+  } else if (prop === 'maze_altar') {
+    // Altar del Toro, al fondo del Laberinto de Minotauros: bloque de basalto con calavera de toro y reliquia.
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(cx, by + u * 0.2, u * 7, u * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Escalinata y bloque
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(cx - u * 7, by - u * 2, u * 14, u * 2.4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(cx - u * 6, by - u * 2.4, u * 12, u * 1);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(cx - u * 5, by - u * 8, u * 10, u * 6);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(cx - u * 5, by - u * 8, u * 2, u * 6);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(cx - u * 5, by - u * 4.2, u * 10, u * 0.7);
+    // Tapa de piedra
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(cx - u * 6, by - u * 9.6, u * 12, u * 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(cx - u * 6, by - u * 9.6, u * 12, u * 0.7);
+    // Grabado de cuernos en el frente
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(cx - u * 2.6, by - u * 7, u * 1, u * 2);
+    ctx.fillRect(cx + u * 1.6, by - u * 7, u * 1, u * 2);
+    ctx.fillRect(cx - u * 1.2, by - u * 6.2, u * 2.4, u * 1.4);
+    // Calavera de toro sobre la tapa
+    ctx.fillStyle = '#e7e5e4';
+    ctx.fillRect(cx - u * 2.6, by - u * 14, u * 5.2, u * 4.4);
+    ctx.fillRect(cx - u * 1.4, by - u * 11.4, u * 2.8, u * 1.8);
+    // Cuernos
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(cx - u * 4.6, by - u * 15.4, u * 2, u * 1.2);
+    ctx.fillRect(cx - u * 5.4, by - u * 14.6, u * 1, u * 2.4);
+    ctx.fillRect(cx + u * 2.6, by - u * 15.4, u * 2, u * 1.2);
+    ctx.fillRect(cx + u * 4.4, by - u * 14.6, u * 1, u * 2.4);
+    // Cuencas y reliquia dorada
+    ctx.fillStyle = '#17120d';
+    ctx.fillRect(cx - u * 1.8, by - u * 13.2, u * 1.2, u * 1.2);
+    ctx.fillRect(cx + u * 0.6, by - u * 13.2, u * 1.2, u * 1.2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(cx - u * 0.8, by - u * 11.4, u * 1.6, u * 1.2);
+    ctx.restore();
   } else if (prop === 'caravan_cart') {
     // Carreta estacionada (sprite pixel art: caja, toldo, ruedas y varas)
     drawCaravanCartProp(ctx, x, y, s);

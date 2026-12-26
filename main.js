@@ -15,6 +15,7 @@ import { getWeather } from './weather.js';
 import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
 import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, updateFauna } from './fauna.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
+import { ENDGAME_ZONES, LABYRINTH_REWARD, describeEndgameTile, getEndgameLayout, getEndgameTravelSpots, getEndgameZoneAt } from './endgame.js';
 import {
   POISONS,
   applyPoison,
@@ -139,11 +140,245 @@ const state = {
   lastBiome: ''
 };
 
+// Plano activo: el pueblo (con sus subterráneos) o una zona exclusiva de nivel alto (laberinto).
+function getActiveLayout(origin = state.localOrigin, lat = state.player.coord.lat, lon = state.player.coord.lon, sub = state.player.subFloor || 0) {
+  return getTownLayout(factionState.settlements, origin, lat, lon, sub) || getEndgameLayout(origin, lat, lon, sub);
+}
+
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
 // La fauna salvaje consulta el plano del pueblo para no nacer ni entrar al casco urbano.
-setFaunaTownProvider((lat, lon, origin) => getTownLayout(factionState.settlements, origin || state.localOrigin, lat, lon, 0));
+setFaunaTownProvider((lat, lon, origin) => getActiveLayout(origin || state.localOrigin, lat, lon, 0));
 // Las zonas de nivel leen siempre los asentamientos actuales (sobreviven a carga de partida y reinicio).
 setZoneSettlementsProvider(() => factionState.settlements);
+
+/* ───────────── Modo de prueba inmune (hoja de ruta, sección H) ─────────────
+   Interruptor aparte del guardado: vive en su propia clave de localStorage y también
+   se puede prender/apagar con la URL (?testMode=1 / ?testMode=0). Sirve para recorrer
+   las zonas exclusivas de nivel alto sin morir: ni golpes, ni veneno, ni hechizos de área. */
+const TEST_MODE_KEY = 'atlas_mundo_rpg_testmode_v1';
+let testImmune = false;
+(function initTestImmune() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('testMode')) {
+      testImmune = params.get('testMode') !== '0';
+      try { localStorage.setItem(TEST_MODE_KEY, testImmune ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+    } else {
+      testImmune = localStorage.getItem(TEST_MODE_KEY) === '1';
+    }
+  } catch (e) { testImmune = false; }
+})();
+function isTestImmune() { return testImmune; }
+
+function updateImmuneBadge() {
+  let badge = document.getElementById('immuneBadge');
+  const show = testImmune && state.viewMode === 'local';
+  if (!badge) {
+    if (!show) return;
+    badge = document.createElement('div');
+    badge.id = 'immuneBadge';
+    badge.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:60;padding:3px 10px;border-radius:999px;background:rgba(76,29,149,.92);border:1px solid #a78bfa;color:#ede9fe;font-size:11px;font-weight:800;letter-spacing:.3px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.45);';
+    badge.textContent = '🛡️ MODO INMUNE · no recibís daño';
+    document.body.appendChild(badge);
+  }
+  badge.classList.toggle('hidden', !show);
+  if (show) badge.style.display = '';
+  else badge.style.display = 'none';
+}
+
+function updateTestPanelUI() {
+  const chk = document.getElementById('testImmuneChk');
+  if (chk) chk.checked = testImmune;
+  const hint = document.getElementById('testTravelHint');
+  const bDrag = document.getElementById('btnTravelDragons');
+  const bLab = document.getElementById('btnTravelLabyrinth');
+  const bBack = document.getElementById('btnTravelBack');
+  if (bDrag) bDrag.disabled = !testImmune;
+  if (bLab) bLab.disabled = !testImmune;
+  if (bBack) bBack.disabled = !testImmune;
+  if (hint) {
+    hint.style.color = testImmune ? '#86efac' : '#fca5a5';
+    hint.textContent = testImmune
+      ? 'Viaje rápido habilitado. Para volver a tu partida normal, desactivá el modo inmune.'
+      : 'Activá el modo inmune para habilitar el viaje rápido a las zonas de prueba.';
+  }
+}
+
+function setTestImmune(on) {
+  testImmune = Boolean(on);
+  try { localStorage.setItem(TEST_MODE_KEY, testImmune ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+  updateTestPanelUI();
+  updateImmuneBadge();
+  addLog(testImmune
+    ? '🧪 Modo de prueba activado: no recibís daño (golpes, veneno y hechizos de área no te afectan).'
+    : '🧪 Modo de prueba desactivado: volvés a recibir daño normal.', 'info');
+  showToast(testImmune ? '🛡️ Modo inmune ACTIVADO' : 'Modo inmune desactivado');
+  render();
+}
+
+// Deja la interfaz en modo local (por si el viaje rápido se usa desde el atlas).
+function ensureLocalViewUI() {
+  state.viewMode = 'local';
+  state.measuring = false;
+  state.lookMode = false;
+  state.isInteracting = false;
+  closeAllDrawers();
+  canvas.classList.add('local-mode');
+  canvas.classList.remove('measuring');
+  document.getElementById('btnMeasure')?.classList.add('hidden');
+  document.getElementById('btnBookmarks')?.classList.add('hidden');
+  document.getElementById('quickBar')?.classList.remove('open');
+  document.getElementById('tabLayers')?.classList.add('hidden');
+  document.getElementById('actionFab')?.classList.remove('hidden');
+  document.getElementById('attackFab')?.classList.remove('hidden');
+  document.getElementById('btnLook')?.classList.add('hidden');
+  document.getElementById('btnLook')?.classList.remove('active');
+  document.getElementById('lodBadge')?.classList.add('hidden');
+  document.getElementById('atlasTabStrip')?.classList.add('hidden');
+  document.getElementById('rightMenuStack')?.classList.add('visible');
+  document.getElementById('radialWheel')?.classList.add('visible');
+  document.getElementById('spellBar')?.classList.add('visible');
+  updateHotbarUI();
+  document.getElementById('dpadCard')?.classList.add('visible');
+  document.getElementById('vitalsPill')?.classList.add('visible');
+  document.getElementById('logTicker')?.classList.add('visible');
+  document.getElementById('minimapBox')?.classList.add('visible');
+  document.getElementById('measureBanner')?.classList.remove('visible');
+}
+
+// Viaje rápido a una zona exclusiva de nivel alto (solo desde el panel de pruebas).
+function travelToEndgame(key) {
+  const spot = getEndgameTravelSpots().find(sp => sp.key === key);
+  if (!spot) return;
+  ensureLocalViewUI();
+  state.anchoredShip = null;
+  state.localOrigin = { lat: spot.lat, lon: spot.lon };
+  state.selected = { lat: spot.lat, lon: spot.lon };
+  state.centerLat = spot.lat;
+  state.centerLon = spot.lon;
+  state.player.x = 0;
+  state.player.y = 0;
+  state.player.subFloor = 0;
+  state.player.walkTarget = null;
+  state.compassTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.autoAttack = false;
+  state.player.lookTile = null;
+  state.player.coord = { lat: spot.lat, lon: spot.lon };
+  state.campfire = null;
+  // Si el punto de llegada cae sobre roca o agua, buscar la casilla caminable más cercana.
+  if (!sampleLocalTile(spot.lat, spot.lon).walkable) {
+    let found = false;
+    for (let r = 1; r <= 8 && !found; r++) {
+      for (let dy = -r; dy <= r && !found; dy++) {
+        for (let dx = -r; dx <= r && !found; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const c = metersToLatLon(spot.lat, spot.lon, dx * TILE_METERS, -dy * TILE_METERS);
+          if (sampleLocalTile(c.lat, c.lon).walkable) {
+            state.player.x = dx;
+            state.player.y = dy;
+            state.player.coord = { lat: c.lat, lon: c.lon };
+            found = true;
+          }
+        }
+      }
+    }
+  }
+  state.lastBiome = sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome;
+  resetFauna();
+  resetTowns();
+  resetLocalSettlements();
+  syncLocalConvoys(true);
+  closeNpcModal();
+  lastZoneKey = null;
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const ez = getEndgameZoneAt(state.player.coord.lat, state.player.coord.lon) || getEndgameZoneAt(spot.lat, spot.lon);
+  const msg = `Viajaste a ${spot.name}${ez ? ` (Nv.${ez.lo}–${ez.hi})` : ''}${isTestImmune() ? ' · modo inmune activo' : ''}.`;
+  spawnFloatingText(`${spot.icon} ${spot.name}`, '#fb923c');
+  addLog(msg, 'info');
+  showToast(msg);
+}
+
+// Vuelta rápida al templo vinculado (o a Puerto Alba) desde las zonas de prueba.
+function returnFromEndgame() {
+  const rp = state.player.respawnPoint;
+  let dest = null;
+  if (rp && typeof rp.lat === 'number') {
+    dest = { lat: rp.lat, lon: rp.lon, name: rp.townName || 'el templo', subFloor: rp.subFloor || 0 };
+  } else {
+    const puerto = factionState.settlements.find(st => st.id === 'puerto_alba') || factionState.settlements.find(st => st.name === 'Puerto Alba');
+    if (puerto) {
+      const tl = getTownLayout(factionState.settlements, { lat: puerto.lat, lon: puerto.lon }, puerto.lat, puerto.lon, 0);
+      const c = tl ? getTempleSpawnCoord(tl.town) : null;
+      if (c) dest = { lat: c.lat, lon: c.lon, name: puerto.name, subFloor: c.subFloor || 0 };
+    }
+  }
+  if (!dest) {
+    showToast('No encontré un templo al cual volver.');
+    return;
+  }
+  ensureLocalViewUI();
+  state.anchoredShip = null;
+  state.localOrigin = { lat: dest.lat, lon: dest.lon };
+  state.selected = { lat: dest.lat, lon: dest.lon };
+  state.centerLat = dest.lat;
+  state.centerLon = dest.lon;
+  state.player.x = 0;
+  state.player.y = 0;
+  state.player.subFloor = dest.subFloor;
+  state.player.walkTarget = null;
+  state.compassTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.autoAttack = false;
+  state.player.lookTile = null;
+  state.player.coord = { lat: dest.lat, lon: dest.lon };
+  state.campfire = null;
+  state.lastBiome = sampleLocalTile(dest.lat, dest.lon).biome;
+  resetFauna();
+  resetTowns();
+  resetLocalSettlements();
+  syncLocalConvoys(true);
+  closeNpcModal();
+  lastZoneKey = null;
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const msg = `Volviste a ${dest.name}.`;
+  spawnFloatingText('⛪ ' + dest.name, '#38bdf8');
+  addLog(msg, 'info');
+  showToast(msg);
+}
+
+// Panel "🧪 Pruebas" dentro de Personaje (se arma solo, sin tocar index.html).
+function buildTestPanel() {
+  const host = document.querySelector('#drawerChar .appearance-setting');
+  if (!host || document.getElementById('testPanel')) return;
+  const box = document.createElement('div');
+  box.id = 'testPanel';
+  box.style.cssText = 'margin-top:10px;padding:8px 10px;border:1px solid rgba(167,139,250,.45);border-radius:10px;background:rgba(46,16,101,.35);';
+  box.innerHTML = `
+    <div style="font-weight:800;color:#ddd6fe;margin-bottom:4px;">🧪 Pruebas</div>
+    <label for="testImmuneChk" style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0;cursor:pointer;">
+      <input type="checkbox" id="testImmuneChk" style="width:18px;height:18px;accent-color:#a855f7;" />
+      <span>Modo inmune (no recibís daño)</span>
+    </label>
+    <small style="display:block;color:#a5b4fc;margin:2px 0 6px;">Solo para recorrer las zonas de nivel alto. Se guarda aparte de tu partida.</small>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <button class="btn" id="btnTravelDragons" style="justify-content:flex-start;">🐉 Viajar a Montaña de Dragones</button>
+      <button class="btn" id="btnTravelLabyrinth" style="justify-content:flex-start;">🐂 Viajar a Laberinto de Minotauros</button>
+      <button class="btn" id="btnTravelBack" style="justify-content:flex-start;">⛪ Volver al templo</button>
+    </div>
+    <small id="testTravelHint" style="display:block;color:#fca5a5;margin-top:5px;"></small>
+  `;
+  host.insertAdjacentElement('afterend', box);
+  document.getElementById('testImmuneChk').addEventListener('change', e => setTestImmune(e.target.checked));
+  document.getElementById('btnTravelDragons').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('dragon_mountain'); });
+  document.getElementById('btnTravelLabyrinth').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('minotaur_labyrinth'); });
+  document.getElementById('btnTravelBack').addEventListener('click', () => { if (isTestImmune()) returnFromEndgame(); });
+  updateTestPanelUI();
+}
 
 function isNearAnchoredShip() {
   if (!state.anchoredShip || state.viewMode !== 'local') return false;
@@ -806,9 +1041,7 @@ function enterLocalMode(preservePlayerPos = false) {
 
   const startTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
   state.lastBiome = startTile.biome;
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
   const nearSet = getLocalSettlementData(state.localOrigin, state.player.coord.lat, state.player.coord.lon);
   if (townLayout) {
     spawnFloatingText(`⚓ ${townLayout.town.name}`, '#38bdf8');
@@ -893,9 +1126,7 @@ function movePlayer(dx, dy, dir, silent = false) {
 
   const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
   const nextTile = sampleLocalTile(nextCoord.lat, nextCoord.lon);
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
   const currTownTile = townLayout ? townLayout.tiles.get(`${state.player.x},${state.player.y}`) : null;
   const nextTownTile = townLayout ? townLayout.tiles.get(`${nx},${ny}`) : null;
   const pierInfo = getAnchoredPierTiles(state.anchoredShip, state.localOrigin);
@@ -1027,12 +1258,15 @@ function inspectTileAt(tx, ty) {
   const tile = sampleLocalTile(coord.lat, coord.lon);
   state.player.lookTile = { tx, ty };
 
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
   const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
   if (tTile) {
-    addLog(describeTownTile(tTile), 'look');
+    addLog(
+      tTile.townType === 'labyrinth'
+        ? describeEndgameTile(tTile, { claimed: Boolean(state.worldState.lootedChests && state.worldState.lootedChests.labyrinth_reward) })
+        : describeTownTile(tTile),
+      'look'
+    );
     render();
     return;
   }
@@ -1093,9 +1327,7 @@ canvas.addEventListener('pointerdown', e => {
     if (state.lookMode) {
       inspectTileAt(tx, ty);
     } else {
-      const pdTownLayout = state.showFactions
-        ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-        : null;
+      const pdTownLayout = getActiveLayout();
       const clickedAnimal = state.showFauna
         ? getFaunaAt(state.localOrigin, state.player.x, state.player.y, tx, ty, pdTownLayout)
         : null;
@@ -1881,9 +2113,7 @@ function openNpcModal(npc, feedback = null) {
     }
   }
 
-  const activeTownLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const activeTownLayout = getActiveLayout();
   const settlement = activeTownLayout?.town || null;
   if (settlement) ensureSettlementEconomy(settlement, factionState.simDays);
   const ecoBadge = settlement ? getProsperityBadge(settlement) : null;
@@ -2646,18 +2876,14 @@ function updateActionFab(currTile) {
     const isMagicWeapon = wt === 'arcane' || wt === 'nature';
     const isBow = !isMagicWeapon && wt === 'archery';
     atkFab.textContent = isMagicWeapon ? (wt === 'nature' ? '🌿' : '✨') : isBow ? '🏹' : wt === 'mace' ? '🔨' : wt === 'axe' ? '🪓' : '⚔️';
-    const tBtnLayout = state.showFactions
-      ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-      : null;
+    const tBtnLayout = getActiveLayout();
     const softRange = Math.max(getPlayerAttackRange(state.inventory, state.player), 3.5);
     const enemy = findNearestTargetAnimal(state.localOrigin, state.player.x, state.player.y, softRange, tBtnLayout);
     atkFab.classList.toggle('target-ready', Boolean(enemy || state.player.targetAnimalId));
     atkFab.classList.toggle('auto-active', Boolean(state.player.autoAttack && state.player.targetAnimalId));
   }
 
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
   if (isNearAnchoredShip()) {
     fab.textContent = '⚓';
     fab.classList.add('npc-ready');
@@ -2694,9 +2920,7 @@ function updateTargetPill() {
     pill.classList.add('hidden');
     return;
   }
-  const tPillLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const tPillLayout = getActiveLayout();
   const target = getAnimalById(state.localOrigin, state.player.x, state.player.y, state.player.targetAnimalId, tPillLayout);
   if (!target || Math.hypot(target.tx - state.player.x, target.ty - state.player.y) > 10) {
     state.player.targetAnimalId = null;
@@ -2719,9 +2943,10 @@ function updateZonePill() {
     pill.classList.add('hidden');
     return;
   }
-  const zone = getZoneAt(state.player.coord.lat, state.player.coord.lon);
+  const zone = getEndgameZoneAt(state.player.coord.lat, state.player.coord.lon) || getZoneAt(state.player.coord.lat, state.player.coord.lon);
   const threat = getZoneThreat(zone, state.player.level);
-  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}`;
+  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}${isTestImmune() ? ' · 🛡️ Inmune' : ''}`;
+  updateImmuneBadge();
   pill.style.borderColor = threat === 'danger' ? '#ef4444' : threat === 'calm' ? '#4ade80' : '#38bdf8';
   pill.style.color = threat === 'danger' ? '#fecaca' : threat === 'calm' ? '#bbf7d0' : '#e2e8f0';
   pill.style.background = threat === 'danger' ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15,23,42,.86)';
@@ -2789,9 +3014,7 @@ let lastPlayerAtkAt = 0;
 function performAttackAction(isAuto = false) {
   state.compassTarget = null;
   if (state.viewMode !== 'local') return;
-  const townLayoutAtk = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayoutAtk = getActiveLayout();
   const now = performance.now();
   const minDelay = isAuto ? 760 : 380;
   if (now - lastPlayerAtkAt < minDelay) return;
@@ -2951,9 +3174,7 @@ function performContextAction() {
   const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
   const targetTile = getTargetGatherTile(currTile);
   const fishingAction = isFishingWaterTile(targetTile);
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
 
   if (isNearAnchoredShip()) {
     openNpcModal({ id: 'npc_anchored_ship', name: 'Velero Anclado', role: state.anchoredShip?.routeName || 'Costa' });
@@ -2985,6 +3206,34 @@ function performContextAction() {
       }
       return null;
     })();
+    const mazeAltarNearby = townLayout.townType === 'labyrinth' ? (() => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nt = townLayout.tiles.get(`${state.player.x + dx},${state.player.y + dy}`);
+          if (nt && nt.prop === 'maze_altar') return nt;
+        }
+      }
+      return null;
+    })() : null;
+    if (mazeAltarNearby) {
+      if (state.worldState.lootedChests.labyrinth_reward) {
+        showToast('El Altar del Toro ya fue saqueado');
+        return;
+      }
+      state.worldState.lootedChests.labyrinth_reward = true;
+      state.inventory.gold += LABYRINTH_REWARD.gold;
+      const lvlRes = grantXp(state.player, LABYRINTH_REWARD.xp);
+      for (const it of LABYRINTH_REWARD.items) addItem(state.inventory.bag, it.id, it.qty);
+      const names = LABYRINTH_REWARD.items.map(it => `${it.qty}× ${ITEMS[it.id] ? ITEMS[it.id].name : it.id}`).join(', ');
+      spawnFloatingText(`👑 +${LABYRINTH_REWARD.gold} 💰 +${LABYRINTH_REWARD.xp} XP`, '#fde047');
+      showToast(`Recompensa del Laberinto: +${LABYRINTH_REWARD.gold} oro, +${LABYRINTH_REWARD.xp} XP y ${names}`);
+      addLog(`Reclamaste la Recompensa del Laberinto de Minotauros: +${LABYRINTH_REWARD.gold} oro, +${LABYRINTH_REWARD.xp} XP, ${names}.`, 'look');
+      if (lvlRes && lvlRes.leveledUp) addLog(`¡Subiste al Nivel ${lvlRes.level}!`, 'look');
+      persistGameQuietly();
+      renderInventoryUI();
+      render();
+      return;
+    }
     const orcChestNearby = townLayout.townType === 'orcs' ? (() => {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -3227,9 +3476,7 @@ if (btnCamp) {
       showToast('Bajá al sector para encender una fogata');
       return;
     }
-    const tLayoutCamp = state.showFactions
-      ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-      : null;
+    const tLayoutCamp = getActiveLayout();
     if (tLayoutCamp && tLayoutCamp.tiles.get(`${state.player.x},${state.player.y}`)) {
       showToast('Dentro de la ciudad usá Descansar o la Posada');
       return;
@@ -3369,9 +3616,7 @@ function findAutoPath(goalTx, goalTy, maxNodes = 480) {
   const sy = state.player.y;
   if (sx === goalTx && sy === goalTy) return [];
 
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
   const pierInfo = getAnchoredPierTiles(state.anchoredShip, state.localOrigin);
 
   const startKey = `${sx},${sy}`;
@@ -3594,9 +3839,7 @@ function tick(now) {
       convoyMoved = true;
     }
     if (state.showFauna) {
-      const tLayout = state.showFactions
-        ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-        : null;
+      const tLayout = getActiveLayout();
       const inSafeTown = Boolean(tLayout && tLayout.isSafeZone && tLayout.tiles.get(`${state.player.x},${state.player.y}`));
       const solarFauna = getSolarState(state.player.coord.lat, state.player.coord.lon, state.worldMinutes);
       if (state.player.autoAttack && state.player.targetAnimalId) {
@@ -3612,10 +3855,45 @@ function tick(now) {
           } else if (ev.type === 'poisonKill') {
             addLog(`🧪 El veneno terminó con ${ev.res.name}.`, 'look');
             awardFaunaKill(ev.res, ev.animalId);
+          } else if (ev.type === 'breath' && ev.hit && isTestImmune()) {
+            // El golpe de área se registra en el bloque aoeHits de abajo (con o sin modo inmune).
+          } else if (ev.type === 'breath' && ev.hit) {
+            // Igual que arriba: el aviso ya lo da el bloque de hechizos de área.
           } else if (ev.log) addLog(ev.log, 'warn');
         }
       }
-      if (fRes.playerHitDamage > 0) {
+      // Hechizos de área de los dragones (llamarada, bola de fuego, aliento del anciano):
+      // pegan en las casillas marcadas en el piso, una vez que el aviso termina.
+      if (fRes.aoeHits && fRes.aoeHits.length) {
+        const totalDefAoe = getPlayerDefense(state.inventory)
+          + getShieldDefenseBonus(state.player, state.inventory)
+          + getStanceDefenseBonus(state.player, state.inventory)
+          - getPoisonDefensePenalty(state.player, now);
+        for (const hit of fRes.aoeHits) {
+          if (isTestImmune()) {
+            spawnFloatingText(`🛡️ Inmune: ${hit.spell}`, '#a5b4fc', { combat: true });
+            addLog(`🛡️ ${hit.name} lanzó ${hit.spell} sobre tu casilla, pero el modo inmune te protegió.`, 'info');
+            faunaMoved = true;
+            continue;
+          }
+          const netAoe = getIncomingDamage(hit.dmg, totalDefAoe);
+          state.player.hp = Math.max(0, state.player.hp - netAoe);
+          state.player.hurtFlashUntil = performance.now() + 260;
+          spawnFloatingText(`-${netAoe} 🔥`, '#fb923c', { combat: true });
+          addLog(`🔥 ${hit.name} te alcanzó con su ${hit.spell} (-${netAoe} ❤️).`, 'warn');
+          faunaMoved = true;
+          if (state.player.hp <= 0) {
+            handlePlayerDeath('aliento');
+            break;
+          }
+        }
+      }
+      if (fRes.playerHitDamage > 0 && isTestImmune()) {
+        // Modo de prueba: el golpe se ve en el registro, pero no resta vida ni envenena.
+        spawnFloatingText('🛡️ Inmune', '#a5b4fc', { combat: true });
+        addLog(`🛡️ ${fRes.attackerName} te atacó, pero el modo inmune te protegió.`, 'info');
+        faunaMoved = true;
+      } else if (fRes.playerHitDamage > 0) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
           + getStanceDefenseBonus(state.player, state.inventory)
@@ -3659,12 +3937,19 @@ function tick(now) {
     const pEvent = tickPoison(state.player, now, { paused: onCampfire });
     if (pEvent) {
       if (pEvent.type === 'tick') {
-        state.player.hp = Math.max(0, state.player.hp - pEvent.dmg);
-        spawnFloatingText(`-${pEvent.dmg} 🧪`, '#4ade80', { combat: true });
-        addLog(`🧪 ${pEvent.name}: -${pEvent.dmg} ❤️ (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'warn');
-        faunaMoved = true;
-        if (state.player.hp <= 0) {
-          handlePlayerDeath('veneno');
+        if (isTestImmune()) {
+          // Modo de prueba: el veneno avanza su reloj, pero no resta vida.
+          spawnFloatingText(`🛡️ Inmune: ${pEvent.name}`, '#a5b4fc');
+          addLog(`🛡️ ${pEvent.name}: el modo inmune no te deja perder vida (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'info');
+          faunaMoved = true;
+        } else {
+          state.player.hp = Math.max(0, state.player.hp - pEvent.dmg);
+          spawnFloatingText(`-${pEvent.dmg} 🧪`, '#4ade80', { combat: true });
+          addLog(`🧪 ${pEvent.name}: -${pEvent.dmg} ❤️ (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'warn');
+          faunaMoved = true;
+          if (state.player.hp <= 0) {
+            handlePlayerDeath('veneno');
+          }
         }
       } else if (pEvent.type === 'expired') {
         spawnFloatingText(`💧 ${pEvent.name} se disipó`, '#86efac');
@@ -3680,7 +3965,7 @@ function tick(now) {
         faunaMoved = true;
         localMotionUntil = Math.max(localMotionUntil, now + 320);
       }
-      const tLayoutVill = getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
+      const tLayoutVill = getActiveLayout();
       const solarTown = getSolarState(state.player.coord.lat, state.player.coord.lon, state.worldMinutes);
       if (tLayoutVill) {
         if (updateTownVillagers(tLayoutVill, state.player, now, solarTown.isNight)) {
@@ -4101,6 +4386,8 @@ if (spritePreviewEnabled) {
 }
 renderFactionsDrawer();
 renderQuestsDrawer();
+buildTestPanel();
+updateImmuneBadge();
 
 resize();
 if (animId) cancelAnimationFrame(animId);
@@ -4186,9 +4473,7 @@ function executeAbility(abilityId) {
     return;
   }
 
-  const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-    : null;
+  const townLayout = getActiveLayout();
 
   const isRangedSkill = ['instant_shot', 'instant_volley', 'instant_nature_shot', 'instant_fireball', 'instant_lightning', 'instant_spark'].includes(ab.kind);
   const maxRange = ab.kind === 'instant_dash' ? 2.6 : ab.kind === 'instant_aoe' ? 2.2 : isRangedSkill ? 5.2 : 1.85;

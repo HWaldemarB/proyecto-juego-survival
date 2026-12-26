@@ -39,6 +39,11 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 
 - **Fauna y pueblo seguro** (hecho 2026-12-26, `fauna.js` + `main.js`): al morir se limpia toda la fauna (`resetFauna()`) antes de reaparecer, así el templo queda sin los bichos que te mataron y no te vuelven a atacar al salir. La fauna salvaje no nace ni camina dentro del casco urbano: se excluye la huella del pueblo (el rectángulo del plano, incluidos los huecos internos entre manzanas) al sembrar, y un bicho de afuera no puede pisar un tile del pueblo. Si alguno queda adentro, el pueblo lo expulsa: huye por las calles siguiendo el camino más corto a la salida (BFS), con aviso «😱 ¡La echan del pueblo!» y registro; si lo atacás adentro, recibe el golpe y sigue huyendo hasta salir. Los hostiles propios de Krag-Mor (pueblo orco, no seguro) siguen igual.
 
+### Zonas exclusivas de nivel alto (hecho 2026-12-26, `endgame.js` + `fauna.js` + `spriteArt.js` + `localRenderer.js` + `main.js`)
+- **Montaña de Dragones** (lat 33.0, lon 86.0, «Confines del Mundo», radio 26 tiles; se llega 10 tiles al sur): escalón después de Krag-Mor, Nv.32–42. Tres especies con sprites propios en 4 direcciones y caminata (lienzo 50/66/82 px, o sea 48×48, 64×64 y 80×80 de dibujo): Dragón de escarpa (Nv.32), Dragón de cumbres (Nv.36) y **Vaelthar, el Dragón Anciano** (Nv.42, jefe, más grande y con diseño propio). IA propia (`FAUNA_AI`: `fly`, `roar`, `breath`, `enrage`): vuelan sobre la roca de montaña, rugen, lanzan un hechizo de área de 3×3 casillas con **aviso previo en el piso** (llamarada 1.15 s, bola de fuego 1.25 s, aliento del anciano 1.35 s) que se esquiva saliendo de las casillas marcadas, y se enfurecen a baja vida (más daño y más velocidad). Botín: escama de dragón, escama anciana, garra de dragón y carne; Vaelthar suelta +120 oro.
+- **Laberinto de Minotauros** (lat −18.0, lon −74.0, Desierto Árido, radio 18 tiles; se entra por el porche sur): laberinto determinista de 27×23 tiles con pasillos, encrucijadas, muros de piedra, linternas y cámara del trono al norte. 9 Minotauros (Nv.30) que embisten 3 casillas por el pasillo y persisten 12 s, y el **Rey Minotauro** (Nv.38, jefe) en la cámara. Orientación: el minimapa dibuja el laberinto y sus marcas (entrada, altar, jefe), más sendas de basalto y linternas en las encrucijadas. Recompensa única en el **Altar del Toro** (✋ Acción): +400 oro, +800 XP, Hacha del Laberinto (arma +14), Reliquia del Minotauro y 3 Pociones de Vida. Minotauros bípedos (torso humano, taparrabo, cabeza de toro con cuernos, pezuñas) con sprites propios en 4 direcciones y caminata: Minotauro en lienzo 34 px (32×32 de dibujo) y Rey Minotauro en lienzo 42 px (40×40), con corona y capa.
+- **Modo de prueba inmune**: Personaje → 🧪 Pruebas → «Modo inmune (no recibís daño)», o URL `?testMode=1` / `?testMode=0`. Vive en su propia clave de localStorage (`atlas_mundo_rpg_testmode_v1`) y no toca el guardado. Con el modo activo: insignia «🛡️ MODO INMUNE» arriba, píldora de zona con «🛡️ Inmune», los golpes cuerpo a cuerpo, el veneno y los hechizos de área no restan vida (igual se ven en el registro y en textos flotantes) y se habilitan «Viajar a Montaña de Dragones», «Viajar a Laberinto de Minotauros» y «Volver al templo». Las zonas están aisladas: su fauna no sale de la zona ni se mezcla con la fauna normal, y la fauna normal no nace dentro del laberinto.
+
 ### Estética y mundo visual (hecho 2026-12-24/25)
 - Terreno, pisos de pueblos, montañas y cumbres nevadas con relieve natural (sin efecto ladrillo)
 - Árboles y vegetación nuevos (roble, haya fría, abedul, pino, pino nevado, palmera, acacia, arbustos)
@@ -108,10 +113,17 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
 4. Techo orco de Krag-Mor (fortaleza de madera): queda para después.
 
-### H — Zonas exclusivas de nivel alto (ideas del usuario, 2026-12-26; NO implementadas)
-1. **Montaña de dragones:** zona de nivel muy alto en la montaña, con dragones que atacan con **hechizos de área** (llamaradas/bola de fuego que dañan en varias casillas, con aviso previo para esquivar). Sería el escalón después de Krag-Mor.
-2. **Laberinto de minotauros:** laberinto con pasillos y encrucijadas, minotauros que embisten y persisten, y algún jefe al final. Pensar si tiene techo/sombra, cómo se orienta el jugador (¿mini-mapa o pistas?) y qué recompensa da.
-3. **Modo de prueba inmune:** como el usuario todavía no tiene un personaje de nivel alto, poder recorrer esas zonas con un personaje de prueba que no recibe daño (inmune) para ver cómo atacan, o una lámina de prueba con los sprites y ataques. Definir cómo se activa (interruptor en Personaje → Pruebas, o parámetro en la URL) y que no afecte partidas normales.
+### H — Zonas exclusivas de nivel alto (hecho 2026-12-26)
+1. **Montaña de dragones — HECHO.** Zona aislada en Cumbres Nevadas / Confines del Mundo (lat 33.0, lon 86.0; radio 26 tiles; se llega 10 tiles al sur de la cima). Nv.32–42, escalón después de Krag-Mor: Dragón de escarpa (Nv.32, lienzo 50 px), Dragón de cumbres (Nv.36, lienzo 66 px) y Vaelthar, el Dragón Anciano (Nv.42, jefe, lienzo 82 px, diseño propio más grande y amenazante), todos con alas desplegadas, cuello y cola largos, en 4 direcciones con ciclo de caminata (aplicado 2026-12-26 según la lámina `propuesta-endgame.html`); IA propia en `FAUNA_AI` (vuelan sobre la roca, rugen, hechizo de área 3×3 con aviso previo en el piso para esquivar, se enfurecen a baja vida); botín de escamas, garra y carne.
+2. **Laberinto de minotauros — HECHO.** Laberinto real de 27×23 tiles (pasillos, encrucijadas, muros) en el Desierto Árido (lat −18.0, lon −74.0), aislado del resto. 9 Minotauros Nv.30 que embisten y persisten + Rey Minotauro Nv.38 en la cámara del trono. Orientación: minimapa con el laberinto y marcas, sendas de basalto y linternas en las encrucijadas. Recompensa única en el Altar del Toro (+400 oro, +800 XP, Hacha del Laberinto, Reliquia del Minotauro, 3 Pociones de Vida). Minotauros bípedos rediseñados (2026-12-26): torso musculoso, taparrabo, cabeza de toro con cuernos y pezuñas, lienzo 34 px; Rey Minotauro en lienzo 42 px con corona y capa; 4 direcciones con ciclo de caminata.
+3. **Modo de prueba inmune — HECHO.** Personaje → 🧪 Pruebas → «Modo inmune (no recibís daño)», o `?testMode=1` / `?testMode=0`; clave aparte (`atlas_mundo_rpg_testmode_v1`), no afecta partidas normales. Con el modo activo no dañan ni los golpes, ni el veneno, ni los hechizos de área; insignia «🛡️ MODO INMUNE», viaje rápido a las dos zonas y «Volver al templo».
+
+**Pendiente / ideas para más adelante:**
+- Cuevas o interiores reales en la Montaña de Dragones (hoy es una cima abierta) y algún dragón más chico (cría de escarpa Nv.28–30) como paso previo.
+- Recompensa propia de la Montaña de Dragones (botín único de Vaelthar y/o una receta que use escama anciana).
+- Laberinto: segundo nivel o trampas (fosos, flechas), y pistas en el piso más explícitas si hicieran falta.
+- Que el modo de prueba permita visitar también otros bichos de nivel alto (p. ej. Krag-Mor) si se pide.
+- Equipo endgame para un personaje legítimo Nv.30+ (hoy el único botín de arma es el Hacha del Laberinto).
 
 ---
 
@@ -123,6 +135,6 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 ---
 
 ## 5. Idea de sesión siguiente
-Ya quedaron la nivelación por zonas y el envenenamiento. Seguimos por **capacidad y peso** (sistema tipo Tibia), después **más transporte y monturas**, y **base propia con trasplante de plantas**. Más adelante, las **zonas exclusivas de nivel alto** (sección H).
+Ya quedaron la nivelación por zonas, el envenenamiento y las **zonas exclusivas de nivel alto** (sección H: Montaña de Dragones, Laberinto de Minotauros y modo de prueba inmune). Seguimos por **capacidad y peso** (sistema tipo Tibia), después **más transporte y monturas**, y **base propia con trasplante de plantas**.
 
 Cuando vuelvas, decime por cuál arrancamos.

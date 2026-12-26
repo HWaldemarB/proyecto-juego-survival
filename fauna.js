@@ -1,9 +1,10 @@
 import { TILE_METERS } from './config.js';
-import { metersToLatLon } from './coords.js';
+import { haversineKm, metersToLatLon } from './coords.js';
 import { hash2 } from './noise.js';
 import { sampleLocalTile } from './worldGen.js';
 import { ZONE_MAX_LEVEL, getOrcCampChance, getOrcCampRoster, getSpeciesLevel, getZoneAt, getZoneRoster } from './zones.js';
 import { tickCreaturePoison } from './poison.js';
+import { ENDGAME_ZONES } from './endgame.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -314,6 +315,96 @@ export const FAUNA_SPECIES = {
       { id: 'carne', qty: 2, chance: 1.0 }
     ],
     biomes: []
+  },
+  /* ---------- Zonas exclusivas de nivel alto (sección H): Montaña de Dragones y Laberinto de Minotauros ---------- */
+  drake: {
+    id: 'fa_dragon_escarpa',
+    name: 'Dragón de escarpa',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 780,
+    atk: 58,
+    xp: 1700,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'escama_dragon', qty: 1, chance: 0.8 },
+      { id: 'garra_dragon', qty: 1, chance: 0.5 },
+      { id: 'carne', qty: 2, chance: 0.8 }
+    ],
+    biomes: []
+  },
+  dragon: {
+    id: 'fa_dragon_cumbre',
+    name: 'Dragón de cumbres',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 1080,
+    atk: 72,
+    xp: 2400,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'escama_dragon', qty: 2, chance: 0.9 },
+      { id: 'garra_dragon', qty: 1, chance: 0.6 },
+      { id: 'escama_anciana', qty: 1, chance: 0.08 },
+      { id: 'carne', qty: 2, chance: 0.8 }
+    ],
+    biomes: []
+  },
+  dragon_elder: {
+    id: 'fa_dragon_anciano',
+    name: 'Vaelthar, el Dragón Anciano',
+    temperament: 'Jefe Hostil',
+    habitat: 'land',
+    maxHp: 1950,
+    atk: 98,
+    xp: 4600,
+    hostile: true,
+    retaliates: true,
+    isBoss: true,
+    goldBonus: 120,
+    loot: [
+      { id: 'escama_anciana', qty: 2, chance: 1.0 },
+      { id: 'escama_dragon', qty: 2, chance: 1.0 },
+      { id: 'garra_dragon', qty: 2, chance: 0.9 },
+      { id: 'carne', qty: 3, chance: 1.0 }
+    ],
+    biomes: []
+  },
+  minotaur: {
+    id: 'fa_minotauro',
+    name: 'Minotauro',
+    temperament: 'Hostil',
+    habitat: 'land',
+    maxHp: 720,
+    atk: 62,
+    xp: 1500,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'cuerno_minotauro', qty: 1, chance: 0.85 },
+      { id: 'carne', qty: 2, chance: 0.8 }
+    ],
+    biomes: []
+  },
+  minotaur_king: {
+    id: 'fa_rey_minotauro',
+    name: 'Rey Minotauro',
+    temperament: 'Jefe Hostil',
+    habitat: 'land',
+    maxHp: 1500,
+    atk: 88,
+    xp: 3800,
+    hostile: true,
+    retaliates: true,
+    isBoss: true,
+    goldBonus: 100,
+    loot: [
+      { id: 'cuerno_minotauro', qty: 3, chance: 1.0 },
+      { id: 'carne', qty: 3, chance: 1.0 }
+    ],
+    biomes: []
   }
 };
 
@@ -429,6 +520,53 @@ export const FAUNA_AI = {
     chargeSteps: 3, chargeMs: 320, chargeEveryMs: 3800, still: true,
     alert: '👑 ¡Grommash ruge!', alertColor: '#fde047',
     log: '👑 Grommash ruge y embiste.'
+  },
+  // Dragones (Montaña de Dragones): IA propia 'dragon'. Vuelan y se posan, rugen y lanzan su
+  // aliento en ÁREA (llamarada 3×3 sobre tu casilla) con aviso previo en el piso para esquivar.
+  // A baja vida se enfurecen (más ataque y persecución más rápida).
+  drake: {
+    kind: 'dragon', detect: 6.5, leash: 14, memoryMs: 5000, stepMs: 1500, returnMs: 700,
+    chaseMs: 620, attackMs: 1700, fly: true, roarEveryMs: 11000,
+    breath: { name: 'llamarada', kind: 'blast', radius: 1, reach: 3, range: 3.4, castMs: 1150, cooldownMs: 5200, dmgMul: 0.9, color: '#fb923c', alert: '🔥 ¡Llamarada!' },
+    enrageHp: 0.4, enrageAtkMul: 1.35, enrageChaseMs: 480,
+    alert: '🐉 ¡El dragón te divisa!', alertColor: '#fdba74',
+    enrageAlert: '🔥 ¡El dragón se enfurece!', enrageLog: '🔥 El Dragón de escarpa se enfurece: sus escamas arden.',
+    log: '🐉 Un Dragón de escarpa despliega las alas y ruge.'
+  },
+  dragon: {
+    kind: 'dragon', detect: 7.5, leash: 16, memoryMs: 5500, stepMs: 1500, returnMs: 700,
+    chaseMs: 560, attackMs: 1500, fly: true, roarEveryMs: 9500,
+    breath: { name: 'bola de fuego', kind: 'blast', radius: 1, reach: 3, range: 4.6, castMs: 1250, cooldownMs: 4400, dmgMul: 1.0, color: '#f97316', alert: '🔥 ¡Bola de fuego!' },
+    enrageHp: 0.45, enrageAtkMul: 1.35, enrageChaseMs: 440,
+    alert: '🐉 ¡El dragón de cumbres se alza!', alertColor: '#fdba74',
+    enrageAlert: '🔥 ¡El dragón arde en furia!', enrageLog: '🔥 El Dragón de cumbres se enfurece: el aire huele a azufre.',
+    log: '🐉 Un Dragón de cumbres bate las alas y te fija como presa.'
+  },
+  dragon_elder: {
+    kind: 'boss', detect: 8.5, leash: 20, memoryMs: 6000, stepMs: 1600, returnMs: 700,
+    chaseMs: 520, attackMs: 1400, fly: true, roarEveryMs: 8500,
+    breath: { name: 'aliento del anciano', kind: 'blast', radius: 1, reach: 3, range: 5.2, castMs: 1350, cooldownMs: 3600, dmgMul: 1.1, color: '#f43f5e', alert: '🔥 ¡Aliento del anciano!' },
+    enrageHp: 0.5, enrageAtkMul: 1.3, enrageChaseMs: 420,
+    alert: '👑 ¡Vaelthar ruge!', alertColor: '#fde047',
+    enrageAlert: '👑 ¡Vaelthar entra en furia!', enrageLog: '👑 Vaelthar, el Dragón Anciano, ruge con todas sus fuerzas.',
+    log: '👑 Vaelthar, el Dragón Anciano, abre los ojos: la cima entera tiembla.'
+  },
+  // Minotauros (Laberinto): embisten en línea y persisten (memoria larga, vuelven al puesto por los pasillos).
+  minotaur: {
+    kind: 'territorial', detect: 6.0, leash: 16, memoryMs: 7000, stepMs: 1600, returnMs: 750,
+    chaseMs: 620, attackMs: 1600, persistMs: 12000, reaggroMs: 3000,
+    chargeSteps: 3, chargeMs: 260, chargeEveryMs: 2600,
+    alert: '🐂 ¡Escarba la tierra y embiste!', alertColor: '#fca5a5',
+    log: '🐂 Un Minotauro escarba la tierra y embiste por el pasillo.'
+  },
+  minotaur_king: {
+    kind: 'boss', detect: 6.5, leash: 18, memoryMs: 9000, stepMs: 1600, returnMs: 750,
+    chaseMs: 560, attackMs: 1300, persistMs: 20000, still: true,
+    chargeSteps: 4, chargeMs: 240, chargeEveryMs: 3000,
+    enrageHp: 0.45, enrageAtkMul: 1.3, enrageChaseMs: 420,
+    alert: '👑 ¡El Rey Minotauro ruge y golpea el piso!', alertColor: '#fde047',
+    enrageAlert: '👑 ¡El Rey Minotauro entra en furia!', enrageLog: '👑 El Rey Minotauro entra en furia: sus cuernos brillan al rojo.',
+    log: '👑 El Rey Minotauro ruge y golpea el piso de la cámara del trono.'
   }
 };
 for (const aiKey of Object.keys(FAUNA_AI)) {
@@ -577,7 +715,9 @@ export function resetFauna() {
 }
 
 function getTownHostiles(townLayout) {
-  if (!townLayout || townLayout.isSafeZone || townLayout.townType !== 'orcs') return [];
+  if (!townLayout || townLayout.isSafeZone) return [];
+  if (townLayout.townType === 'labyrinth') return getLabyrinthHostiles(townLayout);
+  if (townLayout.townType !== 'orcs') return [];
   const tid = townLayout.town.id;
   if (!townHostilesMap.has(tid)) {
     const spots = [
@@ -602,6 +742,39 @@ function getTownHostiles(townLayout) {
         homeTx: townLayout.anchorTx + st.lx,
         homeTy: townLayout.anchorTy + st.ly,
         dir: idx % 2 === 0 ? 'E' : 'W',
+        nextMoveAt: performance.now() + 800 + idx * 250
+      }));
+    });
+    townHostilesMap.set(tid, list);
+  }
+  return townHostilesMap.get(tid).filter(a => a.hp > 0);
+}
+
+/**
+ * Minotauros del Laberinto: puestos fijos que marca el layout (pasillos, encrucijadas y el
+ * Rey Minotauro en la cámara del trono). No salen del laberinto ni se siembran fuera de él.
+ */
+function getLabyrinthHostiles(townLayout) {
+  const tid = townLayout.town.id;
+  if (!townHostilesMap.has(tid)) {
+    const spots = townLayout.hostileSpots || [];
+    const list = [];
+    spots.forEach((st, idx) => {
+      const sp = FAUNA_SPECIES[st.key];
+      if (!sp) return;
+      const id = `${tid}_${st.key}_${idx}`;
+      if (isFaunaDeadPending(id)) return;
+      list.push(makeFaunaAnimal(st.key, {
+        id,
+        chunkKey: tid,
+        isTownHostile: true,
+        isMazeMinotaur: true,
+        tx: st.tx,
+        ty: st.ty,
+        homeTx: st.tx,
+        homeTy: st.ty,
+        dir: st.dir || 'S',
+        respawnMinutes: sp.isBoss ? 480 : 360,
         nextMoveAt: performance.now() + 800 + idx * 250
       }));
     });
@@ -664,6 +837,20 @@ function pickZoneSpecies(tile, zone, h2) {
   return roster;
 }
 
+/**
+ * Zona exclusiva de nivel alto cerca de la coordenada (radio de la zona × mult).
+ * Se usa para sembrar dragones (y su cinturón de resguardo): fuera de estas zonas
+ * no aparece ninguna criatura endgame.
+ */
+function endgameZoneNear(lat, lon, mult = 1) {
+  for (const k of Object.keys(ENDGAME_ZONES)) {
+    const z = ENDGAME_ZONES[k];
+    const dKm = haversineKm({ lat, lon }, { lat: z.lat, lon: z.lon });
+    if (dKm <= (z.radiusTiles * mult * TILE_METERS) / 1000) return z;
+  }
+  return null;
+}
+
 /** Reparte la escuadra de un campamento: el chamán va al medio si la banda lo tiene. */
 function buildCampSquad(roster, count) {
   const fighter = roster.includes('orc_warrior') ? 'orc_warrior'
@@ -698,7 +885,20 @@ function seedChunk(cx, cy, origin) {
 
     // Ni un bicho salvaje nace dentro del casco de un pueblo (ahí manda la guardia, no la fauna).
     if (townLayoutAtTile(origin, tx, ty)) continue;
-    const candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
+    // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
+    // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
+    // minotauros son puestos fijos del layout).
+    const ez = endgameZoneNear(lat, lon, 1);
+    const ezNear = endgameZoneNear(lat, lon, 2);
+    let candidates;
+    if (ez && ez.key === 'dragon_mountain') {
+      if (i >= 3) continue; // nido: pocos dragones por chunk, no un enjambre
+      candidates = ez.roster.filter(k => isTileValidForSpecies(tile, k));
+    } else if (ezNear) {
+      continue; // laberinto o cinturón de resguardo: sin fauna salvaje normal
+    } else {
+      candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
+    }
     if (candidates.length === 0) continue;
 
     const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
@@ -721,8 +921,48 @@ function seedChunk(cx, cy, origin) {
       homeTx: tx,
       homeTy: ty,
       dir: h2 > 0.5 ? 'E' : 'W',
-      nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200)
+      nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200),
+      ...(ez && ez.key === 'dragon_mountain'
+        ? { isEndgameFauna: true, zoneBound: { lat: ez.lat, lon: ez.lon, radiusTiles: ez.radiusTiles } }
+        : {})
     }));
+  }
+
+  // Jefe de la Montaña de Dragones: Vaelthar, el Dragón Anciano, custodia la cima (puesto fijo).
+  const dz = ENDGAME_ZONES.dragon_mountain;
+  const bossTx = Math.round(((dz.lon - origin.lon) * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const bossTy = Math.round(-((dz.lat - origin.lat) * 111320) / TILE_METERS);
+  if (Math.floor(bossTx / CHUNK_SIZE) === cx && Math.floor(bossTy / CHUNK_SIZE) === cy) {
+    let spot = null;
+    for (let r = 0; r <= 6 && !spot; r++) {
+      for (let dy = -r; dy <= r && !spot; dy++) {
+        for (let dx = -r; dx <= r && !spot; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const tx = bossTx + dx;
+          const ty = bossTy + dy;
+          const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+          if (isTileValidForSpecies(sampleLocalTile(ll.lat, ll.lon), 'dragon_elder')) spot = { tx, ty };
+        }
+      }
+    }
+    const bossId = 'end_dragon_elder';
+    if (spot && !isFaunaDeadPending(bossId)) {
+      list.push(makeFaunaAnimal('dragon_elder', {
+        id: bossId,
+        chunkKey: key,
+        isTownHostile: false,
+        isEndgameFauna: true,
+        isEndgameBoss: true,
+        tx: spot.tx,
+        ty: spot.ty,
+        homeTx: spot.tx,
+        homeTy: spot.ty,
+        dir: 'S',
+        respawnMinutes: 480,
+        zoneBound: { lat: dz.lat, lon: dz.lon, radiusTiles: dz.radiusTiles },
+        nextMoveAt: performance.now() + 900
+      }));
+    }
   }
 
   // Avanzadas orcas: la lista de campamentos de la banda decide quiénes acampan.
@@ -833,6 +1073,8 @@ export function getSpeciesBloodColor(species) {
   if (species.startsWith('orc_')) return 'rgba(127, 29, 29, 0.8)';
   if (species === 'snake') return 'rgba(132, 204, 22, 0.55)';
   if (species === 'spider' || species === 'scorpion') return 'rgba(163, 230, 53, 0.6)';
+  if (species === 'drake' || species === 'dragon' || species === 'dragon_elder') return 'rgba(249, 115, 22, 0.62)';
+  if (species === 'minotaur' || species === 'minotaur_king') return 'rgba(120, 53, 15, 0.78)';
   return 'rgba(153, 27, 27, 0.72)';
 }
 
@@ -869,7 +1111,7 @@ export function damageAnimal(animal, dmg, playerLevel = null) {
     if (ctx?.worldState?.deadFauna) {
       ctx.worldState.deadFauna[animal.id] = {
         killedAt: ctx.totalMinutes ?? 0,
-        respawnMinutes: animal.isTownHostile ? 360 : 180
+        respawnMinutes: animal.respawnMinutes || (animal.isTownHostile ? 360 : 180)
       };
     }
   }
@@ -882,7 +1124,7 @@ export function damageAnimal(animal, dmg, playerLevel = null) {
       }
     }
   }
-  const goldDrop = sp && sp.hostile ? 2 + Math.floor(Math.random() * 4) : 0;
+  const goldDrop = sp && sp.hostile ? 2 + Math.floor(Math.random() * 4) + (sp.goldBonus || 0) : 0;
   return {
     killed: true,
     name: fxMeta.name,
@@ -948,6 +1190,8 @@ function findNearestWater(origin, tx, ty, maxR = 8) {
 function faunaSight(state, x0, y0, x1, y1, speciesKey, townLayout) {
   const sp = FAUNA_SPECIES[speciesKey];
   const ignoresWater = Boolean(sp && (sp.habitat === 'amphibious' || sp.habitat === 'water'));
+  // Los dragones vuelan: desde el aire ven por encima de lomas y cumbres (los muros siguen tapando).
+  const ignoresTerrain = Boolean(sp && sp.ai && sp.ai.breath);
   const sx0 = Math.round(x0);
   const sy0 = Math.round(y0);
   const ex = Math.round(x1);
@@ -968,7 +1212,7 @@ function faunaSight(state, x0, y0, x1, y1, speciesKey, townLayout) {
       } else {
         const tile = faunaTileAt(state, cx, cy);
         if (tile) {
-          if (tile.elev > 0.56 && !tile.isAnomaly) return false;
+          if (!ignoresTerrain && tile.elev > 0.56 && !tile.isAnomaly) return false;
           if (!ignoresWater && (tile.isRiver || tile.isLake)) return false;
         }
       }
@@ -989,9 +1233,27 @@ function ensureFaunaAi(a, sp) {
 
 function canFaunaStep(state, a, ntx, nty, townLayout) {
   if (ntx === Math.round(state.player.x) && nty === Math.round(state.player.y)) return false;
+  // Minotauros del laberinto: no salen de sus pasillos (ni cruzan muros).
+  if (a.isMazeMinotaur) {
+    if (!townLayout || townLayout.townType !== 'labyrinth') return false;
+    const mt = townLayout.tiles.get(`${ntx},${nty}`);
+    return Boolean(mt && mt.walkable);
+  }
+  // Dragones: no se escapan de la Montaña de Dragones.
+  if (a.zoneBound) {
+    const ll = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, ntx * TILE_METERS, -nty * TILE_METERS);
+    const dKm = haversineKm({ lat: ll.lat, lon: ll.lon }, { lat: a.zoneBound.lat, lon: a.zoneBound.lon });
+    if (dKm > (a.zoneBound.radiusTiles * TILE_METERS) / 1000) return false;
+  }
   // La fauna salvaje no entra al casco de un pueblo (los guardias orcos de Krag-Mor sí viven ahí).
   // Si ya quedó adentro, sí puede caminar por las calles para salir: solo se le cierra la entrada.
   if (!a.isTownHostile && townLayoutAtTile(state.localOrigin, ntx, nty) && !townLayoutAtTile(state.localOrigin, a.tx, a.ty)) return false;
+  // Dragones: vuelan sobre la roca, así que la altura de la montaña no los frena (el agua sí).
+  const spDragon = FAUNA_SPECIES[a.species];
+  if (spDragon && spDragon.ai && spDragon.ai.breath) {
+    const nt = faunaTileAt(state, ntx, nty);
+    return Boolean(nt && !tileIsWater(nt));
+  }
   if (townLayout) {
     const tt = townLayout.tiles.get(`${ntx},${nty}`);
     if (tt) {
@@ -1007,6 +1269,11 @@ function canFaunaStep(state, a, ntx, nty, townLayout) {
 
 /** Elige un paso válido: hacia el objetivo, escapando de él (con zigzag opcional) o al azar. */
 function pickFaunaStep(state, a, tx, ty, mode, townLayout, zigzag) {
+  // En el laberinto la distancia recta engaña: los minotauros buscan el camino por los pasillos.
+  if (mode === 'toward' && a.isMazeMinotaur && townLayout && townLayout.townType === 'labyrinth') {
+    const bfs = layoutStepToward(state, a, Math.round(tx), Math.round(ty), townLayout);
+    if (bfs) return bfs;
+  }
   const opts = [];
   for (let i = 0; i < FAUNA_DIRS.length; i++) {
     const d = FAUNA_DIRS[i];
@@ -1058,6 +1325,32 @@ function townExitStep(state, a, lay, townLayout) {
       } else if (!canFaunaStep(state, a, nx, ny, townLayout)) {
         continue; // hueco del pueblo bloqueado (agua, roca, árbol)
       }
+      seen.add(key);
+      queue.push({ x: nx, y: ny, first: step });
+    }
+  }
+  return null;
+}
+
+/** Primer paso del camino más corto por los pasillos del laberinto (BFS sobre tiles caminables). */
+function layoutStepToward(state, a, gx, gy, townLayout) {
+  if (!townLayout || !townLayout.tiles) return null;
+  const seen = new Set([`${a.tx},${a.ty}`]);
+  const queue = [{ x: a.tx, y: a.ty, first: null }];
+  let head = 0;
+  while (head < queue.length && head < 500) {
+    const cur = queue[head++];
+    for (let i = 0; i < FAUNA_DIRS.length; i++) {
+      const dir = FAUNA_DIRS[i];
+      const nx = cur.x + dir.dx;
+      const ny = cur.y + dir.dy;
+      const key = `${nx},${ny}`;
+      if (seen.has(key)) continue;
+      const tt = townLayout.tiles.get(key);
+      if (!tt || !tt.walkable) continue;
+      const step = cur.first || dir;
+      if (nx === gx && ny === gy) return canFaunaStep(state, a, nx, ny, townLayout) ? step : null;
+      if (!canFaunaStep(state, a, nx, ny, townLayout)) continue;
       seen.add(key);
       queue.push({ x: nx, y: ny, first: step });
     }
@@ -1334,6 +1627,58 @@ function actPreyFauna(state, a, ai, now, ctx) {
   }
 }
 
+/** Efectos en el piso (avisos de hechizo, explosiones): mismo formato que usa main.js en state.groundFx. */
+function pushGroundFx(state, fx) {
+  if (!Array.isArray(state.groundFx)) return;
+  state.groundFx.push(fx);
+  if (state.groundFx.length > 48) state.groundFx.shift();
+}
+
+/**
+ * Casillas que cubre el aliento de un dragón:
+ *  - 'blast' (llamarada / bola de fuego): cuadrado de (2·radius+1)² centrado en tu casilla.
+ *  - 'cone': abanico desde el dragón hacia donde estás (1, 3, 3, 5... casillas por fila).
+ * Los muros cortan el aliento si hay un layout de pueblo/laberinto.
+ */
+function breathTiles(a, b, px, py, townLayout) {
+  const out = [];
+  const seen = new Set();
+  const add = (tx, ty) => {
+    const key = `${tx},${ty}`;
+    if (seen.has(key)) return;
+    if (tx === a.tx && ty === a.ty) return;
+    if (townLayout) {
+      const tt = townLayout.tiles.get(key);
+      if (tt && !tt.walkable) return;
+    }
+    seen.add(key);
+    out.push({ tx, ty });
+  };
+  if ((b.kind || 'blast') === 'cone') {
+    const dx = Math.round(px) - a.tx;
+    const dy = Math.round(py) - a.ty;
+    let sx = 0;
+    let sy = 0;
+    if (Math.abs(dx) >= Math.abs(dy)) sx = dx >= 0 ? 1 : -1;
+    else sy = dy >= 0 ? 1 : -1;
+    const pxx = sy !== 0 ? 1 : 0;
+    const pyy = sx !== 0 ? 1 : 0;
+    const reach = b.reach || 3;
+    for (let s = 1; s <= reach; s++) {
+      const half = Math.floor(s / 2);
+      for (let o = -half; o <= half; o++) add(a.tx + sx * s + pxx * o, a.ty + sy * s + pyy * o);
+    }
+  } else {
+    const cx = Math.round(px);
+    const cy = Math.round(py);
+    const r = b.radius || 1;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) add(cx + dx, cy + dy);
+    }
+  }
+  return out;
+}
+
 function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
   const px = ctx.px;
   const py = ctx.py;
@@ -1341,6 +1686,9 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
   const tgtX = seenRecently ? px : (a.lastSeenTx ?? a.tx);
   const tgtY = seenRecently ? py : (a.lastSeenTy ?? a.ty);
   const dTgt = Math.hypot(a.tx - tgtX, a.ty - tgtY);
+
+  // Dragón: mientras lanza su aliento queda clavado en el piso (el aviso ya está en el suelo).
+  if (ai.breath && a.cast) return;
 
   // Chamán orco: cura al aliado más herido antes que nada.
   if (ai.healMs && now >= (a.nextHealAt || 0)) {
@@ -1380,6 +1728,65 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
     return;
   }
 
+  // Dragón: alterna vuelo y posado, ruge y lanza su aliento en ÁREA o CONO con aviso previo.
+  // El daño se resuelve al terminar el casteo (paso 3 de updateFauna): si te movés del
+  // área marcada en el piso, lo esquivás.
+  if (ai.breath) {
+    const b = ai.breath;
+    if (ai.fly) {
+      if (!a.flyToggleAt) a.flyToggleAt = now + 1600;
+      if (now >= a.flyToggleAt) {
+        a.flying = !a.flying;
+        a.flyToggleAt = now + (a.flying ? 4200 : 2600);
+        markFaunaMoved(ctx, 200);
+      }
+    }
+    if (ai.roarEveryMs && now >= (a.nextRoarAt || 0)) {
+      a.nextRoarAt = now + ai.roarEveryMs;
+      setFaunaAlert(a, '🐲 ¡Ruge!', '#fbbf24', 1400, now);
+      ctx.res.events.push({ type: 'roar', species: a.species, id: a.id, log: `🐲 ${faunaName(a)} ruge: el eco sacude la montaña.` });
+      markFaunaMoved(ctx, 200);
+    }
+    if (seenRecently && dist >= 1.8 && dist <= (b.range || 4) && now >= (a.nextBreathAt || 0)) {
+      const tiles = breathTiles(a, b, px, py, ctx.townLayout);
+      if (tiles.length) {
+        const endsAt = now + (b.castMs || 1200);
+        a.flying = false;
+        a.cast = {
+          startedAt: now,
+          endsAt,
+          tiles,
+          kind: b.kind || 'blast',
+          name: b.name || 'llamarada',
+          color: b.color || '#fb923c',
+          dmg: Math.round((a.atk ?? sp.atk) * (b.dmgMul || 1))
+        };
+        for (const t of tiles) {
+          pushGroundFx(state, {
+            kind: 'telegraph', tx: t.tx, ty: t.ty, createdAt: now, expiresAt: endsAt,
+            color: a.cast.color, jitter: (t.tx * 12.9898 + t.ty * 78.233) % 6.283
+          });
+        }
+        setFaunaAlert(a, b.alert || '🔥 ¡Aliento de fuego!', a.cast.color, 1400, now);
+        ctx.res.events.push({ type: 'breathCast', species: a.species, id: a.id, log: `🔥 ${faunaName(a)} aspira hondo: ¡${a.cast.name} en camino! Apartate de las casillas marcadas.` });
+        markFaunaMoved(ctx, 150);
+        return;
+      }
+    }
+    // Con el aliento enfriándose, el dragón mantiene distancia (si te le pegás, muerde).
+    // Así alterna vuelo, rugido y llamaradas en vez de quedarse pegado a mordiscos.
+    if (seenRecently && dist < 2.4 && now >= a.nextMoveAt) {
+      const kiteMs = a.enraged && ai.enrageChaseMs ? ai.enrageChaseMs : (ai.chaseMs || 620);
+      a.nextMoveAt = now + kiteMs;
+      const d = pickFaunaStep(state, a, px, py, 'away', ctx.townLayout, false);
+      if (d) {
+        stepFauna(a, d, now, Math.max(180, Math.round(kiteMs * 0.86)));
+        markFaunaMoved(ctx, Math.max(180, Math.round(kiteMs * 0.86)));
+        return;
+      }
+    }
+  }
+
   // Chamán: mantiene distancia (se aleja si te acercás demasiado, se arrima si estás lejos).
   if (ai.keepDist) {
     if (now < a.nextMoveAt) return;
@@ -1399,6 +1806,8 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
   let stepMs = ai.chaseMs || 760;
   if ((a.species === 'wolf' || a.species === 'wolf_black') && ctx.isNight && ai.chaseNightMs) stepMs = ai.chaseNightMs;
   if (a.species === 'gator') stepMs = isWaterAt(state, a.tx, a.ty) ? (ai.waterChaseMs || 520) : (ai.chaseMs || 1150);
+  if (a.enraged && ai.enrageChaseMs) stepMs = ai.enrageChaseMs;
+  if (a.flying) stepMs = Math.round(stepMs * 0.8);
 
   // Embestida recta (jabalí territorial, jefe orco): unos pasos seguidos y rápidos.
   if (ai.chargeSteps) {
@@ -1468,6 +1877,14 @@ function actFauna(state, a, now, ctx) {
   const sp = FAUNA_SPECIES[a.species];
   if (!sp) return;
   const ai = ensureFaunaAi(a, sp);
+  // Enfurecimiento a baja vida (dragones, Rey Minotauro): más ataque y persecución más rápida.
+  if (ai.enrageHp && !a.enraged && a.hp > 0 && a.hp <= a.maxHp * ai.enrageHp) {
+    a.enraged = true;
+    a.atk = Math.round((a.atk ?? sp.atk) * (ai.enrageAtkMul || 1.3));
+    setFaunaAlert(a, ai.enrageAlert || '🔥 ¡Se enfurece!', '#f87171', 2000, now);
+    ctx.res.events.push({ type: 'enrage', species: a.species, id: a.id, log: ai.enrageLog || `🔥 ${faunaName(a)} se enfurece.` });
+    markFaunaMoved(ctx, 200);
+  }
   if (ai.kind === 'prey') { actPreyFauna(state, a, ai, now, ctx); return; }
   const dist = Math.hypot(a.tx - ctx.px, a.ty - ctx.py);
 
@@ -1535,7 +1952,7 @@ function actFauna(state, a, now, ctx) {
 
 export function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
   const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
-  const res = { anyMoved: false, playerHitDamage: 0, attackerName: '', attackerPoison: null, attackerSpecies: null, animMs: 0, events: [] };
+  const res = { anyMoved: false, playerHitDamage: 0, attackerName: '', attackerPoison: null, attackerSpecies: null, animMs: 0, events: [], aoeHits: [] };
   const ctx = {
     res,
     px: state.player.x,
@@ -1575,6 +1992,41 @@ export function updateFauna(state, now, inSafeTown = false, townLayout = null, i
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     if (a.hp > 0) actFauna(state, a, now, ctx);
+  }
+  // 3) Hechizos de área (aliento de los dragones): al vencer el aviso del piso estalla el área.
+  //    Solo daña si el jugador sigue en una de las casillas marcadas: se puede esquivar.
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a.hp <= 0 || !a.cast) continue;
+    if (now < a.cast.endsAt) continue;
+    const cast = a.cast;
+    a.cast = null;
+    const ai = a.aiCfg || {};
+    const b = ai.breath || {};
+    a.nextBreathAt = now + (b.cooldownMs || 4800);
+    a.lastBreathAt = now;
+    for (const t of cast.tiles) {
+      pushGroundFx(state, {
+        kind: 'blast', tx: t.tx, ty: t.ty, createdAt: now, expiresAt: now + 520,
+        color: cast.color, jitter: (t.tx * 12.9898 + t.ty * 78.233) % 6.283
+      });
+    }
+    const ptx = Math.round(state.player.x);
+    const pty = Math.round(state.player.y);
+    const hit = cast.tiles.some(t => t.tx === ptx && t.ty === pty);
+    if (hit) {
+      const dmg = Math.round((a.atk ?? FAUNA_SPECIES[a.species]?.atk ?? 0) * (b.dmgMul || 1));
+      res.aoeHits.push({ dmg, name: faunaName(a), species: a.species, id: a.id, kind: cast.kind, color: cast.color, spell: cast.name });
+    }
+    setFaunaAlert(a, '💥', '#f87171', 700, now);
+    res.anyMoved = true;
+    if (res.animMs < 220) res.animMs = 220;
+    res.events.push({
+      type: 'breath', species: a.species, id: a.id, hit,
+      log: hit
+        ? `🔥 ${faunaName(a)} te alcanzó con su ${cast.name}.`
+        : `🔥 ${faunaName(a)} lanzó su ${cast.name}, pero lograste esquivarlo.`
+    });
   }
   return res;
 }

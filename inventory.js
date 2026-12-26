@@ -92,6 +92,14 @@ export const ITEMS = {
   /* ---------- Alquimia de venenos: antídoto y toxina para el arma ---------- */
   antidoto: { id: 'antidoto', name: 'Antídoto', icon: '💊', category: 'consumable', curePoison: true, desc: 'Contraveneno de alquimia: corta al instante cualquier veneno (serpiente, araña o escorpión). Se enseña en la Botica de Lyra.', sellPrice: 8 },
   toxina_escorpion: { id: 'toxina_escorpion', name: 'Toxina de Escorpión', icon: '🧴', category: 'consumable', weaponPoison: true, desc: 'Baña tu arma durante 60 s: cada golpe envenena a la criatura (3 ❤️ cada 2 s durante 8 s, sin acumularse).', sellPrice: 10 }
+  ,
+  /* ---------- Zonas exclusivas de nivel alto: botín de dragones y minotauros ---------- */
+  escama_dragon: { id: 'escama_dragon', name: 'Escama de Dragón', icon: '🐉', category: 'material', desc: 'Escama dura como el hierro, tibia al tacto. Botín de la Montaña de Dragones.', sellPrice: 55 },
+  escama_anciana: { id: 'escama_anciana', name: 'Escama de Dragón Anciano', icon: '🔥', category: 'material', desc: 'Escama negra con vetas de brasa, arrancada al Dragón Anciano. Muy codiciada.', sellPrice: 140 },
+  garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
+  cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
+  hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
+  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'material', desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro.', sellPrice: 320 }
 };
 
 export const CRAFT_RECIPES = [

@@ -735,6 +735,7 @@ export function getPlayerAttackDamage(player, inv) {
   const wId = inv?.equippedWeapon;
   let weaponBonus = 0;
   if (wId === 'hacha_orca') weaponBonus = 10;
+  else if (wId === 'hacha_laberinto') weaponBonus = 14;
   else if (wId === 'arco_elfico') weaponBonus = 9;
   else if (wId === 'maza_hierro') weaponBonus = 8;
   else if (wId === 'espada_hierro') weaponBonus = 7;

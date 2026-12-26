@@ -8,6 +8,7 @@ import { metersToZLevel } from './player.js';
 import { getVisibleFauna } from './fauna.js';
 import { factionState, getLocalSettlementData } from './factions.js';
 import { getRevealedBuildingIds, getTownLayout } from './towns.js';
+import { getEndgameLayout } from './endgame.js';
 import { getNodeState } from './inventory.js';
 import { getAnchoredPierTiles } from './seaRoutes.js';
 import { getLorienForest, lorienForestCell, lorienForestTerrain } from './lorienForest.js';
@@ -34,6 +35,7 @@ import {
   drawCactus,
   drawCottonPlant,
   drawFaunaSprite,
+  faunaSpriteExtent,
   drawFlaxPlant,
   drawMushroom,
   drawPebble,
@@ -697,7 +699,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
   const townLayout = state.showFactions
-    ? getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
+    ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
+      || getEndgameLayout(state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0))
     : null;
   const isUnderground = Boolean(townLayout && townLayout.isUnderground);
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
@@ -1064,12 +1067,24 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     const ap = interpPos(a, a.tx, a.ty, a.prevTx, a.prevTy);
     const sx = Math.round(w / 2 + (ap.x - visPx) * tileSize - tileSize / 2);
     const sy = Math.round(h / 2 + (ap.y - visPy) * tileSize - tileSize / 2);
-    if (sx < -tileSize || sy < -tileSize || sx > w + tileSize || sy > h + tileSize) continue;
+    // Recorte con el borde real del sprite: los dragones y minotauros nuevos (34 a 82 px
+    // lógicos, hasta 2,5 tiles) son más altos y anchos que un tile y no deben cortarse
+    // cuando asoman por el borde de la pantalla.
+    const ext = faunaSpriteExtent(a.species, tileSize);
+    const fcx = sx + tileSize * 0.5;
+    const fby = sy + tileSize * 0.78 - (a.flying ? tileSize * 0.1625 : 0); // en vuelo el sprite sube
+    if (fcx + ext.side < 0 || fcx - ext.side > w || fby + ext.down < 0 || fby - ext.up > h) continue;
     const isTarget = state.player.targetAnimalId === a.id;
     if (isTarget) {
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
+      if (ext.side > tileSize * 0.75) {
+        // Bicho grande: el marco sigue la silueta en vez de quedar como un cuadradito en los pies.
+        const rw = Math.round(ext.side * 1.5);
+        ctx.strokeRect(Math.round(fcx - rw / 2), Math.round(fby - ext.up * 0.92), rw, Math.round(ext.up * 0.92 + ext.down + 2));
+      } else {
+        ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
+      }
     }
     drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget);
   }
@@ -1267,15 +1282,59 @@ function drawGroundFx(ctx, w, h, tileSize, visPx, visPy, list) {
     }
     const life = Math.max(1, fx.expiresAt - fx.createdAt);
     const age = (now - fx.createdAt) / life;
-    const alpha = fx.kind === 'corpse'
-      ? Math.max(0, 1 - age * age)
-      : Math.max(0, 1 - age);
+    const alpha = fx.kind === 'telegraph'
+      ? 1
+      : fx.kind === 'corpse'
+        ? Math.max(0, 1 - age * age)
+        : Math.max(0, 1 - age);
     const sx = w / 2 + (fx.tx - visPx) * tileSize;
     const sy = h / 2 + (fx.ty - visPy) * tileSize;
     if (sx < -tileSize || sy < -tileSize || sx > w + tileSize || sy > h + tileSize) continue;
 
     ctx.globalAlpha = alpha;
-    if (fx.kind === 'blood') {
+    if (fx.kind === 'telegraph') {
+      // Aviso previo en el piso: casilla marcada que late antes del golpe de área (esquivable).
+      const pulse = 0.5 + 0.5 * Math.sin(now / 70 + (fx.jitter || 0));
+      const pad = tileSize * (0.07 + 0.05 * pulse);
+      const x0 = sx + pad, y0 = sy + pad, sz = tileSize - pad * 2;
+      ctx.globalAlpha = 0.16 + 0.14 * pulse + age * 0.22;
+      ctx.fillStyle = fx.color || '#fb923c';
+      ctx.fillRect(x0, y0, sz, sz);
+      ctx.globalAlpha = 0.75 + 0.25 * pulse;
+      ctx.strokeStyle = fx.color || '#fb923c';
+      ctx.lineWidth = Math.max(1.5, tileSize * 0.07);
+      ctx.strokeRect(x0 + ctx.lineWidth * 0.5, y0 + ctx.lineWidth * 0.5, sz - ctx.lineWidth, sz - ctx.lineWidth);
+      // Cruz central que se cierra: marca el punto de impacto
+      ctx.fillStyle = '#fff7ed';
+      const cw = Math.max(2, tileSize * 0.1);
+      const cl = sz * (0.42 - age * 0.22);
+      ctx.fillRect(sx + tileSize * 0.5 - cw * 0.5, sy + tileSize * 0.5 - cl, cw, cl * 2);
+      ctx.fillRect(sx + tileSize * 0.5 - cl, sy + tileSize * 0.5 - cw * 0.5, cl * 2, cw);
+    } else if (fx.kind === 'blast') {
+      // Explosión de fuego (llamarada, bola de fuego, aliento del anciano): cubre toda la casilla
+      // marcada y se apaga en medio segundo (las casillas contiguas se leen como una sola llamarada).
+      const ccx = sx + tileSize * 0.5, ccy = sy + tileSize * 0.5;
+      const pad = tileSize * (0.04 + 0.12 * age);
+      const sz = tileSize - pad * 2;
+      const grad = ctx.createRadialGradient(ccx, ccy, tileSize * 0.04, ccx, ccy, tileSize * 0.74);
+      grad.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+      grad.addColorStop(0.32, 'rgba(254, 215, 170, 0.92)');
+      grad.addColorStop(0.6, fx.color || '#fb923c');
+      grad.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(sx + pad, sy + pad, sz, sz);
+      // Anillo de choque que se abre desde el borde
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.9)';
+      ctx.lineWidth = Math.max(1.5, tileSize * 0.06);
+      ctx.strokeRect(sx + pad, sy + pad, sz, sz);
+      // Chispas que salen disparadas
+      ctx.fillStyle = '#fde68a';
+      for (let k = 0; k < 4; k++) {
+        const a = (fx.jitter || 0) + k * Math.PI * 0.5;
+        const d = tileSize * 0.5 * (0.55 + age * 0.9);
+        ctx.fillRect(ccx + Math.cos(a) * d - 1.5, ccy + Math.sin(a) * d - 1.5, 3, 3);
+      }
+    } else if (fx.kind === 'blood') {
       const rx = tileSize * (0.18 + (1 - age) * 0.08);
       const ry = tileSize * (0.11 + (1 - age) * 0.05);
       ctx.fillStyle = fx.color || 'rgba(153, 27, 27, 0.72)';
@@ -1424,6 +1483,18 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
     }
   }
   mCtx.putImageData(img, 0, 0);
+  // Pistas del Laberinto de Minotauros: entrada en verde y Altar del Toro en dorado.
+  if (townLayout && townLayout.townType === 'labyrinth') {
+    const marks = [[townLayout.entryTile, '#4ade80'], [townLayout.altarTile, '#fbbf24']];
+    for (const [t, col] of marks) {
+      if (!t) continue;
+      const mx = t.tx - (tx - half), my = t.ty - (ty - half);
+      if (mx >= 0 && my >= 0 && mx < size && my < size) {
+        mCtx.fillStyle = col;
+        mCtx.fillRect(mx, my, 1, 1);
+      }
+    }
+  }
   mCtx.fillStyle = '#facc15';
   mCtx.fillRect(half - 1, half - 1, 3, 3);
 }

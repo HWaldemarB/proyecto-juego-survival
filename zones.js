@@ -22,7 +22,7 @@ export function setZoneSettlementsProvider(fn) {
 export const ZONE_RING_TILES = [40, 85];
 export const ZONE_FAR_KM = 300;
 export const ZONE_WILD_RINGS_KM = [600, 1500];
-export const ZONE_MAX_LEVEL = 30;
+export const ZONE_MAX_LEVEL = 42;
 export const ZONE_RING_NAMES = ['Campiña', 'Campos', 'Frontera'];
 export const ZONE_WILD_NAMES = ['Tierras Salvajes', 'Tierras Salvajes Profundas', 'Confines del Mundo'];
 
@@ -56,7 +56,14 @@ export const SPECIES_LEVEL = {
   // Nv.20–26: la fortaleza orca y su jefe.
   orc_warrior: 20,
   orc_shaman: 22,
-  orc_warchief: 26
+  orc_warchief: 26,
+  // Nv.30–38: el Laberinto de Minotauros (zona exclusiva de nivel alto).
+  minotaur: 30,
+  minotaur_king: 38,
+  // Nv.32–42: la Montaña de Dragones, el escalón después de Krag-Mor.
+  drake: 32,
+  dragon: 36,
+  dragon_elder: 42
 };
 
 /** Nivel fijo de una especie (1 si es desconocida). */
