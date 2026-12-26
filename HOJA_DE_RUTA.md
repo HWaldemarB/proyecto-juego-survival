@@ -33,6 +33,14 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 - Barras de vida/maná con números; regeneración de maná + algunos consumibles
 - **IA de fauna por especie** (2026-12-25): cada hostil tiene radio de detección con línea de vista, aggro persistente con memoria de tu última posición y vuelta a su territorio. Lobo en manada (aúlla y suma lobos cercanos, ve más de noche), serpiente en emboscada (quieta hasta 1,9 cd, muerde y se recoge), jabalí territorial (entra al radio o si lo herís, embiste recto y persiste), yacaré anfibio (lento en tierra, rápido en agua, herido se repliega al agua), orcos en campamento (guerrero llama a los suyos, chamán mantiene distancia y cura, Grommash aguanta y embiste). Fauna pasiva con huida propia (ciervo en zigzag, cangrejo se esconde, garza vuela). Avisos: «!» rojo pulsante + texto flotante + registro + postura; la fogata y los pueblos seguros los calman.
 
+### Estética y mundo visual (hecho 2026-12-24/25)
+- Terreno, pisos de pueblos, montañas y cumbres nevadas con relieve natural (sin efecto ladrillo)
+- Árboles y vegetación nuevos (roble, haya fría, abedul, pino, pino nevado, palmera, acacia, arbustos)
+- Techos con volumen: tejas y caballete en humanos, copa viva en Lórien, roca viva con musgo en Forja Alta
+- Barco mercante y caravanas rediseñados; caballo de tiro y barco en 4 direcciones
+- Personajes, monstruos, fauna y NPC en pixel art 32×32 con 4 direcciones y ciclo de caminata; NPCs de mostrador caminan 1–2 casillas y te miran al hablar
+- Lórien camuflada en el bosque: árboles que crecen hacia el pueblo hasta fundirse con las copas (`lorienForest.js`)
+
 ### Calidad de vida
 - Recolección en tile actual + adyacentes
 - HUD radial, barra de hechizos, guardado localStorage
@@ -60,44 +68,29 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 
 ## 3. Próximas prioridades (orden sugerido)
 
-### A — Pulido de pueblos y usabilidad (rápido, alto impacto)
-1. ~~Revisar puertas Puerto Alba~~ — Garen corregido; resto OK. Otras ciudades con puertas en edificios principales.
-2. ~~Feedback de combate más claro~~ — destello al golpear/recibir daño + números más legibles (2026-12-20).
-3. ~~Sangre y cadáveres temporales~~ — charco al golpear + cuerpo al matar (~4s / ~18s). Color por especie (orco más oscuro, serpiente verdosa; slimes verdes cuando existan). Cadáver del jugador al morir: pendiente (el respawn cambia de sector).
-4. ~~Actualizar `README.md` al estado real~~ — alineado con v0.55.1+ (2026-12-21).
-5. Más adelante: mejorar “carpitas”/puestos del crecimiento urbano (aspecto más de pueblo).
+### A — Balance de combate y progresión (pedido del usuario, 2026-12-26)
+1. **Nivelar monstruos por zona:** hoy todos tienen más o menos el mismo poder; se puede matar orcos (incluido Grommash) sin arma y sin curarse. Definir bandas de nivel por región (ej. Puerto Alba y alrededores 1–20, Lórien 15–30, Krag-Mor 25–40, Forja Alta 35–50, o mezcladas) y escalar vida, ataque y XP de cada especie según su banda. Que el arma y la armadura importen de verdad.
+2. **Zonas de farmeo cercanas:** que cada ciudad tenga fauna y campamentos de su nivel alrededor, para no cruzar el mundo entero para subir.
+3. **Revisar ataque del jugador sin arma** (5 + 2 por nivel) y la defensa, que con 0 de armadura casi no se nota.
 
-### B — Combate / magia (seguir afinando sin inflar contenido)
-1. ~~Estancia de combate~~ — Ofensivo / Medio / Defensivo (botón junto al radial). Afecta daño y defensa; con escudo el defensivo rinde más (2026-12-20).
-2. Balance de costos de maná del básico vs hechizos.
-3. Más claridad en tooltips de arma (“ataque básico: Proyectil Arcano 2✨”).
+### B — Capacidad y peso (idea del usuario, 2026-12-26)
+1. **Sistema de capacidad tipo Tibia:** cada ítem pesa y la mochila tiene un límite de carga; pasarse no deja llevar más. Las armaduras pesadas pesan más y los tanques tendrían más capacidad. El peso de la armadura ya resta velocidad (tope 15 %); evaluar si la carga total también afecta el paso o solo limita.
+2. **Más piezas de herrería pesada** (el usuario quiere seguir armando piezas): definir qué más entra en el set o en armas.
 
-### C — Progresión y oficios (cuando quieras más “juego largo”)
-1. ~~Separar oficios~~ — Recolección para plantas/objetos sueltos, Tala para árboles y pesca con nodos limitados (2026-12-21).
-2. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
-3. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
-4. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
-5. ~~**Textil / sastrería — ruta de magos:** recolectar algodón y lino, procesarlos como fibra/tela y confeccionar túnicas y armaduras ligeras.~~ Hecho 2026-12-25 (oficio Textil completo; ver Estado actual).
-6. ~~**Curtiembre — ruta de arqueros:** usar cuero como base de armadura mediana, con refuerzos textiles o metálicos.~~ Hecho 2026-12-25 (oficio Curtiembre completo; ver Estado actual).
-7. ~~**Herrería — ruta de tanques:** usar metal para armaduras pesadas centradas en defensa, con correas de cuero y acolchado.~~ Hecho 2026-12-26 (oficio Herrería completo; ver Estado actual).
+### C — Transporte y recorrido del mapa (idea del usuario, 2026-12-26)
+1. El mapa es enorme; las caravanas y los barcos ya existen. Pensar más formas de viaje rápido: rutas de carreta entre ciudades, caballos o monturas, barcos con horarios, o piedras de teletransporte entre templos ya visitados.
+2. Que viajar largo sea una decisión (costo, tiempo, riesgos) y no una caminata tediosa.
 
-### D — Estética e identidad visual (para la próxima etapa visual)
-1. Buscar una sensación nostálgica old-school: mundo cenital por tiles y pixel art legible.
-2. Mantener identidad propia en paleta, siluetas, mapas, criaturas, nombres e interfaz.
-3. Usar Tibia solo como referencia de época y sensación; no reutilizar ni copiar sus sprites, mapas o pantallas reconocibles.
+### D — Progresión y oficios (pendiente)
+1. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
+2. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
+3. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
 
 ### E — Contenido e historia (más adelante)
 1. Capítulos 5+ de campaña, nuevos jefes de región.
 2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
-
-### F — Fluidez y comportamiento (pedido del usuario, 2026-12-25)
-1. ~~**Joystick:** revisar por qué anda trabado al caminar y entrar a casas.~~ Hecho 2026-12-25.
-2. ~~**IA de monstruos:** agresión y ataque consistentes, y comportamientos distintos por especie.~~ Hecho 2026-12-25 (por especie: lobo, serpiente, jabalí, yacaré, orcos; pasivos huyen distinto).
-3. ~~**Movimiento continuo:** caravanas, monstruos y fauna deben moverse solos aunque el jugador esté quieto.~~ Hecho 2026-12-25.
-4. **Techos enanos con impronta propia** (Forja Alta): propuesta de techo tipo caverna/losa de piedra, a la altura de las copas élficas. El techo orco de Krag-Mor (fortaleza de madera) queda para después.
-5. **Caballo de la caravana en 4 direcciones** (hoy solo de costado, espejado); evaluar lo mismo para el barco si se mueve en más de un rumbo.
-6. **Lórien camuflada en el bosque** (idea del usuario, 2026-12-25): hoy el pueblo cae en un claro con calles verdes y tierra, sin un solo árbol alrededor. Rodearla de bosque y que los árboles crezcan de tamaño a medida que se acercan al pueblo, hasta confundirse con las copas de las casas, para que entrar a Lórien sea caminar bosque adentro y de golpe estar entre las casas.
+4. Techo orco de Krag-Mor (fortaleza de madera): queda para después.
 
 ---
 
@@ -109,12 +102,6 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 ---
 
 ## 5. Idea de sesión siguiente
-Elegir **una** de estas y cerrarla completa (módulos + totem):
+Lo más pedido para arrancar es **nivelar los monstruos por zona** (bandas de nivel y zonas de farmeo cerca de cada ciudad). Después, **capacidad y peso** y **más transporte**.
 
-1. **Pulido Puerto Alba** — puertas, entradas, que se sienta bien caminar el pueblo.
-2. **Feedback de combate** — legibilidad en pelea (números, mensajes, target).
-3. **Estancia de escudo** — ofensivo / medio / defensivo.
-4. **Oficios** — ampliar progresión y contenido más adelante (la separación base ya está hecha).
-5. **Estética e identidad visual** — definir la dirección old-school propia del mundo, los tiles y el pixel art.
-
-Cuando vuelvas, decime cuál preferís y arrancamos por ahí.
+Cuando vuelvas, decime por cuál arrancamos.
