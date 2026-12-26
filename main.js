@@ -59,7 +59,9 @@ import {
   withdrawAllFromDepot,
   ensureInventorySlots,
   isFishingWaterTile,
-  getRecipeCategory
+  getRecipeCategory,
+  getArmorWeight,
+  getArmorWeightSlow
 } from './inventory.js';
 
 const spritePreviewEnabled = ['mage', 'druid', 'archer', 'tank'].includes(
@@ -1435,7 +1437,10 @@ function renderInventoryUI() {
   const atkDmg = getPlayerAttackDamage(state.player, inv);
   const defVal = getPlayerDefense(inv) + getShieldDefenseBonus(state.player, inv) + getStanceDefenseBonus(state.player, inv);
   const templeName = state.player.respawnPoint ? state.player.respawnPoint.townName : 'Sin vincular';
-  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ · ⛪ ${templeName}`;
+  const armorWeight = getArmorWeight(inv);
+  const weightSlowPct = Math.round(getArmorWeightSlow(inv) * 100);
+  const weightTxt = armorWeight > 0 ? ` · Peso: ${armorWeight} ⚖️ (-${weightSlowPct}% paso)` : '';
+  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️${weightTxt} · ⛪ ${templeName}`;
 
   const renderBarCard = (icon, name, lvl, xp, fillColor) => {
     const need = getSkillXpToNext(lvl);
@@ -2054,8 +2059,16 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, y forjar la armadura pesada de placas del tanque. Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
+    const brokkHerreria = [
+      { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
+      { id: 'fundir_acero_enano', name: 'Fundir Acero Enano', price: 12 },
+      { id: 'coraza_placas', name: 'Coraza de Placas', price: 30 },
+      { id: 'yelmo_placas', name: 'Yelmo de Placas', price: 20 },
+      { id: 'grebas_placas', name: 'Grebas de Placas', price: 22 },
+      { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -2104,7 +2117,18 @@ function openNpcModal(npc, feedback = null) {
           if (!state.player.knownRecipes.includes('espada_hierro')) state.player.knownRecipes.push('espada_hierro');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
         }
-      }] : [])
+      }] : []),
+      ...brokkHerreria.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `⚒️ Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → ⚒️ Herrería.` };
+        }
+      }))
     ];
   } else if (npc.id === 'npc_dwarf_innkeeper') {
     descEl.textContent = `¡Bienvenido a la Taberna del Yunque! Cerveza negra y carne asada al calor de la forja.${ecoLine}`;
@@ -3500,12 +3524,14 @@ function tick(now) {
   }
 
   let walkedThisTick = false;
+  // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
+  const walkSlowMult = 1 + getArmorWeightSlow(state.inventory);
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
-    joyState.nextStepAt = now + JOY_REPEAT_MS;
+    joyState.nextStepAt = now + Math.round(JOY_REPEAT_MS * walkSlowMult);
     walkedThisTick = stepWithJoystick();
-  } else if (state.viewMode === 'local' && state.player.walkTarget && now - lastWalkStep > 160) {
+  } else if (state.viewMode === 'local' && state.player.walkTarget && now - lastWalkStep > 160 * walkSlowMult) {
     lastWalkStep = now;
     const wt = state.player.walkTarget;
     if (wt.tx === state.player.x && wt.ty === state.player.y) {
@@ -3518,7 +3544,7 @@ function tick(now) {
         autoWalkQueue = [];
       }
     }
-  } else if (state.viewMode === 'local' && state.compassTarget && now - lastWalkStep > 175) {
+  } else if (state.viewMode === 'local' && state.compassTarget && now - lastWalkStep > 175 * walkSlowMult) {
     lastWalkStep = now;
     const distKm = haversineKm(state.player.coord, state.compassTarget);
     if (distKm <= 0.018) {

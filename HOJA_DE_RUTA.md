@@ -39,6 +39,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 - Oficios separados: Recolección, Tala, Minería y Pesca; los puntos de pesca se agotan y regeneran. La acción contextual permite pescar desde la costa de los pueblos.
 - **Oficio Textil** (2026-12-25): plantas silvestres de algodón y lino en bosques templados, praderas, sabana, costa y humedales (también alrededor de Lórien y Puerto Alba); nodos de 3 usos que se agotan y regeneran. Cadena algodón/lino → fibra (hilado) → tela (tejido) → vestiduras livianas de mago (túnica y capucha con +1 ✨ poder mágico cada una; pantalón y botas). Sylva, en el Herbario de Lórien, enseña las 8 recetas pagando. Categoría propia «🧵 Textil» en el Crafteo y oficio nuevo en el HUD.
 - **Oficio Curtiembre** (2026-12-25): pieles de lobo, jabalí (80 %) y yacaré (85 %, rinde 2 cueros) más corteza de tanino que cae al talar árboles con hacha (40 % base, +5 % por nivel de Tala, tope 60 %). Cadena piel cruda + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero: coleto (+4 🛡️, +1 🏹 arquería), capucha reforzada (+2 🛡️, +1 🏹), grebas (+3 🛡️) y botas (+2 🛡️); el bono de arquería solo aplica con arco y llega a +2. Faelar, en la Arquería de Lórien, enseña las 8 recetas pagando (108 💰 en total). Categoría propia «🥾 Curtiembre» en el Crafteo y oficio nuevo en el HUD.
+- **Oficio Herrería pesada** (2026-12-26): fundición en el Crafteo: 2 🪨 mineral de hierro → 1 🔩 lingote de hierro (con suerte sale 1 de más, hasta 45 % según nivel de Herrería) y 1 ⛓️ hierro enano + 1 🔩 lingote → 1 ⚙️ acero enano. Armadura pesada de tanque: coraza de placas (+7 🛡️, pesa 5 ⚖️; 2 acero + 1 lingote + 2 cuero curtido + 2 tela de algodón), yelmo de placas (+4 🛡️, 2 ⚖️; 1 acero + 1 cuero + 1 tela), grebas de placas (+3 🛡️, 3 ⚖️; 1 acero + 1 lingote + 1 cuero + 1 tela) y escudo de placas (+3 🛡️, 5 ⚖️; 1 acero + 1 lingote + 1 cuero): set completo 17 🛡️ (contra 11 de cuero y 6 de textil). El peso se nota: cada punto de ⚖️ equipado resta 1 % a la cadencia de paso (tope 15 %; el set pesado da −15 %) y se muestra en el panel de Personaje. Brokk, en la Gran Forja Enana de Forja Alta (subterráneo), enseña las 6 recetas pagando (110 💰 en total). Categoría propia «⚒️ Herrería» en el Crafteo.
 
 ---
 
@@ -78,7 +79,7 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 4. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
 5. ~~**Textil / sastrería — ruta de magos:** recolectar algodón y lino, procesarlos como fibra/tela y confeccionar túnicas y armaduras ligeras.~~ Hecho 2026-12-25 (oficio Textil completo; ver Estado actual).
 6. ~~**Curtiembre — ruta de arqueros:** usar cuero como base de armadura mediana, con refuerzos textiles o metálicos.~~ Hecho 2026-12-25 (oficio Curtiembre completo; ver Estado actual).
-7. **Herrería — ruta de tanques:** usar metal para armaduras pesadas centradas en defensa, con correas de cuero y acolchado.
+7. ~~**Herrería — ruta de tanques:** usar metal para armaduras pesadas centradas en defensa, con correas de cuero y acolchado.~~ Hecho 2026-12-26 (oficio Herrería completo; ver Estado actual).
 
 ### D — Estética e identidad visual (para la próxima etapa visual)
 1. Buscar una sensación nostálgica old-school: mundo cenital por tiles y pixel art legible.

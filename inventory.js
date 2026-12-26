@@ -75,6 +75,14 @@ export const ITEMS = {
   capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
   grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
   botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
+  ,
+  /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque ---------- */
+  lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
+  acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
+  coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 5 ⚖️).', sellPrice: 88 },
+  yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 2 ⚖️).', sellPrice: 52 },
+  grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 3 ⚖️).', sellPrice: 58 },
+  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 }
 };
 
 export const CRAFT_RECIPES = [
@@ -510,6 +518,76 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (16 💰)',
     desc: 'Botas de cuero doble (+2 🛡️)',
     cost: { cuero_curtido: 2 }
+  },
+  /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas (tanque) ---------- */
+  {
+    id: 'fundir_hierro',
+    outputId: 'lingote_hierro',
+    name: 'Lingote de Hierro',
+    icon: '🔩',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: true,
+    bonusOut: true,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (6 💰)',
+    desc: 'Fundición: 2 🪨 Mineral de Hierro → 1 🔩 Lingote de Hierro (con suerte sale 1 de más)',
+    cost: { mineral_hierro: 2 }
+  },
+  {
+    id: 'fundir_acero_enano',
+    outputId: 'acero_enano',
+    name: 'Acero Enano',
+    icon: '⚙️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: true,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (12 💰)',
+    desc: 'Fundición: 1 ⛓️ Hierro Enano + 1 🔩 Lingote de Hierro → 1 ⚙️ Acero Enano',
+    cost: { hierro_enano: 1, lingote_hierro: 1 }
+  },
+  {
+    id: 'coraza_placas',
+    name: 'Coraza de Placas',
+    icon: '🦺',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (30 💰)',
+    desc: 'Armadura pesada de tanque (+7 🛡️, pesa 5 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 2, tela_algodon: 2 }
+  },
+  {
+    id: 'yelmo_placas',
+    name: 'Yelmo de Placas',
+    icon: '⛑️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (20 💰)',
+    desc: 'Yelmo de acero enano (+4 🛡️, pesa 2 ⚖️)',
+    cost: { acero_enano: 1, cuero_curtido: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'grebas_placas',
+    name: 'Grebas de Placas',
+    icon: '🦿',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (22 💰)',
+    desc: 'Grebas de placas (+3 🛡️, pesan 3 ⚖️)',
+    cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'escudo_placas',
+    name: 'Escudo de Placas',
+    icon: '🛡️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (20 💰)',
+    desc: 'Escudo de placas de acero enano (+3 🛡️, pesa 5 ⚖️)',
+    cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1 }
   }
 ];
 
@@ -1025,7 +1103,7 @@ export function craftRecipe(inv, recipeId, player = null) {
   }
   const qtyOut = recipe.outputQty || 1;
   let extraOut = 0;
-  if ((recipe.trade === 'textil' || recipe.trade === 'leatherwork') && recipe.repeatable && player) {
+  if ((recipe.trade === 'textil' || recipe.trade === 'leatherwork' || recipe.bonusOut) && recipe.repeatable && player) {
     ensurePlayerSkills(player);
     const tLvl = player.trades[recipe.trade]?.level || 1;
     if (tLvl > 1 && Math.random() < Math.min(0.45, (tLvl - 1) * 0.12)) extraOut = 1;
@@ -1045,7 +1123,8 @@ export function craftRecipe(inv, recipeId, player = null) {
       return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)` };
     }
   }
-  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (${recipe.trade === 'leatherwork' ? '¡cuero de sobra!' : '¡hilo de sobra!'})` : '';
+  const extraWord = recipe.trade === 'leatherwork' ? '¡cuero de sobra!' : recipe.trade === 'smithing' ? '¡metal de sobra!' : '¡hilo de sobra!';
+  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (${extraWord})` : '';
   return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}` };
 }
 
@@ -1087,6 +1166,7 @@ export function toggleEquipItem(inv, itemId) {
 export function getRecipeCategory(recipe) {
   if (!recipe) return 'equipment';
   const def = ITEMS[recipe.outputId || recipe.id];
+  if (recipe.craftCat) return recipe.craftCat;
   if (recipe.trade === 'textil') return 'textil';
   if (recipe.trade === 'leatherwork') return 'leatherwork';
   if (recipe.trade === 'cooking') return 'cooking';
@@ -1117,4 +1197,22 @@ export function getRangedPowerBonus(inv) {
     if (id && ITEMS[id]?.rangedPower) total += ITEMS[id].rangedPower;
   }
   return total;
+}
+
+/* Peso de la armadura pesada: cada punto resta 1% a la cadencia de paso (tope 15%).
+   El set completo de placas pesa 15 (coraza 5, yelmo 2, grebas 3, escudo 5). */
+export const ARMOR_WEIGHT_STEP_SLOW = 0.01;
+export const ARMOR_WEIGHT_MAX_SLOW = 0.15;
+export function getArmorWeight(inv) {
+  if (!inv) return 0;
+  ensureInventorySlots(inv);
+  let total = 0;
+  for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots', 'equippedShield']) {
+    const id = inv[key];
+    if (id && ITEMS[id]?.weight) total += ITEMS[id].weight;
+  }
+  return total;
+}
+export function getArmorWeightSlow(inv) {
+  return Math.min(ARMOR_WEIGHT_MAX_SLOW, getArmorWeight(inv) * ARMOR_WEIGHT_STEP_SLOW);
 }
