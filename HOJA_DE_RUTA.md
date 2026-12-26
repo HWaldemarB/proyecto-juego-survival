@@ -77,16 +77,22 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 1. **Sistema de capacidad tipo Tibia:** cada ítem pesa y la mochila tiene un límite de carga; pasarse no deja llevar más. Las armaduras pesadas pesan más y los tanques tendrían más capacidad. El peso de la armadura ya resta velocidad (tope 15 %); evaluar si la carga total también afecta el paso o solo limita.
 2. **Más piezas de herrería pesada** (el usuario quiere seguir armando piezas): definir qué más entra en el set o en armas.
 
-### C — Transporte y recorrido del mapa (idea del usuario, 2026-12-26)
-1. El mapa es enorme; las caravanas y los barcos ya existen. Pensar más formas de viaje rápido: rutas de carreta entre ciudades, caballos o monturas, barcos con horarios, o piedras de teletransporte entre templos ya visitados.
-2. Que viajar largo sea una decisión (costo, tiempo, riesgos) y no una caminata tediosa.
+### C — Transporte, monturas y recorrido del mapa (idea del usuario, 2026-12-26)
+1. **Monturas** (el usuario quiere que quede anotado): caballos u otros animales que se puedan domar o comprar y cabalgar para viajar más rápido; con sprite propio y cuatro direcciones.
+2. El mapa es enorme; las caravanas y los barcos ya existen. Pensar otras formas de viaje rápido: rutas de carreta entre ciudades, barcos con horarios, o piedras de teletransporte entre templos ya visitados.
+3. Que viajar largo sea una decisión (costo, tiempo, riesgos) y no una caminata tediosa.
 
-### D — Progresión y oficios (pendiente)
+### D — Base propia, cultivo y trasplante (ideas del usuario, 2026-12-26)
+1. **Construir tu base** (estilo Frostborn): con ciertos materiales poder levantar una forja, un telar, un baúl o cobertizo en el mundo, y guardar cosas ahí. Definir cómo se elige el lugar, cómo se construye y cómo se vuelve a ella desde lejos (enlazarla con el transporte de la sección C).
+2. **Cultivo y trasplante de plantas:** juntar semillas o plantas silvestres y poder trasplantarlas cerca de la base para armar tu propio bosque, huerto de algodón/lino o de hierbas de alquimia. Definir qué plantas se pueden trasplantar, cómo crecen y cuánto tardan.
+3. Baúles y almacenamiento con capacidad (se relaciona con la sección B).
+
+### E — Progresión y oficios (pendiente)
 1. **Pesca — balance:** confirmar la probabilidad actual de pescado crudo (parece garantizada; verificar), diseñar intentos fallidos y evaluar basura como resultado de reserva solo si fallan las tiradas de todas las especies disponibles.
 2. **Pesca — ampliar contenido:** agregar más fauna pescable y distintas cañas con mecánicas propias.
 3. **Pesca — punto de oficio:** puesto en el muelle (Tomás / Casa del Pescador).
 
-### E — Contenido e historia (más adelante)
+### F — Contenido e historia (más adelante)
 1. Capítulos 5+ de campaña, nuevos jefes de región.
 2. Eventos en rutas (emboscadas a caravanas, defensa de asentamientos).
 3. Micro-mazmorras más jugables dentro de minas/bocaminas.
@@ -102,6 +108,6 @@ Documento vivo de organización. Actualizado al estado real del código (**v0.55
 ---
 
 ## 5. Idea de sesión siguiente
-Lo más pedido para arrancar es **nivelar los monstruos por zona** (bandas de nivel y zonas de farmeo cerca de cada ciudad). Después, **capacidad y peso** y **más transporte**.
+Arrancamos por **nivelar los monstruos por zona** (bandas de nivel y zonas de farmeo cerca de cada ciudad). Después, **capacidad y peso**, **más transporte y monturas**, y **base propia con trasplante de plantas**.
 
 Cuando vuelvas, decime por cuál arrancamos.
