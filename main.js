@@ -16,6 +16,19 @@ import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer
 import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaWorldProvider, updateFauna } from './fauna.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
 import {
+  POISONS,
+  applyPoison,
+  applyCreaturePoison,
+  curePoison,
+  describePoison,
+  getActivePoison,
+  getActiveWeaponPoison,
+  getPoisonDefensePenalty,
+  getPoisonStepSlow,
+  poisonStatusText,
+  tickPoison
+} from './poison.js';
+import {
   FACTION_DEFS,
   factionState,
   getDiplomacyStatus,
@@ -653,6 +666,7 @@ function updateHUD() {
     const miniManaText = document.getElementById('miniManaText');
     if (miniHpText) miniHpText.textContent = `${Math.round(state.player.hp)}/${state.player.maxHp}`;
     if (miniManaText) miniManaText.textContent = `${Math.round(state.player.mana)}/${state.player.maxMana}`;
+    updatePoisonPill();
     updateActionFab(tile);
     return;
   }
@@ -1438,12 +1452,16 @@ function renderInventoryUI() {
 
   ensurePlayerSkills(state.player);
   const atkDmg = getPlayerAttackDamage(state.player, inv);
-  const defVal = getPlayerDefense(inv) + getShieldDefenseBonus(state.player, inv) + getStanceDefenseBonus(state.player, inv);
+  const poisonDefDown = getPoisonDefensePenalty(state.player);
+  const defVal = getPlayerDefense(inv) + getShieldDefenseBonus(state.player, inv) + getStanceDefenseBonus(state.player, inv) - poisonDefDown;
   const templeName = state.player.respawnPoint ? state.player.respawnPoint.townName : 'Sin vincular';
   const armorWeight = getArmorWeight(inv);
-  const weightSlowPct = Math.round(getArmorWeightSlow(inv) * 100);
+  const weightSlowPct = Math.round((getArmorWeightSlow(inv) + getPoisonStepSlow(state.player)) * 100);
   const weightTxt = armorWeight > 0 ? ` · Peso: ${armorWeight} ⚖️ (-${weightSlowPct}% paso)` : '';
-  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ (-${Math.round(getDefenseMitigation(defVal) * 100)}% daño)${weightTxt} · ⛪ ${templeName}`;
+  const poisonTxt = getActivePoison(state.player) ? ` · 🧪 ${poisonStatusText(state.player)}` : '';
+  const wpnPoison = getActiveWeaponPoison(state.player);
+  const wpnPoisonTxt = wpnPoison ? ` · 🧴 Arma envenenada (${Math.ceil(wpnPoison.remainingMs / 1000)} s)` : '';
+  if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ (-${Math.round(getDefenseMitigation(defVal) * 100)}% daño)${weightTxt}${poisonTxt}${wpnPoisonTxt} · ⛪ ${templeName}`;
 
   const renderBarCard = (icon, name, lvl, xp, fillColor) => {
     const need = getSkillXpToNext(lvl);
@@ -1529,7 +1547,8 @@ function renderInventoryUI() {
           const def = ITEMS[id];
           if (!def) return '';
           if (def.category === 'consumable') {
-            return `<button class="inv-slot usable" data-use-item="${id}" title="${def.name} (+${def.healHp} ❤️)">
+            const useTitle = `${def.name}${def.healHp ? ` (+${def.healHp} ❤️)` : ''}`;
+            return `<button class="inv-slot usable" data-use-item="${id}" title="${useTitle}">
               <span class="inv-slot-qty">${qty}</span>
               <span class="inv-slot-icon">${def.icon}</span>
               <span class="inv-slot-name">${def.name}</span>
@@ -1891,7 +1910,7 @@ function openNpcModal(npc, feedback = null) {
       ? `<strong>En Depósito:</strong> ` + depotEntries.map(([id, q]) => `${ITEMS[id]?.icon || ''} ${ITEMS[id]?.name || id} ×${q}`).join(' · ')
       : '<em>Tu Depósito está vacío.</em>';
   } else if (npc.id === 'npc_alchemist') {
-    descEl.textContent = `Tengo pociones frescas y compro bayas, hongos, juncos, carne y aguijones de escorpión.${ecoLine}`;
+    descEl.textContent = `Tengo pociones frescas, antídotos contra veneno y toxina para el arma; también enseño a prepararlos. Compro bayas, hongos, juncos, carne y aguijones de escorpión.${ecoLine}`;
     const alchIds = ['bayas', 'hongo', 'junco', 'carne', 'aguijon_escorpion'];
     const prev = getDynamicSellPreview(state.inventory, alchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -1902,6 +1921,8 @@ function openNpcModal(npc, feedback = null) {
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — ${priceTag(10)} 💰${stockTag('pocion_vida')}`, run: () => buyShopWithRep('pocion_vida', 10, settlement, 'pocion_vida') },
       { label: `🔮 Comprar Báculo Elemental — ${priceTag(14)} 💰${stockTag('baculo_elemental')}`, run: () => buyShopWithRep('baculo_elemental', 14, settlement, 'baculo_elemental') },
       { label: `🌿 Comprar Vara de Savia — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `💊 Comprar Antídoto (corta cualquier veneno) — ${priceTag(12)} 💰`, run: () => buyFromNpc(state.inventory, 'antidoto', priceTag(12)) },
+      { label: `🧴 Comprar Toxina de Escorpión (baña tu arma 60 s) — ${priceTag(18)} 💰`, run: () => buyFromNpc(state.inventory, 'toxina_escorpion', priceTag(18)) },
       ...(!state.player.knownSpells?.includes('chispa') ? [{
         label: '⚡ Aprender Hechizo: Chispa Arcana (Báculo) — 10 💰',
         run: () => learnAbilityFromNpc('chispa', 10)
@@ -1919,6 +1940,26 @@ function openNpcModal(npc, feedback = null) {
           ensurePlayerSkills(state.player);
           if (!state.player.knownRecipes.includes('pocion_vida')) state.player.knownRecipes.push('pocion_vida');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('antidoto') ? [{
+        label: '📖 Aprender Receta: Antídoto — 8 💰',
+        run: () => {
+          if (state.inventory.gold < 8) return { ok: false, msg: 'Necesitás 8 monedas de oro.' };
+          state.inventory.gold -= 8;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('antidoto')) state.player.knownRecipes.push('antidoto');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricar 💊 Antídoto desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('toxina_escorpion') ? [{
+        label: '📖 Aprender Receta: Toxina de Escorpión — 14 💰',
+        run: () => {
+          if (state.inventory.gold < 14) return { ok: false, msg: 'Necesitás 14 monedas de oro.' };
+          state.inventory.gold -= 14;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('toxina_escorpion')) state.player.knownRecipes.push('toxina_escorpion');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricar 🧴 Toxina de Escorpión desde 🔨 Crafteo.' };
         }
       }] : [])
     ];
@@ -2222,6 +2263,7 @@ function openNpcModal(npc, feedback = null) {
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — ${priceTag(10)} 💰${stockTag('pocion_vida')}`, run: () => buyShopWithRep('pocion_vida', 10, settlement, 'pocion_vida') },
       { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — ${priceTag(11)} 💰${stockTag('nectar_elfico')}`, run: () => buyShopWithRep('nectar_elfico', 11, settlement, 'nectar_elfico') },
       { label: `🌿 Comprar Vara de Savia (Druida) — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `💊 Comprar Antídoto (corta cualquier veneno) — ${priceTag(12)} 💰`, run: () => buyFromNpc(state.inventory, 'antidoto', priceTag(12)) },
       ...(!state.player.knownSpells?.includes('espinas_vivas') ? [{
         label: '🌿 Aprender Hechizo: Látigo de Espinas (Vara) — 14 💰',
         run: () => learnAbilityFromNpc('espinas_vivas', 14)
@@ -2696,6 +2738,26 @@ function updateZonePill() {
   }
 }
 
+/** Píldora del HUD con el veneno activo: nombre, segundos restantes y debuffs. */
+function updatePoisonPill() {
+  const pill = document.getElementById('poisonPill');
+  const txt = document.getElementById('poisonText');
+  const miniHpFill = document.getElementById('miniHpFill');
+  if (!pill || !txt) return;
+  const active = state.viewMode === 'local' ? getActivePoison(state.player) : null;
+  if (!active) {
+    pill.classList.add('hidden');
+    if (miniHpFill) miniHpFill.style.background = '#ef4444';
+    return;
+  }
+  txt.textContent = `🧪 ${poisonStatusText(state.player)}`;
+  pill.style.borderColor = active.color;
+  pill.style.color = active.color;
+  pill.classList.remove('hidden');
+  // La barra de vida se tiñe del color del veneno mientras dura.
+  if (miniHpFill) miniHpFill.style.background = active.color;
+}
+
 function hasLineOfSight(x0, y0, x1, y1, townLayout) {
   let cx = x0;
   let cy = y0;
@@ -2868,43 +2930,15 @@ function performAttackAction(isAuto = false) {
 
   if (!res.killed) {
     addLog(`Golpeaste a ${res.name} (-${dmg} ❤️, queda ${res.hp}/${res.maxHp}).`, 'info');
+    // Toxina de escorpión en el arma: el golpe envenena a la criatura (se renueva, no se acumula).
+    const wpn = getActiveWeaponPoison(state.player, now);
+    if (wpn) {
+      const cp = applyCreaturePoison(target, now);
+      spawnFloatingText('🧴 Envenenado', '#4ade80');
+      addLog(`🧴 La ${wpn.name.toLowerCase()} envenena a ${res.name} (${cp.renewed ? 'renovado' : '3 ❤️ cada 2 s durante 8 s'}).`, 'info');
+    }
   } else {
-    const parts = [`+${res.xp} XP`];
-    if (res.goldDrop > 0) {
-      state.inventory.gold += res.goldDrop;
-      parts.push(`+${res.goldDrop} 💰`);
-    }
-    for (const item of res.lootItems) {
-      addItem(state.inventory.bag, item.id, item.qty);
-      const def = ITEMS[item.id];
-      if (def) parts.push(`+${item.qty} ${def.icon} ${def.name}`);
-    }
-    state.player.targetAnimalId = null;
-    if (target.species === 'orc_warrior' || target.species === 'orc_shaman' || target.species === 'orc_warchief') {
-      ensurePlayerSkills(state.player);
-      state.player.orcsSlain = (state.player.orcsSlain || 0) + 1;
-      if (target.species === 'orc_warchief') {
-        ensureQuestState(state.player).stats.warchiefSlain += 1;
-      }
-      adjustFactionRep('humans', 3);
-      adjustFactionRep('elves', 3);
-      adjustFactionRep('dwarves', 3);
-      adjustFactionRep('orcs', -5);
-      parts.push('+3 Rep Aliada');
-    } else if (target.species === 'wolf') {
-      ensureQuestState(state.player).stats.wolvesSlain += 1;
-    }
-    renderQuestsDrawer();
-    const lvlRes = grantXp(state.player, res.xp);
-    const msg = `Derrotaste a ${res.name}: ${parts.join(', ')}`;
-    addLog(msg, 'look');
-    showToast(msg);
-    if (lvlRes.leveledUp) {
-      spawnFloatingText(`⭐ ¡Nivel ${lvlRes.level}!`, '#fde047');
-      addLog(`¡Subiste al Nivel ${lvlRes.level}! (+15 HP máx. y más daño)`, 'look');
-    }
-    persistGameQuietly();
-    renderInventoryUI();
+    awardFaunaKill(res, target.id);
   }
   render();
 }
@@ -3419,13 +3453,84 @@ function stepAlongAutoGoal(goalTx, goalTy, goalKey) {
   return ok;
 }
 
+/** Respawn en el templo tras caer en combate o por veneno (cura el veneno al despertar). */
+function handlePlayerDeath(reason = 'combate') {
+  // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
+  const rp = state.player.respawnPoint;
+  if (rp) {
+    state.localOrigin = { lat: rp.lat, lon: rp.lon };
+    state.player.coord = { lat: rp.lat, lon: rp.lon };
+    state.player.subFloor = rp.subFloor || 0;
+  } else {
+    state.player.subFloor = 0;
+    state.player.coord = { ...state.localOrigin };
+  }
+  state.player.x = 0;
+  state.player.y = 0;
+  state.player.walkTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.hp = state.player.maxHp;
+  state.player.stamina = state.player.maxStamina;
+  state.player.poison = null;
+  state.player.weaponPoison = null;
+  resetTowns();
+  resetLocalSettlements();
+  const destName = rp ? `el Templo de ${rp.townName}` : 'el punto inicial';
+  spawnFloatingText('⛪ Despertaste en Templo', '#fde047');
+  showToast(reason === 'veneno' ? `El veneno te tumbó — despertaste en ${destName}` : `Caíste en combate — despertaste en ${destName}`);
+  addLog(reason === 'veneno'
+    ? `☠️ El veneno te tumbó y despertaste recuperado en ${destName}.`
+    : `Caíste en combate y despertaste recuperado en ${destName}.`, 'warn');
+  renderInventoryUI();
+}
+/** Entrega XP, oro, botín y reputación por una criatura muerta (golpe directo o veneno). */
+function awardFaunaKill(res, animalId = null) {
+  if (!res || !res.killed) return;
+  const parts = [`+${res.xp} XP`];
+  if (res.goldDrop > 0) {
+    state.inventory.gold += res.goldDrop;
+    parts.push(`+${res.goldDrop} 💰`);
+  }
+  for (const item of res.lootItems) {
+    addItem(state.inventory.bag, item.id, item.qty);
+    const def = ITEMS[item.id];
+    if (def) parts.push(`+${item.qty} ${def.icon} ${def.name}`);
+  }
+  if (!animalId || state.player.targetAnimalId === animalId) state.player.targetAnimalId = null;
+  if (res.species === 'orc_warrior' || res.species === 'orc_shaman' || res.species === 'orc_warchief') {
+    ensurePlayerSkills(state.player);
+    state.player.orcsSlain = (state.player.orcsSlain || 0) + 1;
+    if (res.species === 'orc_warchief') {
+      ensureQuestState(state.player).stats.warchiefSlain += 1;
+    }
+    adjustFactionRep('humans', 3);
+    adjustFactionRep('elves', 3);
+    adjustFactionRep('dwarves', 3);
+    adjustFactionRep('orcs', -5);
+    parts.push('+3 Rep Aliada');
+  } else if (res.species === 'wolf') {
+    ensureQuestState(state.player).stats.wolvesSlain += 1;
+  }
+  renderQuestsDrawer();
+  const lvlRes = grantXp(state.player, res.xp);
+  const msg = `Derrotaste a ${res.name}: ${parts.join(', ')}`;
+  addLog(msg, 'look');
+  showToast(msg);
+  if (lvlRes.leveledUp) {
+    spawnFloatingText(`⭐ ¡Nivel ${lvlRes.level}!`, '#fde047');
+    addLog(`¡Subiste al Nivel ${lvlRes.level}! (+15 HP máx. y más daño)`, 'look');
+  }
+  persistGameQuietly();
+  renderInventoryUI();
+}
 function tick(now) {
   animId = requestAnimationFrame(tick);
   if (now - lastTick < 75) {
     if (state.viewMode === 'local') {
       // Un redibujo extra tras el paso garantiza que la pose neutra quede dibujada.
       const pMoving = typeof state.player.moveAnimStart === 'number' && (now - state.player.moveAnimStart) < (state.player.moveAnimMs || 150) + 90;
-      const hasEffects = state.projectiles.length > 0 || state.floatingTexts.length > 0 || (state.groundFx && state.groundFx.length > 0);
+      const poisonActive = Boolean(state.player.poison && now < state.player.poison.expiresAt);
+      const hasEffects = state.projectiles.length > 0 || state.floatingTexts.length > 0 || (state.groundFx && state.groundFx.length > 0) || poisonActive;
       if (pMoving || hasEffects || isCharacterLayerTransitionActive(state.player)) {
         render();
       } else if (now < localMotionUntil && now - lastSmoothRender >= 30) {
@@ -3495,12 +3600,20 @@ function tick(now) {
       faunaMoved = fRes.anyMoved;
       if (fRes.anyMoved) localMotionUntil = Math.max(localMotionUntil, now + (fRes.animMs || 260) + 80);
       if (fRes.events && fRes.events.length) {
-        for (const ev of fRes.events) if (ev.log) addLog(ev.log, 'warn');
+        for (const ev of fRes.events) {
+          if (ev.type === 'poisonTick') {
+            addLog(`🧪 El veneno hace efecto en ${ev.res.name} (-${ev.dmg} ❤️).`, 'info');
+          } else if (ev.type === 'poisonKill') {
+            addLog(`🧪 El veneno terminó con ${ev.res.name}.`, 'look');
+            awardFaunaKill(ev.res, ev.animalId);
+          } else if (ev.log) addLog(ev.log, 'warn');
+        }
       }
       if (fRes.playerHitDamage > 0) {
         const totalDef = getPlayerDefense(state.inventory)
           + getShieldDefenseBonus(state.player, state.inventory)
-          + getStanceDefenseBonus(state.player, state.inventory);
+          + getStanceDefenseBonus(state.player, state.inventory)
+          - getPoisonDefensePenalty(state.player, now);
         const netDmg = getIncomingDamage(fRes.playerHitDamage, totalDef);
         if (state.inventory.equippedShield || state.inventory.equippedArmor === 'escudo_madera') {
           const shRes = grantSkillXp(state.player, 'shield', 5);
@@ -3511,31 +3624,49 @@ function tick(now) {
         spawnFloatingText(`-${netDmg} ❤️`, '#ef4444', { combat: true });
         addLog(`${fRes.attackerName} te atacó (-${netDmg} ❤️).`, 'warn');
         faunaMoved = true;
-        if (state.player.hp <= 0) {
-          // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
-          const rp = state.player.respawnPoint;
-          if (rp) {
-            state.localOrigin = { lat: rp.lat, lon: rp.lon };
-            state.player.coord = { lat: rp.lat, lon: rp.lon };
-            state.player.subFloor = rp.subFloor || 0;
-          } else {
-            state.player.subFloor = 0;
-            state.player.coord = { ...state.localOrigin };
+        // Veneno del atacante (serpiente / araña / escorpión): una tirada por mordisco, sin acumularse.
+        if (fRes.attackerPoison && state.player.hp > 0) {
+          const pDef = POISONS[fRes.attackerPoison];
+          if (pDef && Math.random() < pDef.chance) {
+            const pRes = applyPoison(state.player, pDef.id, now, fRes.attackerName);
+            if (pRes.applied && pRes.renewed) {
+              spawnFloatingText(`${pDef.icon} ${pDef.name} renovado`, pDef.color);
+              addLog(`🧪 ${fRes.attackerName} renovó tu ${pDef.name.toLowerCase()} (${Math.round(pDef.durationMs / 1000)} s más).`, 'warn');
+            } else if (pRes.applied) {
+              spawnFloatingText(`${pDef.icon} ¡Envenenado!`, pDef.color);
+              const extra = `${pDef.defDown ? ` y -${pDef.defDown} 🛡️` : ''}${pDef.stepSlow ? ` y -${Math.round(pDef.stepSlow * 100)}% de paso` : ''}`;
+              addLog(`🧪 ¡${fRes.attackerName} te envenenó! ${pDef.name}: ${describePoison(pDef)}${extra}.`, 'warn');
+              if (pRes.upgraded) addLog(`☠️ El ${pDef.name.toLowerCase()} es más fuerte y reemplazó al veneno anterior.`, 'warn');
+            } else if (pRes.ignored) {
+              addLog(`🧪 El ${pDef.name.toLowerCase()} de ${fRes.attackerName} no te afecta: ya tenés un veneno más fuerte.`, 'info');
+            }
+            faunaMoved = true;
           }
-          state.player.x = 0;
-          state.player.y = 0;
-          state.player.walkTarget = null;
-          state.player.targetAnimalId = null;
-          state.player.hp = state.player.maxHp;
-          state.player.stamina = state.player.maxStamina;
-          resetTowns();
-          resetLocalSettlements();
-          const destName = rp ? `el Templo de ${rp.townName}` : 'el punto inicial';
-          spawnFloatingText('⛪ Despertaste en Templo', '#fde047');
-          showToast(`Caíste en combate — despertaste en ${destName}`);
-          addLog(`Caíste en combate y despertaste recuperado en ${destName}.`, 'warn');
-          renderInventoryUI();
         }
+        if (state.player.hp <= 0) {
+          handlePlayerDeath('combate');
+        }
+      }
+    }
+    // Veneno del jugador: ticks de daño, vencimiento y pausa junto a una fogata (no lo cura).
+    const onCampfire = Boolean(state.campfire && now < state.campfire.expiresAt && state.player.x === state.campfire.tx && state.player.y === state.campfire.ty);
+    const pEvent = tickPoison(state.player, now, { paused: onCampfire });
+    if (pEvent) {
+      if (pEvent.type === 'tick') {
+        state.player.hp = Math.max(0, state.player.hp - pEvent.dmg);
+        spawnFloatingText(`-${pEvent.dmg} 🧪`, '#4ade80', { combat: true });
+        addLog(`🧪 ${pEvent.name}: -${pEvent.dmg} ❤️ (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'warn');
+        faunaMoved = true;
+        if (state.player.hp <= 0) {
+          handlePlayerDeath('veneno');
+        }
+      } else if (pEvent.type === 'expired') {
+        spawnFloatingText(`💧 ${pEvent.name} se disipó`, '#86efac');
+        addLog(`💧 Se te pasó el ${pEvent.name.toLowerCase()}.`, 'info');
+        faunaMoved = true;
+      } else if (pEvent.type === 'paused') {
+        addLog(`🔥 Junto a la fogata el ${pEvent.name.toLowerCase()} no te hace daño (la fogata lo calma, no lo cura: le quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'info');
+        faunaMoved = true;
       }
     }
     if (state.showFactions) {
@@ -3560,7 +3691,8 @@ function tick(now) {
 
   let walkedThisTick = false;
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
-  const walkSlowMult = 1 + getArmorWeightSlow(state.inventory);
+  // El veneno de araña suma un 12% de lentitud mientras está activo.
+  const walkSlowMult = 1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now);
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
@@ -4248,7 +4380,8 @@ function openRadialPickerModal(slotKey) {
     for (const [id, q] of Object.entries(inv.bag)) {
       const def = ITEMS[id];
       if (def && def.category === 'consumable' && q > 0) {
-        options.push({ id, icon: def.icon, name: `${def.name} (×${q})`, desc: `+${def.healHp || 0} ❤️${def.feedHunger ? ` · +${def.feedHunger} 🍖` : ''}` });
+        const cDesc = def.curePoison ? '🧪 Corta cualquier veneno al instante' : def.weaponPoison ? '🧴 Envenena tu arma 60 s' : `+${def.healHp || 0} ❤️${def.feedHunger ? ` · +${def.feedHunger} 🍖` : ''}`;
+        options.push({ id, icon: def.icon, name: `${def.name} (×${q})`, desc: cDesc });
       }
     }
   }
@@ -4414,6 +4547,8 @@ function openItemInspectModal(itemId) {
   if (def.defense) stats.push(`🛡️ +${def.defense} Defensa`);
   if (def.healHp) stats.push(`❤️ +${def.healHp} Vida`);
   if (def.feedHunger) stats.push(`🍖 +${def.feedHunger} Saciedad`);
+  if (def.curePoison) stats.push('🧪 Corta cualquier veneno');
+  if (def.weaponPoison) stats.push('🧴 Envenena el arma 60 s');
   if (def.usesAmmo) stats.push('🏹 Usa Flechas');
   if (def.basicSpellName) stats.push(`✨ Básico: ${def.basicSpellName} (2✨)`);
   if (def.sellPrice) stats.push(`💰 Valor: ${def.sellPrice}`);

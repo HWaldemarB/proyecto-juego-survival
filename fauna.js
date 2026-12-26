@@ -3,6 +3,7 @@ import { metersToLatLon } from './coords.js';
 import { hash2 } from './noise.js';
 import { sampleLocalTile } from './worldGen.js';
 import { ZONE_MAX_LEVEL, getOrcCampChance, getOrcCampRoster, getSpeciesLevel, getZoneAt, getZoneRoster } from './zones.js';
+import { tickCreaturePoison } from './poison.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -63,6 +64,7 @@ export const FAUNA_SPECIES = {
     xp: 16,
     hostile: true,
     retaliates: true,
+    poison: 'snake',
     loot: [{ id: 'colmillo', qty: 1, chance: 0.75 }],
     biomes: ['Pantano / Humedal', 'Bosque Húmedo', 'Selva Tropical', 'Matorral Seco', 'Sabana']
   },
@@ -189,6 +191,7 @@ export const FAUNA_SPECIES = {
     xp: 40,
     hostile: true,
     retaliates: true,
+    poison: 'spider',
     loot: [
       { id: 'seda_arana', qty: 1, chance: 0.8 },
       { id: 'colmillo', qty: 1, chance: 0.35 }
@@ -238,6 +241,7 @@ export const FAUNA_SPECIES = {
     xp: 78,
     hostile: true,
     retaliates: true,
+    poison: 'scorpion',
     loot: [
       { id: 'aguijon_escorpion', qty: 1, chance: 0.85 },
       { id: 'colmillo', qty: 1, chance: 0.3 }
@@ -1255,6 +1259,9 @@ function actChaseFauna(state, a, ai, sp, now, ctx, dist) {
       a.nextAttackAt = now + (ai.attackMs || 1850);
       ctx.res.playerHitDamage += (a.atk ?? sp.atk);
       ctx.res.attackerName = faunaName(a);
+      // Veneno del atacante (serpiente, araña, escorpión): main.js decide la tirada y lo aplica.
+      ctx.res.attackerPoison = sp.poison || null;
+      ctx.res.attackerSpecies = a.species;
       setFaunaAlert(a, '💢', '#f87171', 450, now);
       markFaunaMoved(ctx, 120);
     }
@@ -1396,7 +1403,7 @@ function actFauna(state, a, now, ctx) {
 
 export function updateFauna(state, now, inSafeTown = false, townLayout = null, isNight = false) {
   const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
-  const res = { anyMoved: false, playerHitDamage: 0, attackerName: '', animMs: 0, events: [] };
+  const res = { anyMoved: false, playerHitDamage: 0, attackerName: '', attackerPoison: null, attackerSpecies: null, animMs: 0, events: [] };
   const ctx = {
     res,
     px: state.player.x,
@@ -1408,6 +1415,25 @@ export function updateFauna(state, now, inSafeTown = false, townLayout = null, i
     campActive: Boolean(state.campfire && now < state.campfire.expiresAt),
     campfire: state.campfire || null
   };
+  // 0) Veneno sobre criaturas (Toxina de escorpión): el daño por ticks corre antes de que piensen o actúen.
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a.hp <= 0 || !a.poison) continue;
+    const pv = tickCreaturePoison(a, now);
+    if (!pv) continue;
+    if (pv.type === 'expired') {
+      setFaunaAlert(a, '💧', '#a3e635', 450, now);
+      res.anyMoved = true;
+      continue;
+    }
+    if (pv.type === 'tick') {
+      const out = damageAnimal(a, pv.dmg, state.player?.level ?? null);
+      setFaunaAlert(a, `-${pv.dmg} 🧪`, '#4ade80', 700, now);
+      res.anyMoved = true;
+      if (res.animMs < 200) res.animMs = 200;
+      res.events.push({ type: out.killed ? 'poisonKill' : 'poisonTick', dmg: pv.dmg, animalId: a.id, res: out });
+    }
+  }
   // 1) Decisiones: quién te ve, quién te recuerda, quién se repliega o huye.
   for (let i = 0; i < list.length; i++) {
     const a = list[i];

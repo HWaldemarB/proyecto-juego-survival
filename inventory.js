@@ -3,6 +3,7 @@
  */
 import { isNodeCompatibleWithTile } from './worldState.js';
 import { ensurePlayerSkills, grantTradeXp } from './player.js';
+import { curePoison, getActivePoison, getActiveWeaponPoison, applyWeaponPoison, WEAPON_VENOM } from './poison.js';
 
 export const ITEMS = {
   ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', sellPrice: 1 },
@@ -87,6 +88,10 @@ export const ITEMS = {
   piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
   seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
   aguijon_escorpion: { id: 'aguijon_escorpion', name: 'Aguijón de Escorpión', icon: '🦂', category: 'material', desc: 'Aguijón grueso del escorpión gigante; los alquimistas lo buscan para sus venenos.', sellPrice: 16 }
+  ,
+  /* ---------- Alquimia de venenos: antídoto y toxina para el arma ---------- */
+  antidoto: { id: 'antidoto', name: 'Antídoto', icon: '💊', category: 'consumable', curePoison: true, desc: 'Contraveneno de alquimia: corta al instante cualquier veneno (serpiente, araña o escorpión). Se enseña en la Botica de Lyra.', sellPrice: 8 },
+  toxina_escorpion: { id: 'toxina_escorpion', name: 'Toxina de Escorpión', icon: '🧴', category: 'consumable', weaponPoison: true, desc: 'Baña tu arma durante 60 s: cada golpe envenena a la criatura (3 ❤️ cada 2 s durante 8 s, sin acumularse).', sellPrice: 10 }
 };
 
 export const CRAFT_RECIPES = [
@@ -263,6 +268,26 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Lyra o Sylva (10 💰)',
     desc: 'Restaura +40 ❤️ (+2/Nv. Alquimia)',
     cost: { bayas: 2, hongo: 1, junco: 1 }
+  },
+  {
+    id: 'antidoto',
+    name: 'Antídoto',
+    icon: '💊',
+    trade: 'alchemy',
+    repeatable: true,
+    teacherHint: 'Aprendible con Lyra en la Botica de Puerto Alba (8 💰)',
+    desc: 'Contraveneno: corta cualquier veneno al instante',
+    cost: { hongo: 2, junco: 2, bayas: 1 }
+  },
+  {
+    id: 'toxina_escorpion',
+    name: 'Toxina de Escorpión',
+    icon: '🧴',
+    trade: 'alchemy',
+    repeatable: true,
+    teacherHint: 'Aprendible con Lyra en la Botica de Puerto Alba (14 💰)',
+    desc: 'Baña el arma 60 s: cada golpe envenena a la criatura',
+    cost: { aguijon_escorpion: 1, hongo: 1, bayas: 1 }
   },
   {
     id: 'carne_asada',
@@ -965,6 +990,28 @@ export function consumeItem(inv, player, itemId) {
   }
   if (getItemCount(inv.bag, itemId) <= 0) {
     return { ok: false, msg: `No tenés ${def.name}` };
+  }
+  // Antídoto: sólo sirve si estás envenenado (no cura heridas ni saciedad).
+  if (def.curePoison) {
+    const now = performance.now();
+    const active = getActivePoison(player, now);
+    if (!active) {
+      return { ok: false, msg: 'No estás envenenado — guardá el antídoto para cuando lo necesites' };
+    }
+    const cured = curePoison(player);
+    removeItem(inv.bag, itemId, 1);
+    return { ok: true, curedPoison: cured ? cured.id : true, msg: `Usaste ${def.icon} ${def.name}: se te pasó el ${cured ? cured.name.toLowerCase() : 'veneno'}` };
+  }
+  // Toxina: baña el arma para envenenar criaturas durante 60 s.
+  if (def.weaponPoison) {
+    const now = performance.now();
+    const cur = getActiveWeaponPoison(player, now);
+    if (cur) {
+      return { ok: false, msg: `Tu arma ya está envenenada (quedan ${Math.ceil(cur.remainingMs / 1000)} s)` };
+    }
+    removeItem(inv.bag, itemId, 1);
+    applyWeaponPoison(player, now);
+    return { ok: true, weaponPoisoned: true, msg: `Bañaste tu arma con ${def.icon} ${def.name}: ${Math.round(WEAPON_VENOM.durationMs / 1000)} s de veneno en cada golpe` };
   }
   const canFeed = (def.feedHunger || 0) > 0 && (player.hunger ?? 100) < (player.maxHunger ?? 100);
   const manaGain = def.restoreMana || 0;

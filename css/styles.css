@@ -909,6 +909,32 @@ html, body {
   backdrop-filter: blur(6px);
 }
 
+/* Veneno activo: píldora verde que late suave sobre el HUD */
+.poison-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(6, 78, 59, 0.9);
+  border: 1px solid #4ade80;
+  color: #4ade80;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  max-width: 100%;
+  backdrop-filter: blur(6px);
+  animation: poisonPulse 1.4s ease-in-out infinite;
+}
+@keyframes poisonPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.0); }
+  50% { box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.28); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poison-pill { animation: none; }
+}
+
 .target-close {
   border: none;
   background: rgba(0, 0, 0, 0.35);
