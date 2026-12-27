@@ -44,6 +44,7 @@ export const SPECIES_LEVEL = {
   boar: 3,
   gator: 4,
   camel: 4,
+  wild_horse: 3,
   goat: 5,
   wolf: 5,
   // Nv.7–13: bosque profundo y montaña.
@@ -81,8 +82,8 @@ export const ZONE_BANDS = {
   humans_town: {
     icon: '⚓',
     rosters: [
-      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin'],
-      ['snake', 'boar', 'wolf_thin', 'gator', 'wolf'],
+      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin', 'wild_horse'],
+      ['snake', 'boar', 'wolf_thin', 'wild_horse', 'gator', 'wolf'],
       ['gator', 'wolf', 'spider', 'boar']
     ]
   },

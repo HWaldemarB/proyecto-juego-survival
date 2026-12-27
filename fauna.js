@@ -10,6 +10,31 @@ import { ENDGAME_ZONES } from './endgame.js';
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
  */
 export const FAUNA_SPECIES = {
+  /* Caballo salvaje (monturas v1): presa de la campiña y los campos.
+     Herido y agotado se deja acercar: con un lazo de cuero (Curtiembre) y una
+     montura de cuero se lo doma como montura. */
+  wild_horse: {
+    id: 'fa_caballo_salvaje',
+    name: 'Caballo salvaje',
+    temperament: 'Asustadizo',
+    habitat: 'land',
+    maxHp: 30,
+    atk: 0,
+    xp: 14,
+    hostile: false,
+    retaliates: false,
+    loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
+    biomes: ['Pradera / Pampa', 'Estepa Templada', 'Bosque Templado', 'Matorral Seco', 'Sabana'],
+    capturable: {
+      mount: 'wildhorse',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.45,
+      hpBonus: 0.35,
+      hpMaxRatio: 0.35,
+      exhaustedRatio: 0.35
+    }
+  },
   deer: {
     id: 'fa_ciervo',
     name: 'Ciervo del bosque',
@@ -123,7 +148,16 @@ export const FAUNA_SPECIES = {
     hostile: false,
     retaliates: false,
     loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
-    biomes: ['Desierto Árido', 'Sabana']
+    biomes: ['Desierto Árido', 'Sabana'],
+    capturable: {
+      mount: 'camel',
+      lure: 'cebo_grano',
+      mountItem: 'montura_cuero',
+      baseChance: 0.5,
+      hpBonus: 0.3,
+      hpMaxRatio: 0.35,
+      exhaustedRatio: 0.35
+    }
   },
   crab: {
     id: 'fa_cangrejo',
@@ -425,6 +459,7 @@ export const FAUNA_SPECIES = {
  *  flee / fleeRadius / steps / stepMs / hideMs: huida de la fauna pasiva
  */
 export const FAUNA_AI = {
+  wild_horse: { kind: 'prey', flee: 'run', fleeRadius: 3.4, stepMs: 520, steps: 4 },
   deer: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
   goat: { kind: 'prey', flee: 'run', fleeRadius: 3.2, stepMs: 540, steps: 4 },
   camel: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 640, steps: 3 },
@@ -1141,6 +1176,70 @@ export function describeFauna(animal) {
   return `Ves ${faunaName(animal)} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
 
+/**
+ * Saca del mundo a una criatura domada (montura capturada): deja de estar en el chunk y
+ * queda registrada en deadFauna para que no vuelva a nacer enseguida en el mismo lugar.
+ */
+export function captureFaunaAnimal(animal, respawnMinutes = 480) {
+  if (!animal) return false;
+  const chunk = faunaChunks.get(animal.chunkKey);
+  if (chunk) {
+    const idx = chunk.indexOf(animal);
+    if (idx !== -1) chunk.splice(idx, 1);
+  }
+  animal.hp = 0;
+  animal.captured = true;
+  if (faunaWorldProvider) {
+    const ctx = faunaWorldProvider();
+    if (ctx?.worldState?.deadFauna) {
+      ctx.worldState.deadFauna[animal.id] = { killedAt: ctx.totalMinutes ?? 0, respawnMinutes };
+    }
+  }
+  return true;
+}
+
+/**
+ * Suelta una criatura cerca del jugador (modo de prueba / eventos). La coloca en un tile
+ * terrestre libre a pocos pasos y, si se pide hpRatio, nace herida (y agotada si corresponde).
+ */
+export function spawnFaunaNear(origin, px, py, speciesKey, opts = {}) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  if (!sp || !origin) return null;
+  const r = opts.radius || 3;
+  let spot = null;
+  for (let tries = 0; tries < 24 && !spot; tries++) {
+    const ang = Math.random() * Math.PI * 2;
+    const d = 1.6 + Math.random() * (r - 1.6);
+    const tx = Math.round(px + Math.cos(ang) * d);
+    const ty = Math.round(py + Math.sin(ang) * d);
+    if (townLayoutAtTile(origin, tx, ty)) continue;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const tile = sampleLocalTile(ll.lat, ll.lon);
+    if (tile.elev <= 0 || tile.isRiver || tile.isLake) continue;
+    if (!isTileValidForSpecies(tile, speciesKey)) continue;
+    spot = { tx, ty };
+  }
+  if (!spot) return null;
+  const cx = Math.floor(spot.tx / CHUNK_SIZE);
+  const cy = Math.floor(spot.ty / CHUNK_SIZE);
+  const list = seedChunk(cx, cy, origin);
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const animal = makeFaunaAnimal(speciesKey, {
+    id: `spawn_${speciesKey}_${Math.round(now)}_${Math.floor(Math.random() * 9999)}`,
+    chunkKey: `${cx},${cy}`,
+    tx: spot.tx,
+    ty: spot.ty,
+    homeTx: spot.tx,
+    homeTy: spot.ty,
+    dir: 'S',
+    nextMoveAt: now + 2500,
+    fleeCooldownUntil: now + 20000,
+    ...(opts.hpRatio ? { hp: Math.max(1, Math.round(sp.maxHp * opts.hpRatio)) } : {})
+  });
+  list.push(animal);
+  return animal;
+}
+
 // ---------------------------------------------------------------------------
 // IA de la fauna: máquina de estados simple y legible, distinta por especie.
 // Estados: 'idle' (deambula o está en su puesto), 'chase' (persigue), 'return'
@@ -1449,10 +1548,25 @@ function findWoundedOrcAlly(a, ctx, ai) {
 }
 
 function thinkPreyFauna(a, ai, now, ctx, dist) {
+  const capDef = FAUNA_SPECIES[a.species]?.capturable || null;
+  // Criatura capturable herida a fondo: queda agotada. No huye, resopla en el lugar
+  // (se le puede acercar y usar el señuelo); si se la sigue golpeando puede caer.
+  const exhausted = Boolean(capDef) && a.hp > 0 && a.hp <= a.maxHp * (capDef.exhaustedRatio || 0.35);
+  a.exhausted = exhausted;
+  if (exhausted && a.aiState !== 'flee') {
+    if (!a.exhaustedAt) {
+      a.exhaustedAt = now;
+      setFaunaAlert(a, '😮‍💨 Agotado · usá el señuelo', '#fde68a', 1800, now);
+    }
+    a.nextMoveAt = Math.max(a.nextMoveAt || 0, now + 900);
+    return;
+  }
+  if (exhausted && a.aiState === 'flee') { a.aiState = 'idle'; a.nextMoveAt = now + 900; return; }
+  if (!exhausted) a.exhaustedAt = 0;
   if (a.aiState === 'flee') {
     if (now >= a.fleeUntil) {
       a.aiState = 'idle';
-      a.fleeCooldownUntil = now + 1500;
+      a.fleeCooldownUntil = now + (exhausted ? 3200 : 1500);
       if (ai.flee === 'hide') {
         a.hideUntil = now + (ai.hideMs || 3000);
         setFaunaAlert(a, '🦀 Se esconde', '#fca5a5', 1200, now);
@@ -1465,9 +1579,10 @@ function thinkPreyFauna(a, ai, now, ctx, dist) {
   if (a.hideUntil && now < a.hideUntil) return;
   const campThreat = ctx.campActive && Math.hypot(a.tx - ctx.campfire.tx, a.ty - ctx.campfire.ty) <= 4.2;
   const hurt = a.hp < a.maxHp;
-  if (dist <= (ai.fleeRadius || 3.5) || hurt || campThreat) {
+  const fleeRadius = exhausted ? 1.7 : (ai.fleeRadius || 3.5);
+  if (dist <= fleeRadius || hurt || campThreat) {
     a.aiState = 'flee';
-    a.fleeUntil = now + (ai.steps || 4) * (ai.stepMs || 500);
+    a.fleeUntil = now + (exhausted ? 2 : (ai.steps || 4)) * (ai.stepMs || 500);
     a.fleeIndex = 0;
     a.fleeFromX = campThreat ? ctx.campfire.tx : ctx.px;
     a.fleeFromY = campThreat ? ctx.campfire.ty : ctx.py;

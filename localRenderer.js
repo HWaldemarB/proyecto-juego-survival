@@ -53,14 +53,57 @@ import {
   drawTownWall,
   drawVillagerSprite,
   drawCaravanConvoy,
-  drawMerchantShip
+  drawMerchantShip,
+  drawMountSprite
 } from './spriteArt.js';
 
 import { drawCharacterAppearance } from './spriteVariants.js';
+import { MOUNT_SPECS, getActiveMount, isRidingMount } from './mounts.js';
 
 const spritePreviewVariant = typeof window !== 'undefined'
   ? new URLSearchParams(window.location.search).get('spritePreview')
   : null;
+
+// Montura en el mundo (caballo zaino, caballo salvaje domado, camello).
+// La base (0,0) es el piso: drawMountSprite dibuja la sombra y el sprite hacia arriba.
+function drawMountAt(ctx, baseX, baseY, tileSize, mount, dir = 'S') {
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  ctx.save();
+  ctx.translate(baseX, baseY);
+  drawMountSprite(ctx, spec.sprite, tileSize * 1.06, dir, 0);
+  ctx.restore();
+}
+
+/**
+ * Jugador en el mapa: a pie (drawCharacterAppearance) o cabalgando (montura + jinete).
+ * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
+ * encima, sin sombra ni nombre propios para no tapar la montura.
+ */
+function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance) {
+  if (!isRidingMount(state)) {
+    drawCharacterAppearance(ctx, cx, cy, tileSize, state.player, tile, isNight, activeAppearance);
+    return;
+  }
+  const mount = getActiveMount(state);
+  const p = state.player;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const animMs = p.moveAnimMs || 150;
+  const moving = typeof p.moveAnimStart === 'number' && now - p.moveAnimStart >= 0 && now - p.moveAnimStart < animMs;
+  const frame = moving ? (Number(p.steps) || 0) % 2 : 0;
+  const baseY = cy + tileSize * 0.20;
+  ctx.save();
+  ctx.translate(cx, baseY);
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  drawMountSprite(ctx, spec.sprite, tileSize * 1.08, p.dir || 'S', frame);
+  ctx.restore();
+  // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
+  // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
+  const dirR = p.dir || 'S';
+  const riderS = tileSize * 0.66;
+  const riderCy = baseY - tileSize * (dirR === 'S' || dirR === 'N' ? 0.60 : 0.68);
+  const riderDx = dirR === 'E' ? -tileSize * 0.05 : dirR === 'W' ? tileSize * 0.05 : 0;
+  drawCharacterAppearance(ctx, cx + riderDx, riderCy, riderS, p, tile, isNight, activeAppearance, { noShadow: true, noLabel: true });
+}
 
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
@@ -916,6 +959,14 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [esMacizo(tx, ty - 1), esMacizo(tx, ty + 1), esMacizo(tx + 1, ty), esMacizo(tx - 1, ty)],
               tile.tempC);
+          } else if (tTile.prop.indexOf('corral_') === 0) {
+            const qProp = (nx, ny) => {
+              const z = townLayout.tiles.get(`${nx},${ny}`);
+              return z ? z.prop : null;
+            };
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
+              [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
+              tile.tempC);
           } else {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
           }
@@ -952,8 +1003,16 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
         const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance);
         playerDrawn = true;
+      }
+      // Montura que espera afuera (comprada, capturada o llamada): se dibuja en su tile,
+      // en el orden de la fila, mirando al sur. Montada, la dibuja drawPlayerSprite.
+      if (!isUnderground && state.mounts && Array.isArray(state.mounts.owned)) {
+        const outMount = state.mounts.owned.find(m => m && m.where === 'out');
+        if (outMount && outMount.tx === tx && outMount.ty === ty) {
+          drawMountAt(ctx, screenX + tileSize * 0.5, screenY + tileSize * 0.86, tileSize, outMount, 'S');
+        }
       }
 
       if (!isUnderground && !tTile && tile.feature !== 'none') {
@@ -1037,7 +1096,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (!playerDrawn) {
     const centerTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
     const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-    drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, centerTile, isNight, activeAppearance);
+    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance);
   }
 
   const interpPos = (ent, currX, currY, prevX, prevY) => {
@@ -1122,7 +1181,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
       if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
           lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
-        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, q.tile, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance);
       }
     }
   }

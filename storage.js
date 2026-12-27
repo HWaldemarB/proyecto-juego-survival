@@ -18,6 +18,7 @@ export function buildSavePayload(state, factionState) {
     viewMode: state.viewMode,
     localOrigin: { ...state.localOrigin },
     anchoredShip: state.anchoredShip ? { ...state.anchoredShip } : null,
+    mounts: state.mounts ? JSON.parse(JSON.stringify(state.mounts)) : null,
     player: {
       name: state.player.name,
       appearance: state.player.appearance || 'base',

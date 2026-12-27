@@ -142,6 +142,12 @@ export const ITEMS = {
   bota_vieja: { id: 'bota_vieja', name: 'Bota Vieja', icon: '🥾', category: 'material', desc: 'Una bota sin par, verde de musgo.', sellPrice: 1 },
   lata_oxidada: { id: 'lata_oxidada', name: 'Lata Oxidada', icon: '🥫', category: 'material', desc: 'Lata herrumbrada del fondo del agua.', sellPrice: 1 },
   anillo_perdido: { id: 'anillo_perdido', name: 'Anillo Perdido', icon: '💍', category: 'material', desc: 'Anillo de oro con iniciales gastadas: alguien lo perdió hace años.', sellPrice: 25 },
+  /* ---------- Monturas (v1): señuelos, piezas de montura y mejoras ---------- */
+  lazo_cuero: { id: 'lazo_cuero', name: 'Lazo de Cuero', icon: '🪢', category: 'material', desc: 'Señuelo trenzado con cuero curtido y fibra. Se usa sobre un caballo salvaje agotado para domarlo (se gasta en el intento).', sellPrice: 14 },
+  cebo_grano: { id: 'cebo_grano', name: 'Cebo de Grano', icon: '🌾', category: 'material', desc: 'Puñado de bayas y juncos que atrae al camello errante. Se usa sobre un camello agotado para domarlo (se gasta en el intento).', sellPrice: 8 },
+  montura_cuero: { id: 'montura_cuero', name: 'Montura de Cuero', icon: '🐴', category: 'material', desc: 'Silla, cinchas y estribos de cuero. Hace falta para domar una criatura salvaje y para montarla.', sellPrice: 36 },
+  manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
+  herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
 };
 
 export const CRAFT_RECIPES = [
@@ -876,6 +882,53 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (35 💰)',
     desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 raros y 18% doble',
     cost: { madera: 2, tela_lino: 1, fibra_lino: 2 }
+  },
+  /* ---------- Monturas: señuelos y piezas fabricables ---------- */
+  {
+    id: 'lazo_cuero',
+    name: 'Lazo de Cuero',
+    icon: '🪢',
+    trade: 'leatherwork',
+    repeatable: true,
+    desc: 'Señuelo para domar caballos salvajes agotados',
+    cost: { cuero_curtido: 2, fibra_lino: 1 }
+  },
+  {
+    id: 'cebo_grano',
+    name: 'Cebo de Grano',
+    icon: '🌾',
+    trade: 'cooking',
+    repeatable: true,
+    desc: 'Cebo para domar camellos errantes agotados',
+    cost: { bayas: 2, junco: 1 }
+  },
+  {
+    id: 'montura_cuero',
+    name: 'Montura de Cuero',
+    icon: '🐴',
+    trade: 'leatherwork',
+    repeatable: true,
+    desc: 'Silla de cuero: necesaria para montar y para domar',
+    cost: { cuero_curtido: 3, cuero_endurecido: 1 }
+  },
+  {
+    id: 'manta_montar',
+    name: 'Manta de Montar',
+    icon: '🧣',
+    trade: 'textil',
+    repeatable: true,
+    desc: 'Mejora de montura: +4% de velocidad',
+    cost: { tela_algodon: 3, tela_lino: 1 }
+  },
+  {
+    id: 'herraduras',
+    name: 'Herraduras de Hierro',
+    icon: '🧲',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: true,
+    desc: 'Mejora de montura: +8% de velocidad',
+    cost: { lingote_hierro: 2 }
   }
 ];
 

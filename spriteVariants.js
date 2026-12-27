@@ -71,8 +71,11 @@ function getWalkStride(player, now = nowMs()) {
  * Acepta 'base' (Explorador) o una de las cuatro capas aprobadas.
  * Conserva el rumbo, las armas coherentes, la sombra, el daño y la interfaz.
  */
-export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appearance = 'base') {
+export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appearance = 'base', opts = null) {
   const archetype = APPEARANCE_VARIANT_SET.has(appearance) ? appearance : 'base';
+  // Opciones del que dibuja: al jinete montado no se le pinta sombra propia ni nombre.
+  const skipShadow = !!(opts && opts.noShadow);
+  const skipLabel = !!(opts && opts.noLabel);
   const dir = ['N', 'S', 'E', 'W'].includes(player.dir) ? player.dir : 'S';
   const isSide = dir === 'E' || dir === 'W';
   const safeSize = Math.max(1, s);
@@ -121,10 +124,12 @@ export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNigh
     ctx.ellipse(cx, cy + u * 3, u * 6.5, u * 2.5, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else {
+    if (!skipShadow) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
     ctx.ellipse(cx, cy + u * 4, isSide ? u * 4.8 : u * 5.5, u * 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    }
   }
 
   ctx.imageSmoothingEnabled = false;
@@ -142,6 +147,7 @@ export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNigh
   if (isNight) drawNightLantern(ctx, px, py, safeSize, dir, archetype);
   ctx.restore();
 
+  if (skipLabel) return;
   // Nombre y barra quedan siempre legibles, sin reflejarse con el personaje.
   ctx.save();
   const nameSize = Math.max(11, Math.round(safeSize * 0.28));

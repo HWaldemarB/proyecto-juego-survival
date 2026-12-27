@@ -934,6 +934,29 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .poison-pill { animation: none; }
 }
+/* Montura: píldora ámbar bajo el HUD (montado, esperando cerca o guardada en la caballeriza) */
+.mount-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(69, 26, 3, 0.92);
+  border: 1px solid #fbbf24;
+  color: #fbbf24;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  max-width: 100%;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.mount-pill.near { background: rgba(66, 32, 6, 0.92); border-color: #f59e0b; color: #fcd34d; }
+.mount-pill.stored { background: rgba(15, 23, 42, 0.9); border-color: #94a3b8; color: #cbd5e1; }
 
 .target-close {
   border: none;

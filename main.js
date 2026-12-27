@@ -13,7 +13,30 @@ import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
 import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
-import { FAUNA_SPECIES, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, updateFauna } from './fauna.js';
+import { FAUNA_SPECIES, captureFaunaAnimal, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, getVisibleFauna, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, spawnFaunaNear, updateFauna } from './fauna.js';
+import {
+  MOUNT_SPECS,
+  MOUNT_UPGRADES,
+  applyMountUpgrade,
+  attemptCapture,
+  buyStableHorse,
+  callMount,
+  canRideHere,
+  captureChance,
+  createMountState,
+  describeMountUpgrades,
+  ensureMountState,
+  findMountSpotNear,
+  getActiveMount,
+  getCaptureDef,
+  getMountSpeedFactor,
+  stableMountOnTravel,
+  getMountSpeedMult,
+  getStoredMounts,
+  isRidingMount,
+  mountStatusText,
+  storeActiveMount
+} from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
 import { ENDGAME_ZONES, LABYRINTH_REWARD, describeEndgameTile, getEndgameLayout, getEndgameTravelSpots, getEndgameZoneAt } from './endgame.js';
 import {
@@ -132,6 +155,7 @@ const state = {
   worldState: createWorldState(),
   campfire: null,
   anchoredShip: null,
+  mounts: createMountState(),
   localConvoys: [],
   pinnedConvoyId: null,
   compassTarget: null,
@@ -248,11 +272,17 @@ function ensureLocalViewUI() {
 }
 
 // Viaje rápido a una zona exclusiva de nivel alto (solo desde el panel de pruebas).
+function sendMountBackToStable() {
+  const m = stableMountOnTravel(state);
+  if (m) addLog(`${m.name} volvió sola a la caballeriza mientras no estabas.`, 'info');
+  return m;
+}
 function travelToEndgame(key) {
   const spot = getEndgameTravelSpots().find(sp => sp.key === key);
   if (!spot) return;
   ensureLocalViewUI();
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: spot.lat, lon: spot.lon };
   state.selected = { lat: spot.lat, lon: spot.lon };
   state.centerLat = spot.lat;
@@ -322,6 +352,7 @@ function returnFromEndgame() {
   }
   ensureLocalViewUI();
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: dest.lat, lon: dest.lon };
   state.selected = { lat: dest.lat, lon: dest.lon };
   state.centerLat = dest.lat;
@@ -371,9 +402,34 @@ function buildTestPanel() {
       <button class="btn" id="btnTravelLabyrinth" style="justify-content:flex-start;">🐂 Viajar a Laberinto de Minotauros</button>
       <button class="btn" id="btnTravelBack" style="justify-content:flex-start;">⛪ Volver al templo</button>
     </div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(167,139,250,.35);">
+      <div style="font-weight:700;color:#ddd6fe;font-size:12px;">🐎 Monturas</div>
+      <button class="btn" id="btnTestMountKit" style="justify-content:flex-start;">🎒 Darme señuelos y montura de cuero</button>
+      <button class="btn" id="btnTestWildHorse" style="justify-content:flex-start;">🐎 Atraer caballo salvaje agotado</button>
+    </div>
     <small id="testTravelHint" style="display:block;color:#fca5a5;margin-top:5px;"></small>
   `;
   host.insertAdjacentElement('afterend', box);
+  document.getElementById('btnTestMountKit').addEventListener('click', () => {
+    addItem(state.inventory.bag, 'lazo_cuero', 3);
+    addItem(state.inventory.bag, 'cebo_grano', 3);
+    addItem(state.inventory.bag, 'montura_cuero', 2);
+    addItem(state.inventory.bag, 'herraduras', 1);
+    addItem(state.inventory.bag, 'manta_montar', 1);
+    if (state.inventory.gold < 200) state.inventory.gold = 200;
+    addLog('Prueba: recibiste lazo de cuero ×3, cebo de grano ×3, montura de cuero ×2, herraduras, manta de montar y 200 oro.', 'info');
+    showToast('🎒 Señuelos de prueba en la mochila');
+    persistGameQuietly();
+    renderInventoryUI();
+  });
+  document.getElementById('btnTestWildHorse').addEventListener('click', () => {
+    const a = spawnFaunaNear(state.localOrigin, state.player.x, state.player.y, 'wild_horse', { hpRatio: 0.25, radius: 3 });
+    if (!a) { showToast('No se pudo atraer al caballo salvaje acá'); return; }
+    addLog('Prueba: un caballo salvaje agotado apareció cerca tuyo. Usá 🪢 con el lazo de cuero.', 'info');
+    showToast('🐎 Caballo salvaje agotado cerca');
+    persistGameQuietly();
+    render();
+  });
   document.getElementById('testImmuneChk').addEventListener('change', e => setTestImmune(e.target.checked));
   document.getElementById('btnTravelDragons').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('dragon_mountain'); });
   document.getElementById('btnTravelLabyrinth').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('minotaur_labyrinth'); });
@@ -416,6 +472,7 @@ function sailToRoute(route) {
     cost: route.cost,
     hours: route.hours
   };
+  sendMountBackToStable();
   state.localOrigin = { lat: landing.lat, lon: landing.lon };
   state.selected = { lat: landing.lat, lon: landing.lon };
   state.centerLat = landing.lat;
@@ -466,6 +523,7 @@ function travelByCaravan(route) {
   advanceWorldMinutesWithFactions(route.hours * 60);
 
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: route.lat, lon: route.lon };
   state.selected = { lat: route.lat, lon: route.lon };
   state.centerLat = route.lat;
@@ -690,6 +748,7 @@ function returnToPuertoAlba() {
   advanceWorldMinutesWithFactions(hours * 60);
 
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: puerto.lat, lon: puerto.lon };
   state.selected = { lat: puerto.lat, lon: puerto.lon };
   state.centerLat = puerto.lat;
@@ -905,6 +964,7 @@ function updateHUD() {
     if (miniHpText) miniHpText.textContent = `${Math.round(state.player.hp)}/${state.player.maxHp}`;
     if (miniManaText) miniManaText.textContent = `${Math.round(state.player.mana)}/${state.player.maxMana}`;
     updatePoisonPill();
+    updateMountPill();
     updateActionFab(tile);
     return;
   }
@@ -1199,7 +1259,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.renderFromX = state.player.x;
   state.player.renderFromY = state.player.y;
   state.player.moveAnimStart = performance.now();
-  state.player.moveAnimMs = 150;
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -1217,6 +1277,24 @@ function movePlayer(dx, dy, dir, silent = false) {
   }
   state.player.steps += 1;
   state.player.zLevel = step.zLevel;
+  // Al entrar a un edificio, un subterráneo o una zona cerrada se desmonta solo.
+  if (isRidingMount(state)) {
+    const rideCheck = canRideHere(state, townLayout);
+    if (!rideCheck.ok) {
+      state.mounts.riding = false;
+      const dm = getActiveMount(state);
+      if (dm) {
+        const spot = findMountSpotNear(state, townLayout);
+        dm.where = 'out';
+        dm.tx = spot.tx;
+        dm.ty = spot.ty;
+      }
+      if (!silent) {
+        addLog(`${rideCheck.reason}. Te bajaste de la montura.`, 'info');
+        showToast(`🐎 ${rideCheck.reason}`);
+      }
+    }
+  }
   if (!nextTownTile) {
     const prevH = state.player.hunger ?? 100;
     const freezing = nextTile.tempC <= 2 && !hasColdProtection(state.inventory);
@@ -2655,6 +2733,61 @@ function openNpcModal(npc, feedback = null) {
         }
       }))
     ];
+  } else if (npc.id === 'npc_stable') {
+    ensureMountState(state);
+    const horseSpec = MOUNT_SPECS.horse;
+    const active = getActiveMount(state);
+    const stored = getStoredMounts(state);
+    const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
+    actions = [
+      {
+        label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
+        run: () => buyStableHorse(state, getActiveLayout())
+      },
+      // Montar desde el mismo mostrador: al comprar o llamar a la montura queda al lado y
+      // el botón aparece acá, sin tener que buscarlo en la esquina ni en la píldora.
+      ...(active && active.where === 'out' ? [{
+        label: `🐎 Montar a ${active.name} ahora`,
+        run: () => {
+          const rc = canRideHere(state, getActiveLayout());
+          if (!rc.ok) return { ok: false, msg: rc.reason };
+          state.mounts.riding = true;
+          active.where = 'ridden';
+          active.tx = state.player.x;
+          active.ty = state.player.y;
+          const f = getMountSpeedFactor(state);
+          spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
+          showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
+          addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
+          closeNpcModal();
+          persistGameQuietly();
+          renderInventoryUI();
+          render();
+          return { ok: true, msg: `Montaste a ${active.name}.`, closeModal: true };
+        }
+      }] : []),
+      ...(active ? [{ label: `🏠 Guardar a ${active.name} en la caballeriza`, run: () => storeActiveMount(state) }] : []),
+      ...stored.map(m => ({
+        label: `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
+        run: () => callMount(state, m.id, getActiveLayout())
+      })),
+      ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
+        label: `${MOUNT_UPGRADES[k].icon} Instalar ${MOUNT_UPGRADES[k].label} en ${active.name} (+${Math.round(MOUNT_UPGRADES[k].speedCut * 100)}% velocidad; necesitás el ítem en la mochila)`,
+        run: () => applyMountUpgrade(state, k)
+      })) : []),
+      ...(!active && !stored.length ? [{
+        label: '🐎 Ver precios y monturas',
+        run: () => ({ ok: true, msg: `Caballo zaino ensillado: ${horseSpec.price} 💰, velocidad ×1.61. Se puede mejorar con herraduras (Herrería) y manta (Textil).` })
+      }] : []),
+      {
+        label: '🪢 ¿Cómo se doman las criaturas salvajes?',
+        run: () => ({
+          ok: true,
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba) o a un camello (sabana/desierto) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. Si el señuelo falla, la criatura se zafa y recupera fuerzas.'
+        })
+      }
+    ];
   } else if (npc.id === 'npc_elf_merchant') {
     descEl.textContent = `Pabellón Comercial Élfico: intercambiamos hierbas del claro, maderas nobles y provisiones.${ecoLine}`;
     const eMercIds = ['madera', 'ramita', 'bayas', 'hongo', 'junco', 'especias_qadim', 'perla_coral', 'piel_lobo', 'pluma'];
@@ -2886,6 +3019,139 @@ function updateStanceButton() {
   btn.setAttribute('aria-label', `Estancia ${st.label}`);
 }
 
+/* ───────────────── Monturas: acciones de contexto (capturar, montar, desmontar, llamar) ───────────────── */
+function dismountActiveMount(townLayout = null) {
+  const m = getActiveMount(state);
+  state.mounts.riding = false;
+  if (!m) return null;
+  const spot = findMountSpotNear(state, townLayout);
+  m.where = 'out';
+  m.tx = spot.tx;
+  m.ty = spot.ty;
+  return m;
+}
+
+/** Acción de montura disponible ahora mismo (o null). La usa el botón de acción y su ejecución. */
+function getMountContextAction(townLayout = null) {
+  if (state.viewMode !== 'local') return null;
+  if (isRidingMount(state)) {
+    const m = getActiveMount(state);
+    return { kind: 'dismount', mount: m, icon: '🐎', title: `Desmontar a ${m.name}` };
+  }
+  // Captura: criatura montable, herida/agotada, con el señuelo en la mochila y a pocos pasos.
+  const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
+  let best = null;
+  let bestD = 4.6;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (!a || a.hp <= 0) continue;
+    const def = getCaptureDef(a.species);
+    if (!def) continue;
+    if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) continue;
+    if (getItemCount(state.inventory.bag, def.lure) <= 0) continue;
+    const d = Math.hypot(a.tx - state.player.x, a.ty - state.player.y);
+    if (d <= bestD) { bestD = d; best = { animal: a, def }; }
+  }
+  if (best) {
+    const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
+    const pct = Math.round(captureChance(best.animal, best.def) * 100);
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} (${pct}% de captura)` };
+  }
+  const active = getActiveMount(state);
+  if (active && active.where === 'out') {
+    const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
+    if (d <= 1.9) {
+      const rc = canRideHere(state, townLayout);
+      return { kind: 'mount', mount: active, icon: '🐎', title: rc.ok ? `Montar a ${active.name}` : rc.reason };
+    }
+  }
+  if (!active) {
+    const stored = getStoredMounts(state);
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} desde la caballeriza` };
+  }
+  return null;
+}
+
+function performMountAction(act, townLayout = null) {
+  if (!act) return;
+  if (act.kind === 'dismount') {
+    const m = dismountActiveMount(townLayout);
+    addLog(`Te bajaste de ${m ? m.name : 'la montura'}.`, 'info');
+    showToast('🐎 Desmontaste');
+    persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'mount') {
+    const rc = canRideHere(state, townLayout);
+    if (!rc.ok) {
+      addLog(rc.reason + '.', 'warn');
+      showToast(`🐎 ${rc.reason}`);
+      return;
+    }
+    state.mounts.riding = true;
+    act.mount.where = 'ridden';
+    act.mount.tx = state.player.x;
+    act.mount.ty = state.player.y;
+    const f = getMountSpeedFactor(state);
+    spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
+    addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
+    showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
+    persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'call') {
+    const rc = canRideHere(state, townLayout);
+    if (!rc.ok) {
+      addLog(rc.reason + '.', 'warn');
+      showToast(`🐎 ${rc.reason}`);
+      return;
+    }
+    const res = callMount(state, act.mount.id, townLayout);
+    addLog(res.msg, res.ok ? 'info' : 'warn');
+    showToast(res.msg);
+    if (res.ok) persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'capture') {
+    const a = act.animal;
+    const def = act.def;
+    const res = attemptCapture(state, a, def);
+    if (res.ok && res.captured) {
+      captureFaunaAnimal(a);
+      if (res.mount) {
+        const spot = findMountSpotNear(state, townLayout);
+        res.mount.tx = spot.tx;
+        res.mount.ty = spot.ty;
+      }
+      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'} domado!`, '#fde047');
+      addLog(res.msg, 'look');
+      showToast(`¡Capturaste ${res.mount ? res.mount.name : 'la criatura'}!`);
+    } else {
+      // Falló el señuelo: la criatura se recompone (recupera vida) y sale disparada.
+      a.hp = Math.min(a.maxHp, a.hp + Math.max(1, Math.round(a.maxHp * 0.3)));
+      a.exhaustedAt = 0;
+      if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) {
+        const nowF = performance.now();
+        a.aiState = 'flee';
+        a.fleeUntil = nowF + 4200;
+        a.fleeIndex = 0;
+        a.fleeFromX = state.player.x;
+        a.fleeFromY = state.player.y;
+        a.nextMoveAt = 0;
+      }
+      spawnFloatingText('💨 Se zafó', '#fbbf24');
+      addLog(res.msg, 'warn');
+      showToast('El señuelo falló: la criatura se zafó y recuperó fuerzas');
+    }
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+}
+
 function updateActionFab(currTile) {
   const fab = document.getElementById('actionFab');
   const atkFab = document.getElementById('attackFab');
@@ -2926,6 +3192,15 @@ function updateActionFab(currTile) {
     && Math.hypot(npc.tx - state.player.x, npc.ty - state.player.y) > 1.6;
   if (npc && !npcTooFarToTalk) {
     fab.textContent = '💬';
+    fab.classList.add('npc-ready');
+    fab.classList.remove('ready');
+    return;
+  }
+  const mountAct = getMountContextAction(townLayout);
+  if (mountAct) {
+    fab.textContent = mountAct.icon;
+    fab.title = mountAct.title;
+    fab.setAttribute('aria-label', mountAct.title);
     fab.classList.add('npc-ready');
     fab.classList.remove('ready');
     return;
@@ -3018,6 +3293,38 @@ function updatePoisonPill() {
   // La barra de vida se tiñe del color del veneno mientras dura.
   if (miniHpFill) miniHpFill.style.background = active.color;
 }
+
+/** Píldora del HUD de la montura: montado (con ×velocidad), esperando cerca o guardada. */
+function updateMountPill() {
+  const pill = document.getElementById('mountPill');
+  const txt = document.getElementById('mountText');
+  if (!pill || !txt) return;
+  const info = state.viewMode === 'local' ? mountStatusText(state) : null;
+  if (!info) {
+    pill.classList.add('hidden');
+    return;
+  }
+  txt.textContent = info.text;
+  pill.classList.remove('hidden');
+  pill.classList.toggle('near', info.state === 'out');
+  pill.classList.toggle('stored', info.state === 'stored');
+  pill.title = info.state === 'riding' ? 'Montura: tocá para desmontar'
+    : info.state === 'out' ? 'Montura esperando al lado: tocá para montar'
+      : 'Montura guardada en la caballeriza: tocá para llamarla';
+}
+document.getElementById('mountPill')?.addEventListener('click', () => {
+  if (state.viewMode !== 'local') return;
+  const info = mountStatusText(state);
+  if (!info) return;
+  const townLayout = getActiveLayout();
+  if (info.state === 'riding') {
+    performMountAction({ kind: 'dismount', mount: info.mount }, townLayout);
+  } else if (info.state === 'out') {
+    performMountAction({ kind: 'mount', mount: info.mount }, townLayout);
+  } else {
+    performMountAction({ kind: 'call', mount: info.mount }, townLayout);
+  }
+});
 
 function hasLineOfSight(x0, y0, x1, y1, townLayout) {
   let cx = x0;
@@ -3223,6 +3530,18 @@ function performContextAction() {
       convoy: nearConvoy
     });
     return;
+  }
+  // Montura o captura: si hay un NPC para hablar al lado, el diálogo tiene prioridad (como en el botón).
+  const npcNearMount = townLayout ? findNearbyNpc(townLayout) : null;
+  const npcNearTooFar = npcNearMount && fishingAction && getFishingRodId(state.inventory)
+    && !getNodeState(state.inventory, state.worldState, targetTile, state.totalMinutes).depleted
+    && Math.hypot(npcNearMount.tx - state.player.x, npcNearMount.ty - state.player.y) > 1.6;
+  if (!(npcNearMount && !npcNearTooFar)) {
+    const mountAct = getMountContextAction(townLayout);
+    if (mountAct) {
+      performMountAction(mountAct, townLayout);
+      return;
+    }
   }
 
   if (townLayout) {
@@ -3757,6 +4076,7 @@ function handlePlayerDeath(reason = 'combate') {
   // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
   const rp = state.player.respawnPoint;
   if (rp) {
+  sendMountBackToStable();
     state.localOrigin = { lat: rp.lat, lon: rp.lon };
     state.player.coord = { lat: rp.lat, lon: rp.lon };
     state.player.subFloor = rp.subFloor || 0;
@@ -4035,7 +4355,7 @@ function tick(now) {
   let walkedThisTick = false;
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
-  const walkSlowMult = 1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now);
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state);
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
@@ -4311,6 +4631,9 @@ function applySavedData(data) {
     state.localOrigin = { lat: data.localOrigin.lat, lon: data.localOrigin.lon };
   }
   state.anchoredShip = data.anchoredShip ? { ...data.anchoredShip } : null;
+  state.mounts = data.mounts && typeof data.mounts === 'object' ? JSON.parse(JSON.stringify(data.mounts)) : createMountState();
+  ensureMountState(state);
+  state.mounts.riding = false;
   const basePlayer = createPlayer(
     data.player?.coord?.lat ?? state.localOrigin.lat,
     data.player?.coord?.lon ?? state.localOrigin.lon
@@ -4405,6 +4728,7 @@ document.getElementById('btnResetGame').addEventListener('click', () => {
   state.inventory = createInventoryState();
   state.worldState = createWorldState();
   state.anchoredShip = null;
+  state.mounts = createMountState();
   state.campfire = null;
   initFactions();
   bindDefaultPuertoRespawn();

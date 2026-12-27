@@ -941,6 +941,29 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .poison-pill { animation: none; }
 }
+/* Montura: píldora ámbar bajo el HUD (montado, esperando cerca o guardada en la caballeriza) */
+.mount-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(69, 26, 3, 0.92);
+  border: 1px solid #fbbf24;
+  color: #fbbf24;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  max-width: 100%;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.mount-pill.near { background: rgba(66, 32, 6, 0.92); border-color: #f59e0b; color: #fcd34d; }
+.mount-pill.stored { background: rgba(15, 23, 42, 0.9); border-color: #94a3b8; color: #cbd5e1; }
 
 .target-close {
   border: none;
@@ -1815,6 +1838,9 @@ html, body {
         <div id="poisonPill" class="poison-pill hidden" title="Veneno activo">
           <span id="poisonText">🧪 Veneno</span>
         </div>
+        <button id="mountPill" class="mount-pill hidden" title="Montura">
+          <span id="mountText">🐎 Montura</span>
+        </button>
         <div id="measureBanner" class="measure-banner">
           <span id="measureText">Toca origen...</span>
           <button id="btnClearMeasure" class="btn" style="padding:2px 6px;min-height:22px;font-size:10px;">✕</button>
@@ -3626,6 +3652,7 @@ function isNodeCompatibleWithTile(rec, tile) {
 
 
 // === storage.js ===
+
 /**
  * Sistema de guardado y carga versionado en localStorage.
  * Separa metadatos de versión/mapa, reloj acumulado, personaje, inventario,
@@ -3634,6 +3661,7 @@ function isNodeCompatibleWithTile(rec, tile) {
 const SAVE_VERSION = 1;
 const SAVE_KEY = 'atlas_mundo_rpg_save_v1';
 const WORLD_SIG = 'atlas_v1_earth6371_t15';
+
 function buildSavePayload(state, factionState) {
   return {
     version: SAVE_VERSION,
@@ -3645,6 +3673,7 @@ function buildSavePayload(state, factionState) {
     viewMode: state.viewMode,
     localOrigin: { ...state.localOrigin },
     anchoredShip: state.anchoredShip ? { ...state.anchoredShip } : null,
+    mounts: state.mounts ? JSON.parse(JSON.stringify(state.mounts)) : null,
     player: {
       name: state.player.name,
       appearance: state.player.appearance || 'base',
@@ -3711,6 +3740,7 @@ function buildSavePayload(state, factionState) {
     }
   };
 }
+
 function saveGameState(state, factionState) {
   try {
     const payload = buildSavePayload(state, factionState);
@@ -3720,6 +3750,7 @@ function saveGameState(state, factionState) {
     return { ok: false, error: String(err) };
   }
 }
+
 function loadGameState() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -3736,6 +3767,7 @@ function loadGameState() {
     return { ok: false, reason: 'error' };
   }
 }
+
 function clearSavedGame() {
   try {
     localStorage.removeItem(SAVE_KEY);
@@ -4308,6 +4340,10 @@ function ensurePlayerSkills(player) {
   }
   // Cocina de pescado: asar lo que se pesca se aprende de entrada (también en guardados viejos).
   for (const rId of ['pescado_asado', 'sardina_asada', 'trucha_asada', 'carpa_asada', 'bagre_asado', 'espinoso_asado', 'bacalao_asado', 'anguila_asada', 'salmon_asado', 'cazon_asado', 'dorado_asado', 'lucio_asado', 'pez_espada_asado', 'pez_hielo_asado', 'esturion_asado', 'pez_luna_asado']) {
+    if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
+  }
+  // Monturas: señuelos y piezas de montura se saben de entrada (también en guardados viejos).
+  for (const rId of ['lazo_cuero', 'cebo_grano', 'montura_cuero', 'manta_montar', 'herraduras']) {
     if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
   }
   if (!Array.isArray(player.knownSpells)) {
@@ -5212,6 +5248,329 @@ function getFishingSpeciesForWater(water) {
 }
 
 
+// === mounts.js ===
+
+/* ───────────────────────────────────────────────────────────────────────────
+   MONTURAS (v1) — hoja de ruta, sección C
+   - Caballo zaino: se compra ensillado en la caballeriza de Puerto Alba.
+   - Caballo salvaje y camello: se capturan heridos con un señuelo fabricado
+     (lazo de cuero de Curtiembre / cebo de grano de Cocina) y una montura de
+     cuero para ensillarlos.
+   - La montura activa sale de la caballeriza ("llamar") y camina al lado del
+     jugador; con el botón de acción (o la píldora del HUD) se monta/desmonta.
+   - Cabalgando se avanza bastante más rápido (multiplicador de cadencia).
+   - No se puede cabalgar en cuevas/subterráneos, laberintos, interiores de
+     edificios ni en fortalezas cerradas.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+const MOUNT_SPECS = {
+  horse: {
+    kind: 'horse',
+    name: 'Caballo zaino',
+    sprite: 'mount_horse',
+    speedMult: 0.62,
+    price: 120,
+    desc: 'Caballo ensillado de la caballeriza de Puerto Alba. Paso firme y confiable (×1.61 de velocidad).'
+  },
+  wildhorse: {
+    kind: 'wildhorse',
+    name: 'Caballo salvaje domado',
+    sprite: 'mount_wildhorse',
+    speedMult: 0.58,
+    price: 0,
+    desc: 'Caballo salvaje de la pradera, domado con lazo de cuero. Más liviano y rápido que el zaino (×1.72).'
+  },
+  camel: {
+    kind: 'camel',
+    name: 'Camello domado',
+    sprite: 'mount_camel',
+    speedMult: 0.66,
+    price: 0,
+    desc: 'Camello errante del desierto, domado con cebo de grano. Aguanta el paso largo (×1.52).'
+  }
+};
+
+/* Mejoras de montura: se instalan en la caballeriza y consumen el ítem fabricado. */
+const MOUNT_UPGRADES = {
+  herraduras: { item: 'herraduras', label: 'Herraduras de hierro', speedCut: 0.08, icon: '🧲' },
+  manta: { item: 'manta_montar', label: 'Manta de montar', speedCut: 0.04, icon: '🧣' }
+};
+
+/* Cuánto acelera cada mejora (texto para el diálogo / registro). */
+function describeMountUpgrades(m) {
+  const parts = [];
+  for (const key of Object.keys(MOUNT_UPGRADES)) {
+    if (m?.upgrades?.[key]) parts.push(`${MOUNT_UPGRADES[key].icon} ${MOUNT_UPGRADES[key].label}`);
+  }
+  return parts.length ? parts.join(' + ') : 'sin mejoras';
+}
+
+function createMountState() {
+  return { owned: [], activeId: null, riding: false, nextId: 1 };
+}
+
+/* Normaliza el estado de monturas (guardados viejos no traen el campo). */
+function ensureMountState(state) {
+  if (!state.mounts || typeof state.mounts !== 'object') state.mounts = createMountState();
+  const ms = state.mounts;
+  if (!Array.isArray(ms.owned)) ms.owned = [];
+  ms.owned = ms.owned.filter(m => m && MOUNT_SPECS[m.kind]);
+  for (const m of ms.owned) {
+    if (typeof m.id !== 'string') m.id = `m${ms.nextId++}`;
+    if (!m.upgrades || typeof m.upgrades !== 'object') m.upgrades = {};
+    if (m.where !== 'stable' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
+    if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
+  }
+  if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
+  const active = ms.owned.find(m => m.id === ms.activeId);
+  if (!active || active.where === 'stable') {
+    ms.activeId = null;
+    ms.riding = false;
+  }
+  if (ms.riding && !active) ms.riding = false;
+  return ms;
+}
+
+function getMountById(state, id) {
+  ensureMountState(state);
+  return state.mounts.owned.find(m => m.id === id) || null;
+}
+
+/* Montura que está fuera de la caballeriza (al lado del jugador o montada). */
+function getActiveMount(state) {
+  ensureMountState(state);
+  return state.mounts.owned.find(m => m.id === state.mounts.activeId && m.where !== 'stable') || null;
+}
+
+function getStoredMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'stable');
+}
+
+function isRidingMount(state) {
+  ensureMountState(state);
+  return Boolean(state.mounts.riding && getActiveMount(state));
+}
+
+/* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
+function getMountSpeedMult(state) {
+  if (!isRidingMount(state)) return 1;
+  const m = getActiveMount(state);
+  const spec = MOUNT_SPECS[m.kind];
+  let mult = spec.speedMult;
+  for (const key of Object.keys(MOUNT_UPGRADES)) {
+    if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
+  }
+  return mult;
+}
+
+/* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72...). */
+function getMountSpeedFactor(state) {
+  const mult = getMountSpeedMult(state);
+  if (mult >= 1) return 1;
+  return 1 / mult;
+}
+
+/* ¿Se puede cabalgar acá? Devuelve { ok, reason }. */
+function canRideHere(state, layout = null) {
+  const p = state.player;
+  if (!p) return { ok: false, reason: 'Sin jugador' };
+  if ((p.subFloor || 0) !== 0 || layout?.isUnderground) {
+    return { ok: false, reason: 'En cuevas y subterráneos no se puede cabalgar' };
+  }
+  if (layout) {
+    if (layout.townType === 'labyrinth') return { ok: false, reason: 'En el laberinto no se puede cabalgar' };
+    if (layout.townType === 'orcs') return { ok: false, reason: 'En la fortaleza orca no se puede cabalgar' };
+    const t = layout.tiles?.get(`${p.x},${p.y}`);
+    if (t) {
+      if (t.buildingId) return { ok: false, reason: 'Dentro de un edificio no se puede cabalgar' };
+      if (t.wall || t.door) return { ok: false, reason: 'No hay lugar para cabalgar acá' };
+    }
+  }
+  return { ok: true, reason: '' };
+}
+
+/* Tile libre al lado del jugador para que aparezca la montura llamada. */
+function findMountSpotNear(state, layout = null) {
+  const px = state.player.x;
+  const py = state.player.y;
+  const offsets = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]];
+  const free = (tx, ty) => {
+    if (layout) {
+      const t = layout.tiles?.get(`${tx},${ty}`);
+      if (t) {
+        if (!t.walkable || t.npc || t.prop === 'ship_bow' || t.buildingId) return false;
+        return true;
+      }
+    }
+    return true;
+  };
+  for (const [dx, dy] of offsets) {
+    if (free(px + dx, py + dy)) return { tx: px + dx, ty: py + dy };
+  }
+  return { tx: px, ty: py };
+}
+
+function newMount(kind, extra = {}) {
+  const spec = MOUNT_SPECS[kind];
+  return {
+    id: null,
+    kind,
+    name: spec.name,
+    where: 'stable',
+    tx: null,
+    ty: null,
+    upgrades: { herraduras: false, manta: false },
+    ...extra
+  };
+}
+
+/* Compra del caballo zaino en la caballeriza. Devuelve { ok, msg, mount }. */
+function buyStableHorse(state, layout = null) {
+  ensureMountState(state);
+  const spec = MOUNT_SPECS.horse;
+  if (state.inventory.gold < spec.price) {
+    return { ok: false, msg: `Necesitás ${spec.price} 💰 para comprar el caballo zaino.` };
+  }
+  state.inventory.gold -= spec.price;
+  const spot = findMountSpotNear(state, layout);
+  const m = newMount('horse', { where: 'out', tx: spot.tx, ty: spot.ty });
+  m.id = `m${state.mounts.nextId++}`;
+  m.name = state.mounts.owned.some(o => o.kind === 'horse') ? `Caballo zaino ${state.mounts.nextId - 1}` : 'Caballo zaino';
+  state.mounts.owned.push(m);
+  state.mounts.activeId = m.id;
+  state.mounts.riding = false;
+  return { ok: true, msg: `Compraste el ${m.name} por ${spec.price} 💰. Quedó ensillado al lado tuyo: tocá «🐎 Montar a ${m.name} ahora» acá abajo, o la píldora 🐎 de arriba, para subirte.`, mount: m };
+}
+
+/* Guarda la montura activa en la caballeriza. */
+function storeActiveMount(state) {
+  ensureMountState(state);
+  const m = getActiveMount(state);
+  if (!m) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
+  state.mounts.riding = false;
+  m.where = 'stable';
+  m.tx = null;
+  m.ty = null;
+  state.mounts.activeId = null;
+  return { ok: true, msg: `Guardaste a ${m.name} en la caballeriza. Podés llamarlo cuando lo necesites.` };
+}
+
+/* Llama a una montura guardada: sale al lado del jugador. */
+function callMount(state, id = null, layout = null) {
+  ensureMountState(state);
+  const stored = getStoredMounts(state);
+  const m = id ? stored.find(o => o.id === id) : stored[0];
+  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza.' };
+  const cur = getActiveMount(state);
+  if (cur) return { ok: false, msg: `Ya tenés a ${cur.name} afuera. Guardalo antes de llamar a otro.` };
+  const spot = findMountSpotNear(state, layout);
+  m.where = 'out';
+  m.tx = spot.tx;
+  m.ty = spot.ty;
+  state.mounts.activeId = m.id;
+  state.mounts.riding = false;
+  return { ok: true, msg: `Silbás y ${m.name} sale de la caballeriza al galope. Tocá «🐎 Montar a ${m.name} ahora» o la píldora 🐎 de arriba para subirte.`, mount: m };
+}
+
+/* Registra una criatura capturada como montura nueva, ya ensillada. */
+function addCapturedMount(state, kind, tx, ty, name = null) {
+  ensureMountState(state);
+  const spec = MOUNT_SPECS[kind];
+  if (!spec) return { ok: false, msg: 'Esa criatura no se puede domar.' };
+  const m = newMount(kind, { where: 'out', tx, ty });
+  m.id = `m${state.mounts.nextId++}`;
+  const sameKind = state.mounts.owned.filter(o => o.kind === kind).length;
+  m.name = name || (sameKind > 0 ? `${spec.name} ${sameKind + 1}` : spec.name);
+  state.mounts.owned.push(m);
+  state.mounts.activeId = m.id;
+  state.mounts.riding = false;
+  return { ok: true, msg: `¡Domada! ${m.name} quedó ensillado a tu lado.`, mount: m };
+}
+
+/* ¿Se puede usar el señuelo en este bicho? */
+function getCaptureDef(speciesKey) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  return sp && sp.capturable ? sp.capturable : null;
+}
+
+/* Chance de captura: base + bonus por lo herido que esté (hasta el 95%). */
+function captureChance(animal, def) {
+  if (!animal || !def) return 0;
+  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
+  const bonus = (def.hpBonus || 0) * (1 - ratio);
+  return Math.max(0.1, Math.min(0.95, (def.baseChance || 0.4) + bonus));
+}
+
+/* Intenta capturar: consume el señuelo siempre y la montura de cuero si sale bien. */
+function attemptCapture(state, animal, def, roll = Math.random()) {
+  if (!animal || !def) return { ok: false, msg: 'No es una criatura montable.' };
+  const lureId = def.lure;
+  const mountItem = def.mountItem;
+  const lureDef = ITEMS[lureId];
+  if (getItemCount(state.inventory.bag, lureId) <= 0) {
+    return { ok: false, msg: `Necesitás ${lureDef ? lureDef.name : lureId} para intentar la captura.` };
+  }
+  if (mountItem && getItemCount(state.inventory.bag, mountItem) <= 0) {
+    const md = ITEMS[mountItem];
+    return { ok: false, msg: `Necesitás ${md ? md.name : mountItem} para ensillar a la criatura si se deja domar.` };
+  }
+  const chance = captureChance(animal, def);
+  removeItem(state.inventory.bag, lureId, 1);
+  if (roll < chance) {
+    if (mountItem) removeItem(state.inventory.bag, mountItem, 1);
+    const res = addCapturedMount(state, def.mount, state.player.x, state.player.y);
+    return { ok: true, captured: true, chance, mount: res.mount, msg: `🪢 ${lureDef.name} hizo efecto (${Math.round(chance * 100)}%): ${res.msg}` };
+  }
+  return { ok: false, captured: false, chance, msg: `El ${lureDef.name} se rompió/esquivó (${Math.round(chance * 100)}% de chance). La criatura huye: curála de nuevo y probá otra vez.` };
+}
+
+/* Instala una mejora en la montura activa. */
+function applyMountUpgrade(state, upgradeKey) {
+  ensureMountState(state);
+  const up = MOUNT_UPGRADES[upgradeKey];
+  if (!up) return { ok: false, msg: 'Mejora desconocida.' };
+  const m = getActiveMount(state);
+  if (!m) return { ok: false, msg: 'Llamá primero a tu montura para herrarla o ponerle la manta.' };
+  if (m.upgrades[upgradeKey]) return { ok: false, msg: `${m.name} ya tiene ${up.label}.` };
+  if (getItemCount(state.inventory.bag, up.item) <= 0) return { ok: false, msg: `Necesitás ${up.label} en la mochila.` };
+  removeItem(state.inventory.bag, up.item, 1);
+  m.upgrades[upgradeKey] = true;
+  const pct = Math.round(up.speedCut * 100);
+  return { ok: true, msg: `Le instalaste ${up.label} a ${m.name}: +${pct}% de velocidad al cabalgar.` };
+}
+
+/* Texto de la píldora del HUD / estado de la montura. */
+/* Al viajar (barco, caravana, templo) o al caer en combate, la montura no te sigue:
+   se queda en la caballeriza y la llamás cuando la necesitás. */
+function stableMountOnTravel(state) {
+  if (!state || !state.mounts) return null;
+  ensureMountState(state);
+  state.mounts.riding = false;
+  const active = getActiveMount(state);
+  if (!active) return null;
+  active.where = 'stable';
+  active.tx = null;
+  active.ty = null;
+  state.mounts.activeId = null;
+  return active;
+}
+function mountStatusText(state) {
+  ensureMountState(state);
+  const active = getActiveMount(state);
+  if (!active) {
+    const stored = getStoredMounts(state);
+    if (stored.length) return { state: 'stored', mount: stored[0], text: `🏠 ${stored[0].name} en caballeriza · tocá para llamar` };
+    return null;
+  }
+  if (state.mounts.riding) {
+    const f = getMountSpeedFactor(state);
+    return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
+  }
+  return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
+}
+
+
 // === inventory.js ===
 
 /**
@@ -5357,6 +5716,12 @@ const ITEMS = {
   bota_vieja: { id: 'bota_vieja', name: 'Bota Vieja', icon: '🥾', category: 'material', desc: 'Una bota sin par, verde de musgo.', sellPrice: 1 },
   lata_oxidada: { id: 'lata_oxidada', name: 'Lata Oxidada', icon: '🥫', category: 'material', desc: 'Lata herrumbrada del fondo del agua.', sellPrice: 1 },
   anillo_perdido: { id: 'anillo_perdido', name: 'Anillo Perdido', icon: '💍', category: 'material', desc: 'Anillo de oro con iniciales gastadas: alguien lo perdió hace años.', sellPrice: 25 },
+  /* ---------- Monturas (v1): señuelos, piezas de montura y mejoras ---------- */
+  lazo_cuero: { id: 'lazo_cuero', name: 'Lazo de Cuero', icon: '🪢', category: 'material', desc: 'Señuelo trenzado con cuero curtido y fibra. Se usa sobre un caballo salvaje agotado para domarlo (se gasta en el intento).', sellPrice: 14 },
+  cebo_grano: { id: 'cebo_grano', name: 'Cebo de Grano', icon: '🌾', category: 'material', desc: 'Puñado de bayas y juncos que atrae al camello errante. Se usa sobre un camello agotado para domarlo (se gasta en el intento).', sellPrice: 8 },
+  montura_cuero: { id: 'montura_cuero', name: 'Montura de Cuero', icon: '🐴', category: 'material', desc: 'Silla, cinchas y estribos de cuero. Hace falta para domar una criatura salvaje y para montarla.', sellPrice: 36 },
+  manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
+  herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
 };
 
 const CRAFT_RECIPES = [
@@ -6091,6 +6456,53 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Tomás en el muelle de Puerto Alba (35 💰)',
     desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 raros y 18% doble',
     cost: { madera: 2, tela_lino: 1, fibra_lino: 2 }
+  },
+  /* ---------- Monturas: señuelos y piezas fabricables ---------- */
+  {
+    id: 'lazo_cuero',
+    name: 'Lazo de Cuero',
+    icon: '🪢',
+    trade: 'leatherwork',
+    repeatable: true,
+    desc: 'Señuelo para domar caballos salvajes agotados',
+    cost: { cuero_curtido: 2, fibra_lino: 1 }
+  },
+  {
+    id: 'cebo_grano',
+    name: 'Cebo de Grano',
+    icon: '🌾',
+    trade: 'cooking',
+    repeatable: true,
+    desc: 'Cebo para domar camellos errantes agotados',
+    cost: { bayas: 2, junco: 1 }
+  },
+  {
+    id: 'montura_cuero',
+    name: 'Montura de Cuero',
+    icon: '🐴',
+    trade: 'leatherwork',
+    repeatable: true,
+    desc: 'Silla de cuero: necesaria para montar y para domar',
+    cost: { cuero_curtido: 3, cuero_endurecido: 1 }
+  },
+  {
+    id: 'manta_montar',
+    name: 'Manta de Montar',
+    icon: '🧣',
+    trade: 'textil',
+    repeatable: true,
+    desc: 'Mejora de montura: +4% de velocidad',
+    cost: { tela_algodon: 3, tela_lino: 1 }
+  },
+  {
+    id: 'herraduras',
+    name: 'Herraduras de Hierro',
+    icon: '🧲',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: true,
+    desc: 'Mejora de montura: +8% de velocidad',
+    cost: { lingote_hierro: 2 }
   }
 ];
 
@@ -7093,6 +7505,7 @@ const SPECIES_LEVEL = {
   boar: 3,
   gator: 4,
   camel: 4,
+  wild_horse: 3,
   goat: 5,
   wolf: 5,
   // Nv.7–13: bosque profundo y montaña.
@@ -7130,8 +7543,8 @@ const ZONE_BANDS = {
   humans_town: {
     icon: '⚓',
     rosters: [
-      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin'],
-      ['snake', 'boar', 'wolf_thin', 'gator', 'wolf'],
+      ['crab', 'heron', 'fish', 'snake', 'deer', 'boar', 'wolf_thin', 'wild_horse'],
+      ['snake', 'boar', 'wolf_thin', 'wild_horse', 'gator', 'wolf'],
       ['gator', 'wolf', 'spider', 'boar']
     ]
   },
@@ -7773,6 +8186,31 @@ function getEndgameTravelSpots() {
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
  */
 const FAUNA_SPECIES = {
+  /* Caballo salvaje (monturas v1): presa de la campiña y los campos.
+     Herido y agotado se deja acercar: con un lazo de cuero (Curtiembre) y una
+     montura de cuero se lo doma como montura. */
+  wild_horse: {
+    id: 'fa_caballo_salvaje',
+    name: 'Caballo salvaje',
+    temperament: 'Asustadizo',
+    habitat: 'land',
+    maxHp: 30,
+    atk: 0,
+    xp: 14,
+    hostile: false,
+    retaliates: false,
+    loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
+    biomes: ['Pradera / Pampa', 'Estepa Templada', 'Bosque Templado', 'Matorral Seco', 'Sabana'],
+    capturable: {
+      mount: 'wildhorse',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.45,
+      hpBonus: 0.35,
+      hpMaxRatio: 0.35,
+      exhaustedRatio: 0.35
+    }
+  },
   deer: {
     id: 'fa_ciervo',
     name: 'Ciervo del bosque',
@@ -7886,7 +8324,16 @@ const FAUNA_SPECIES = {
     hostile: false,
     retaliates: false,
     loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
-    biomes: ['Desierto Árido', 'Sabana']
+    biomes: ['Desierto Árido', 'Sabana'],
+    capturable: {
+      mount: 'camel',
+      lure: 'cebo_grano',
+      mountItem: 'montura_cuero',
+      baseChance: 0.5,
+      hpBonus: 0.3,
+      hpMaxRatio: 0.35,
+      exhaustedRatio: 0.35
+    }
   },
   crab: {
     id: 'fa_cangrejo',
@@ -8188,6 +8635,7 @@ const FAUNA_SPECIES = {
  *  flee / fleeRadius / steps / stepMs / hideMs: huida de la fauna pasiva
  */
 const FAUNA_AI = {
+  wild_horse: { kind: 'prey', flee: 'run', fleeRadius: 3.4, stepMs: 520, steps: 4 },
   deer: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
   goat: { kind: 'prey', flee: 'run', fleeRadius: 3.2, stepMs: 540, steps: 4 },
   camel: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 640, steps: 3 },
@@ -8904,6 +9352,70 @@ function describeFauna(animal) {
   return `Ves ${faunaName(animal)} (${sp.temperament}, ❤️ ${animal.hp}/${animal.maxHp}) [${sp.id}].`;
 }
 
+/**
+ * Saca del mundo a una criatura domada (montura capturada): deja de estar en el chunk y
+ * queda registrada en deadFauna para que no vuelva a nacer enseguida en el mismo lugar.
+ */
+function captureFaunaAnimal(animal, respawnMinutes = 480) {
+  if (!animal) return false;
+  const chunk = faunaChunks.get(animal.chunkKey);
+  if (chunk) {
+    const idx = chunk.indexOf(animal);
+    if (idx !== -1) chunk.splice(idx, 1);
+  }
+  animal.hp = 0;
+  animal.captured = true;
+  if (faunaWorldProvider) {
+    const ctx = faunaWorldProvider();
+    if (ctx?.worldState?.deadFauna) {
+      ctx.worldState.deadFauna[animal.id] = { killedAt: ctx.totalMinutes ?? 0, respawnMinutes };
+    }
+  }
+  return true;
+}
+
+/**
+ * Suelta una criatura cerca del jugador (modo de prueba / eventos). La coloca en un tile
+ * terrestre libre a pocos pasos y, si se pide hpRatio, nace herida (y agotada si corresponde).
+ */
+function spawnFaunaNear(origin, px, py, speciesKey, opts = {}) {
+  const sp = FAUNA_SPECIES[speciesKey];
+  if (!sp || !origin) return null;
+  const r = opts.radius || 3;
+  let spot = null;
+  for (let tries = 0; tries < 24 && !spot; tries++) {
+    const ang = Math.random() * Math.PI * 2;
+    const d = 1.6 + Math.random() * (r - 1.6);
+    const tx = Math.round(px + Math.cos(ang) * d);
+    const ty = Math.round(py + Math.sin(ang) * d);
+    if (townLayoutAtTile(origin, tx, ty)) continue;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const tile = sampleLocalTile(ll.lat, ll.lon);
+    if (tile.elev <= 0 || tile.isRiver || tile.isLake) continue;
+    if (!isTileValidForSpecies(tile, speciesKey)) continue;
+    spot = { tx, ty };
+  }
+  if (!spot) return null;
+  const cx = Math.floor(spot.tx / CHUNK_SIZE);
+  const cy = Math.floor(spot.ty / CHUNK_SIZE);
+  const list = seedChunk(cx, cy, origin);
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const animal = makeFaunaAnimal(speciesKey, {
+    id: `spawn_${speciesKey}_${Math.round(now)}_${Math.floor(Math.random() * 9999)}`,
+    chunkKey: `${cx},${cy}`,
+    tx: spot.tx,
+    ty: spot.ty,
+    homeTx: spot.tx,
+    homeTy: spot.ty,
+    dir: 'S',
+    nextMoveAt: now + 2500,
+    fleeCooldownUntil: now + 20000,
+    ...(opts.hpRatio ? { hp: Math.max(1, Math.round(sp.maxHp * opts.hpRatio)) } : {})
+  });
+  list.push(animal);
+  return animal;
+}
+
 // ---------------------------------------------------------------------------
 // IA de la fauna: máquina de estados simple y legible, distinta por especie.
 // Estados: 'idle' (deambula o está en su puesto), 'chase' (persigue), 'return'
@@ -9212,10 +9724,25 @@ function findWoundedOrcAlly(a, ctx, ai) {
 }
 
 function thinkPreyFauna(a, ai, now, ctx, dist) {
+  const capDef = FAUNA_SPECIES[a.species]?.capturable || null;
+  // Criatura capturable herida a fondo: queda agotada. No huye, resopla en el lugar
+  // (se le puede acercar y usar el señuelo); si se la sigue golpeando puede caer.
+  const exhausted = Boolean(capDef) && a.hp > 0 && a.hp <= a.maxHp * (capDef.exhaustedRatio || 0.35);
+  a.exhausted = exhausted;
+  if (exhausted && a.aiState !== 'flee') {
+    if (!a.exhaustedAt) {
+      a.exhaustedAt = now;
+      setFaunaAlert(a, '😮‍💨 Agotado · usá el señuelo', '#fde68a', 1800, now);
+    }
+    a.nextMoveAt = Math.max(a.nextMoveAt || 0, now + 900);
+    return;
+  }
+  if (exhausted && a.aiState === 'flee') { a.aiState = 'idle'; a.nextMoveAt = now + 900; return; }
+  if (!exhausted) a.exhaustedAt = 0;
   if (a.aiState === 'flee') {
     if (now >= a.fleeUntil) {
       a.aiState = 'idle';
-      a.fleeCooldownUntil = now + 1500;
+      a.fleeCooldownUntil = now + (exhausted ? 3200 : 1500);
       if (ai.flee === 'hide') {
         a.hideUntil = now + (ai.hideMs || 3000);
         setFaunaAlert(a, '🦀 Se esconde', '#fca5a5', 1200, now);
@@ -9228,9 +9755,10 @@ function thinkPreyFauna(a, ai, now, ctx, dist) {
   if (a.hideUntil && now < a.hideUntil) return;
   const campThreat = ctx.campActive && Math.hypot(a.tx - ctx.campfire.tx, a.ty - ctx.campfire.ty) <= 4.2;
   const hurt = a.hp < a.maxHp;
-  if (dist <= (ai.fleeRadius || 3.5) || hurt || campThreat) {
+  const fleeRadius = exhausted ? 1.7 : (ai.fleeRadius || 3.5);
+  if (dist <= fleeRadius || hurt || campThreat) {
     a.aiState = 'flee';
-    a.fleeUntil = now + (ai.steps || 4) * (ai.stepMs || 500);
+    a.fleeUntil = now + (exhausted ? 2 : (ai.steps || 4)) * (ai.stepMs || 500);
     a.fleeIndex = 0;
     a.fleeFromX = campThreat ? ctx.campfire.tx : ctx.px;
     a.fleeFromY = campThreat ? ctx.campfire.ty : ctx.py;
@@ -10306,18 +10834,25 @@ const PUERTO_ALBA_GRID = [
   '  #2CCC2#  #2CCC22#..========V',
   '  #22222#  #2222TR#..======== ',
   '  ###D###  ###D####.......    ',
-  '  ..F.......F......F.         ',
-  '  ...................         ',
-  '  #######  #####              ',
-  '  #33333#  #2M2#              ',
-  '  #3CCC3#  #22T#              ',
-  '  #33A33#  ##D##              ',
-  '  ###D###                     ',
-  '                              ',
-  '                              ',
-  '                              ',
-  '                              ',
-  '                              '
+  '  ..F.......F......F...       ',
+  ' ......................       ',
+  ' .#######..#####     ..       ',
+  ' .#33333#..#2M2#     ..       ',
+  ' .#3CCC3#..#22T#     ..       ',
+  ' .#33A33#..##D##              ',
+  ' .###D###........             ',
+  ' .......F                     ',
+  ' .#####                       ',
+  ' .#2C2#                       ',
+  ' .#222#                       ',
+  ' .##D##                       ',
+  ' ......                       ',
+  ' .H....                       ',
+  '  ffGff                       ',
+  '  fhphf                       ',
+  '  fpppf                       ',
+  '  fpkjf                       ',
+  '  fffff                       ',
 ];
 
 const FORJA_ALTA_SURFACE = [
@@ -10395,7 +10930,7 @@ const KRAG_MOR_GRID = [
 ];
 
 // NPC de mostrador que caminan de verdad dentro de su puesto (1-2 tiles a un costado y vuelven).
-const TOWN_NPC_WALKERS = new Set(['Aldric', 'Lyra', 'Bram', 'Garen', 'Mateo', 'Durin', 'Lirien', 'Bofur']);
+const TOWN_NPC_WALKERS = new Set(['Aldric', 'Lyra', 'Bram', 'Garen', 'Mateo', 'Durin', 'Lirien', 'Bofur', 'Ramón']);
 const TOWN_NPC_WALK_MS_PER_TILE = 1050;
 
 
@@ -10412,7 +10947,8 @@ const TOWN_CONFIGS = {
       potions: { id: 'potions', name: 'Tienda de Pociones', rx: [2, 8], ry: [8, 12], roofColor: '#581c87' },
       tavern: { id: 'tavern', name: 'Taberna El Ancla', rx: [11, 18], ry: [8, 12], roofColor: '#991b1b' },
       armory: { id: 'armory', name: 'Herrería y Armaduras', rx: [2, 8], ry: [15, 19], roofColor: '#7c2d12' },
-      house1: { id: 'house1', name: 'Casa del Pescador', rx: [11, 15], ry: [15, 18], roofColor: '#0f766e' }
+      house1: { id: 'house1', name: 'Casa del Pescador', rx: [11, 15], ry: [15, 18], roofColor: '#0f766e' },
+      stable: { id: 'stable', name: 'Caballeriza El Herradero', rx: [2, 6], ry: [21, 24], roofColor: '#8a5a2b' }
     },
     npcs: [
       { id: 'npc_banker', name: 'Aldric', role: 'Banquero', buildingId: 'bank', lx: 5, ly: 2, color: '#eab308' },
@@ -10422,7 +10958,10 @@ const TOWN_CONFIGS = {
       { id: 'npc_smith', name: 'Garen', role: 'Herrero', buildingId: 'armory', lx: 5, ly: 18, color: '#f97316' },
       { id: 'npc_captain', name: 'Mareo', role: 'Capitán', buildingId: null, lx: 27, ly: 10, color: '#0ea5e9' },
       { id: 'npc_fisherman', name: 'Tomás', role: 'Pescador del Muelle', buildingId: null, lx: 23, ly: 9, color: '#0284c7' },
-      { id: 'npc_caravan', name: 'Jarek', role: 'Maestro de Caravanas', buildingId: null, lx: 20, ly: 7, color: '#d97706' }
+      { id: 'npc_caravan', name: 'Jarek', role: 'Maestro de Caravanas', buildingId: null, lx: 20, ly: 7, color: '#d97706' },
+      // Ramón espera en la yarda, al este de la puerta: su tile nunca tapa la entrada al establo
+      // ni el paso de la yarda al corredor oeste (lx 1), aunque él camine de costado.
+      { id: 'npc_stable', name: 'Ramón', role: 'Caballerizo', buildingId: null, lx: 5, ly: 25, color: '#a16207' }
     ],
     villagers: [
       { id: 'tv_1', role: 'Pescador', lx: 23, ly: 9 },
@@ -10656,30 +11195,49 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
     const put = (lx, ly, ch) => {
       if (effectiveGrid[ly] && lx >= 0 && lx < effectiveGrid[ly].length) effectiveGrid[ly][lx] = ch;
     };
-    // Nivel 2: Plaza del Mercado al aire libre (lx: 16..21, ly: 14..16)
-    for (let ly = 14; ly <= 16; ly++) {
-      for (let lx = 16; lx <= 21; lx++) put(lx, ly, '.');
-    }
-    put(16, 14, 'F');
-    put(21, 14, 'F');
-    put(17, 15, 'R');
-    put(18, 15, 'C');
-    put(19, 15, 'C');
-    put(20, 15, 'R');
-
+    // El crecimiento solo construye sobre terreno libre (vacío o piso ya existente): nunca pisa
+    // el establo, el corral, el callejón oeste, las calles ni otros edificios. Si el lugar está
+    // ocupado, ese edificio no se levanta (mejor que comerse lo que ya hay).
+    const canGrow = (x0, y0, w, h) => {
+      for (let yy = y0; yy < y0 + h; yy++) {
+        for (let xx = x0; xx < x0 + w; xx++) {
+          const row = effectiveGrid[yy];
+          if (!row || xx < 0 || xx >= row.length) return false;
+          const ch = row[xx];
+          if (ch !== ' ' && ch !== '.') return false;
+        }
+      }
+      return true;
+    };
     const extraBuildings = { ...cfg.buildings };
     const extraNpcs = [
       ...cfg.npcs,
-      { id: 'npc_merchant', name: 'Mateo', role: 'Mercader Portuario', buildingId: null, lx: 18, ly: 14, color: '#34d399' }
     ];
     const extraVillagers = [
       ...cfg.villagers,
-      { id: 'tv_9', role: 'Cargador', lx: 17, ly: 16 },
-      { id: 'tv_10', role: 'Compradora', lx: 20, ly: 14 }
     ];
 
-    if (urbanTier >= 3) {
-      // Nivel 3: Capitanía del Puerto en tierra firme al sur de la bahía (lx: 9..13, ly: 20..23)
+    // Nivel 2: Plaza del Mercado al aire libre (lx: 16..21, ly: 14..16)
+    if (canGrow(16, 14, 6, 3)) {
+      for (let ly = 14; ly <= 16; ly++) {
+        for (let lx = 16; lx <= 21; lx++) put(lx, ly, '.');
+      }
+      put(16, 14, 'F');
+      put(21, 14, 'F');
+      put(17, 15, 'R');
+      put(18, 15, 'C');
+      put(19, 15, 'C');
+      put(20, 15, 'R');
+      extraNpcs.push({ id: 'npc_merchant', name: 'Mateo', role: 'Mercader Portuario', buildingId: null, lx: 18, ly: 14, color: '#34d399' });
+      extraVillagers.push(
+        { id: 'tv_9', role: 'Cargador', lx: 17, ly: 16 },
+        { id: 'tv_10', role: 'Compradora', lx: 20, ly: 14 }
+      );
+    }
+
+    // Nivel 3: Capitanía del Puerto en tierra firme al sur de la bahía (lx: 9..13, ly: 20..23).
+    // El establo y el corral quedan al oeste/sur de ese bloque, así que no se pisan.
+    if (urbanTier >= 3 && canGrow(9, 20, 5, 4)) {
       for (let lx = 9; lx <= 15; lx++) put(lx, 19, '.');
       const capRows = ['##D##', '#2T2#', '#2F2#', '#####'];
       for (let dy = 0; dy < capRows.length; dy++) {
@@ -10782,6 +11340,10 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
         floorType = 'dirt_plaza';
         prop = 'totem';
         walkable = false;
+      } else if (ch === 'H') {
+        floorType = 'cobble';
+        prop = 'stable';
+        walkable = false;
       } else if (ch === 'B') {
         floorType = tType === 'orcs' ? 'wood' : tType === 'elves' ? 'elf_wood' : 'depot';
         prop = 'depot_box';
@@ -10820,6 +11382,28 @@ function getTownLayout(settlements, origin, playerLat, playerLon, subFloor = 0) 
       } else if (ch === 'F') {
         floorType = tType === 'dwarves' ? 'basalt' : tType === 'orcs' ? 'dirt_plaza' : tType === 'elves' ? 'elf_moss' : 'cobble';
         prop = 'lantern';
+      } else if (ch === 'f') {
+        // Corral de la caballeriza: cerco de madera (poste y rieles), no caminable.
+        floorType = 'paddock';
+        prop = 'corral_fence';
+        walkable = false;
+      } else if (ch === 'G') {
+        // Portón del corral: se puede cruzar caminando.
+        floorType = 'paddock';
+        prop = 'corral_gate';
+      } else if (ch === 'p') {
+        // Piso de tierra pisada y paja dentro del corral.
+        floorType = 'paddock';
+      } else if (ch === 'k') {
+        // Comedero de madera con heno.
+        floorType = 'paddock';
+        prop = 'corral_feeder';
+        walkable = false;
+      } else if (ch === 'h' || ch === 'j') {
+        // Caballo decorativo del corral (mirando al sur, o al oeste comiendo del comedero).
+        floorType = 'paddock';
+        prop = ch === 'j' ? 'corral_horse_w' : 'corral_horse';
+        walkable = false;
       }
 
       const hasRoof = Boolean(b) && ly < b.ry[1] && !cfg.isUnderground;
@@ -11122,6 +11706,12 @@ function describeTownTile(t) {
   if (t.prop === 'lantern') return `Ves un ${t.townType === 'humans' ? 'farol de hierro' : 'brasero encendido'} de ${t.townName}.`;
   if (t.door) return `Ves la entrada a ${t.buildingName}.`;
   if (t.prop === 'mountain_wall') return `Ves una pared de montaña infranqueable de ${t.townName}.`;
+  if (t.prop === 'corral_fence') return `Ves el cerco de madera del corral de la caballeriza.`;
+  if (t.prop === 'corral_gate') return `Ves el portón del corral. Está abierto: podés entrar.`;
+  if (t.prop === 'corral_feeder') return `Ves el comedero de madera lleno de heno del corral.`;
+  if (t.prop === 'corral_horse') return `Ves un caballo de la caballeriza descansando en el corral.`;
+  if (t.prop === 'corral_horse_w') return `Ves un caballo de la caballeriza comiendo del comedero.`;
+  if (t.floorType === 'paddock' && !t.buildingName) return `Ves tierra pisada y paja del corral de la caballeriza.`;
   if (t.wall) return `Ves un ${t.wallStyle === 'palisade' ? 'muro de empalizada' : 'muro de piedra'} de ${t.townName}.`;
   if (t.floorType === 'pier') return `Ves el muelle de madera de ${t.townName} sobre el mar.`;
   if (t.buildingName) return `Estás dentro de ${t.buildingName} (${t.townName}).`;
@@ -15292,9 +15882,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -15862,7 +16452,500 @@ function drawFaunaPixelMinotaurKingE(c, step) { egBlitPix(c, egMinoSprite(EG_MP.
 function drawFaunaPixelMinotaurKingFront(c, step) { egBlitPix(c, egMinoSprite(EG_MP.king, 'S', step ? 1 : 0, true)); }
 function drawFaunaPixelMinotaurKingBack(c, step) { egBlitPix(c, egMinoSprite(EG_MP.king, 'N', step ? 1 : 0, true)); }
 
+/* =====================================================================================
+   MONTURAS — caballo zaino (comprado), caballo salvaje domado y camello.
+   Lienzo lógico 40×40 (caballos) y 44×44 (camello), base en la fila 38 / 42, dos fotogramas
+   de zancada, contorno oscuro y vistas E / S / N (el oeste es E reflejado).
+   Se dibujan con drawMountSprite; cuando la montura espera afuera, como fauna "out".
+   ===================================================================================== */
+/* Sprites de monturas (caballo zaino, caballo salvaje, camello) — pixel art con rects.
+   Se dibujan sobre lienzo lógico de 40×40 (caballos) o 44×44 (camello), base en la fila 38 / 42. */
+
+const MOUNT_PAL = {
+  zaino: { coat: '#8a4f2c', light: '#b06a3e', dark: '#5e3319', belly: '#6e3c20', shade: '#6b3a1f', mane: '#2a1a10', maneLight: '#4a3322', hoof: '#1f1510', eye: '#ffb347' },
+  wild: { coat: '#c9a36a', light: '#e6c58c', dark: '#94723f', belly: '#b08a52', shade: '#a8844f', mane: '#3a2a1c', maneLight: '#5f4630', hoof: '#241812', eye: '#ffb347' },
+  alazan: { coat: '#a84a1e', light: '#d0763f', dark: '#74300f', belly: '#8a3a18', shade: '#7c3214', mane: '#2e1408', maneLight: '#55260f', hoof: '#1f1510', eye: '#ffb347' },
+  tordo: { coat: '#8b9099', light: '#aeb3bb', dark: '#5e636b', belly: '#757a83', shade: '#6c717a', mane: '#2a2d33', maneLight: '#474b54', hoof: '#1b1d21', eye: '#ffb347' }
+};
+const MOUNT_GEAR = {
+  leather: '#6b3f1d', leatherLight: '#9a5c2c', leatherDark: '#42250f',
+  blanket: '#8f2f2a', blanketLight: '#b23c34', blanketDark: '#63201c', trim: '#c9a227',
+  metal: '#cbd5e1', metalDark: '#7b8790', outline: '#17120d'
+};
+const MOUNT_CAMEL_PAL = { coat: '#d9a441', light: '#f0c96a', dark: '#b9a77e', deep: '#8a4f2c', hoof: '#4a2a1a', mane: '#8a4f2c', maneLight: '#a8703c', eye: '#ffb347' };
+
+function mountPx(c, x, y, w, h, col) {
+  c.fillStyle = col;
+  c.fillRect(x, y, w, h);
+}
+function mountPxOutline(c, color = MOUNT_GEAR.outline) {
+  const W = c.canvas.width;
+  const H = c.canvas.height;
+  const d = c.getImageData(0, 0, W, H).data;
+  const a = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : d[(y * W + x) * 4 + 3];
+  const pts = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (a(x, y) !== 0) continue;
+      if (a(x - 1, y) > 0 || a(x + 1, y) > 0 || a(x, y - 1) > 0 || a(x, y + 1) > 0) pts.push([x, y]);
+    }
+  }
+  c.fillStyle = color;
+  for (const [x, y] of pts) c.fillRect(x, y, 1, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Caballo — perfil este (mira a la derecha). 40×40, base fila 38.      */
+/* ------------------------------------------------------------------ */
+function horseE(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  // Patas del lado lejano (más oscuras)
+  if (step === 0) {
+    mountPx(c, 8, 25, 3, 11, P.dark); mountPx(c, 7, 36, 4, 2, P.hoof);
+    mountPx(c, 20, 25, 3, 11, P.dark); mountPx(c, 19, 36, 4, 2, P.hoof);
+  } else {
+    // trote: pata trasera lejana adelantada, delantera lejana recogida
+    mountPx(c, 11, 25, 3, 11, P.dark); mountPx(c, 11, 36, 4, 2, P.hoof);
+    mountPx(c, 18, 25, 3, 8, P.dark); mountPx(c, 17, 32, 4, 2, P.hoof);
+  }
+  // Cola
+  mountPx(c, 5, 12, 2, 6, P.mane);
+  mountPx(c, 4, 16, 2, 9, P.mane);
+  mountPx(c, 5, 24, 2, 4, P.mane);
+  mountPx(c, 5, 14, 1, 7, P.maneLight);
+  mountPx(c, 6, 27, 1, 2, P.maneLight);
+  // Cuerpo
+  mountPx(c, 7, 15, 6, 9, P.coat);           // grupa
+  mountPx(c, 10, 16, 15, 9, P.coat);         // barriga
+  mountPx(c, 23, 15, 5, 9, P.coat);          // pecho
+  mountPx(c, 8, 14, 6, 2, P.light);          // luz del lomo (grupa)
+  mountPx(c, 13, 15, 10, 1, P.light);        // luz del lomo
+  mountPx(c, 10, 23, 15, 2, P.belly);        // vientre en sombra
+  mountPx(c, 7, 18, 2, 5, P.shade);          // sombra de la grupa
+  mountPx(c, 8, 17, 2, 1, P.light);
+  mountPx(c, 24, 16, 3, 2, P.light);         // luz del pecho
+  // Cuello
+  mountPx(c, 25, 10, 4, 7, P.coat);
+  mountPx(c, 27, 7, 4, 5, P.coat);
+  mountPx(c, 27, 7, 2, 6, P.light);
+  mountPx(c, 26, 12, 1, 4, P.belly);
+  // Cabeza
+  mountPx(c, 29, 4, 6, 6, P.coat);
+  mountPx(c, 34, 6, 4, 4, P.coat);
+  mountPx(c, 34, 6, 3, 1, P.light);
+  mountPx(c, 32, 8, 4, 2, P.belly);
+  mountPx(c, 30, 5, 4, 1, P.light);
+  // Orejas
+  mountPx(c, 29, 1, 2, 4, P.coat);
+  mountPx(c, 29, 2, 1, 2, P.dark);
+  mountPx(c, 31, 1, 2, 3, P.dark);
+  // Flequillo y crin
+  mountPx(c, 31, 3, 3, 2, P.mane);
+  mountPx(c, 30, 4, 2, 2, P.mane);
+  mountPx(c, 29, 3, 2, 2, P.mane);
+  mountPx(c, 27, 4, 2, 4, P.mane);
+  mountPx(c, 25, 6, 2, 5, P.mane);
+  mountPx(c, 24, 9, 2, 7, P.mane);
+  mountPx(c, 28, 4, 1, 2, P.maneLight);
+  mountPx(c, 26, 7, 1, 3, P.maneLight);
+  mountPx(c, 25, 10, 1, 4, P.maneLight);
+  // Patas del lado cercano
+  if (step === 0) {
+    mountPx(c, 11, 25, 3, 11, P.coat); mountPx(c, 11, 25, 1, 10, P.shade); mountPx(c, 11, 36, 4, 2, P.hoof);
+    mountPx(c, 23, 25, 3, 11, P.coat); mountPx(c, 23, 25, 1, 10, P.shade); mountPx(c, 23, 36, 4, 2, P.hoof);
+    mountPx(c, 11, 29, 3, 1, P.dark); mountPx(c, 23, 30, 3, 1, P.dark);
+  } else {
+    // trote: pata delantera cercana levantada, trasera cercana asentada
+    mountPx(c, 12, 25, 3, 11, P.coat); mountPx(c, 12, 25, 1, 10, P.shade); mountPx(c, 12, 36, 4, 2, P.hoof);
+    mountPx(c, 12, 29, 3, 1, P.dark);
+    mountPx(c, 24, 25, 3, 6, P.coat); mountPx(c, 24, 25, 1, 6, P.shade);
+    mountPx(c, 25, 31, 3, 3, P.coat); mountPx(c, 25, 31, 1, 3, P.shade);
+    mountPx(c, 26, 34, 3, 2, P.hoof);
+    mountPx(c, 24, 30, 3, 1, P.dark);
+  }
+  if (saddle) {
+    // Manta
+    mountPx(c, 12, 16, 13, 5, G.blanket);
+    mountPx(c, 12, 16, 13, 1, G.blanketLight);
+    mountPx(c, 12, 20, 13, 1, G.trim);
+    mountPx(c, 12, 21, 13, 1, G.blanketDark);
+    // Asiento
+    mountPx(c, 15, 13, 8, 4, G.leather);
+    mountPx(c, 15, 13, 8, 1, G.leatherLight);
+    mountPx(c, 13, 11, 3, 4, G.leather);          // borrén trasero
+    mountPx(c, 13, 11, 3, 1, G.leatherLight);
+    mountPx(c, 22, 11, 2, 4, G.leather);          // pomo
+    mountPx(c, 22, 11, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    mountPx(c, 19, 20, 2, 6, G.leather);
+    mountPx(c, 17, 23, 2, 6, G.leatherDark);
+    mountPx(c, 16, 29, 4, 2, G.metal);
+    mountPx(c, 16, 29, 1, 3, G.metalDark);
+    mountPx(c, 19, 29, 1, 3, G.metalDark);
+    mountPx(c, 16, 31, 4, 1, G.metalDark);
+    // Riendas / cabezada
+    mountPx(c, 31, 5, 1, 5, G.leatherDark);
+    mountPx(c, 34, 6, 1, 4, G.leatherDark);
+    mountPx(c, 30, 10, 5, 1, G.leatherDark);
+    mountPx(c, 33, 4, 1, 2, G.leather);
+  }
+  mountPxOutline(c);
+  // Detalles finos
+  mountPx(c, 32, 6, 2, 2, '#1a1a10'); mountPx(c, 32, 6, 1, 1, P.eye);
+  mountPx(c, 37, 8, 1, 1, P.hoof);
+  mountPx(c, 35, 9, 3, 1, P.dark);
+  mountPx(c, 33, 4, 1, 3, P.light);            // lucero
+  if (saddle) {
+    mountPx(c, 14, 14, 1, 2, G.leatherDark);
+    mountPx(c, 20, 14, 2, 1, G.leatherDark);
+    mountPx(c, 17, 30, 1, 1, '#f1f5f9');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Caballo — frente (sur). 40×40, angosto, una sola pareja de patas.    */
+/* ------------------------------------------------------------------ */
+function horseS(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 40 - x - w, y, w, h, col); };
+  // Patas delanteras: solo esta pareja se ve de frente
+  if (step === 0) {
+    M(14, 24, 3, 12, P.coat); M(14, 24, 1, 11, P.shade); M(13, 36, 5, 2, P.hoof);
+  } else {
+    mountPx(c, 14, 24, 3, 9, P.coat); mountPx(c, 14, 24, 1, 9, P.shade); mountPx(c, 13, 33, 5, 2, P.hoof);
+    mountPx(c, 23, 24, 3, 12, P.coat); mountPx(c, 25, 24, 1, 11, P.shade); mountPx(c, 22, 36, 5, 2, P.hoof);
+  }
+  // Pecho: ancho en las paletas y afinado hacia la cincha
+  mountPx(c, 12, 16, 16, 4, P.coat);
+  mountPx(c, 13, 19, 14, 4, P.coat);
+  mountPx(c, 15, 23, 10, 2, P.coat);
+  mountPx(c, 16, 17, 8, 5, P.light);            // luz del pecho
+  mountPx(c, 19, 17, 2, 6, P.belly);            // surco del esternón
+  mountPx(c, 12, 16, 2, 5, P.shade);
+  mountPx(c, 26, 16, 2, 5, P.shade);
+  mountPx(c, 15, 24, 10, 1, P.belly);
+  // Cuello
+  mountPx(c, 16, 8, 8, 8, P.coat);
+  mountPx(c, 17, 9, 6, 6, P.light);
+  mountPx(c, 16, 9, 1, 6, P.shade);
+  mountPx(c, 23, 9, 1, 6, P.shade);
+  // Crin y nuca
+  mountPx(c, 15, 6, 10, 2, P.mane);
+  mountPx(c, 16, 8, 2, 4, P.mane);
+  mountPx(c, 22, 8, 2, 4, P.mane);
+  // Cabeza (ancha, con hocico grande)
+  mountPx(c, 14, 2, 12, 7, P.coat);
+  mountPx(c, 16, 3, 8, 3, P.light);
+  mountPx(c, 15, 7, 10, 4, P.coat);
+  mountPx(c, 16, 8, 8, 3, P.belly);
+  mountPx(c, 17, 10, 6, 1, P.shade);
+  // Orejas
+  M(13, 0, 2, 4, P.coat); M(13, 1, 1, 2, P.dark);
+  M(25, 0, 2, 4, P.coat); M(26, 1, 1, 2, P.dark);
+  // Flequillo
+  mountPx(c, 17, 1, 6, 3, P.mane);
+  mountPx(c, 19, 3, 1, 2, P.mane);
+  mountPx(c, 21, 3, 1, 2, P.mane);
+  if (saddle) {
+    // Pomo al frente, manta a los costados y estribos
+    M(11, 15, 5, 4, G.blanket); M(11, 18, 5, 1, G.trim); M(11, 19, 5, 1, G.blanketDark);
+    mountPx(c, 16, 10, 8, 5, G.leather);
+    mountPx(c, 16, 10, 8, 1, G.leatherLight);
+    mountPx(c, 18, 9, 4, 1, G.leather);
+    mountPx(c, 19, 11, 2, 3, G.leatherDark);
+    M(11, 20, 2, 5, G.leatherDark);
+    M(11, 25, 4, 2, G.metal); M(11, 27, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c);
+  // Ojos, nariz y boca
+  M(15, 5, 2, 2, '#1a1a10');
+  mountPx(c, 15, 5, 1, 1, P.eye);
+  mountPx(c, 24, 5, 1, 1, P.eye);
+  M(17, 9, 1, 1, P.hoof);
+  mountPx(c, 19, 11, 2, 1, P.dark);
+  mountPx(c, 19, 3, 2, 4, P.light);   // lucero
+  if (saddle) {
+    mountPx(c, 19, 11, 2, 2, G.leatherDark);
+    M(12, 25, 1, 1, '#f1f5f9');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Caballo — espaldas (norte). 40×40, angosto, cola al centro.          */
+/* ------------------------------------------------------------------ */
+function horseN(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 40 - x - w, y, w, h, col); };
+  // Patas traseras visibles
+  if (step === 0) {
+    M(14, 24, 3, 12, P.coat); M(14, 24, 1, 11, P.shade); M(13, 36, 5, 2, P.hoof);
+  } else {
+    mountPx(c, 14, 24, 3, 12, P.coat); mountPx(c, 14, 24, 1, 11, P.shade); mountPx(c, 13, 36, 5, 2, P.hoof);
+    mountPx(c, 23, 24, 3, 9, P.coat); mountPx(c, 25, 24, 1, 9, P.shade); mountPx(c, 22, 33, 5, 2, P.hoof);
+  }
+  // Grupa redonda y muslos
+  mountPx(c, 12, 15, 16, 6, P.coat);
+  mountPx(c, 13, 21, 14, 3, P.coat);
+  mountPx(c, 15, 24, 10, 1, P.coat);
+  mountPx(c, 15, 15, 10, 2, P.light);
+  mountPx(c, 16, 17, 8, 4, P.light);
+  mountPx(c, 12, 17, 2, 4, P.shade);
+  mountPx(c, 26, 17, 2, 4, P.shade);
+  mountPx(c, 19, 19, 2, 5, P.shade);           // surco de la grupa
+  // Lomo y cuello de espaldas
+  mountPx(c, 17, 9, 6, 7, P.coat);
+  mountPx(c, 17, 9, 6, 1, P.light);
+  // Crin y nuca (casi todo cabeza y crin)
+  mountPx(c, 15, 3, 10, 7, P.mane);
+  mountPx(c, 17, 8, 6, 3, P.mane);
+  mountPx(c, 19, 3, 2, 5, P.maneLight);
+  // Orejas
+  M(13, 0, 2, 4, P.coat); M(13, 1, 1, 2, P.dark);
+  M(25, 0, 2, 4, P.coat); M(26, 1, 1, 2, P.dark);
+  // Cola
+  mountPx(c, 18, 14, 4, 12, P.mane);
+  mountPx(c, 19, 15, 1, 10, P.maneLight);
+  mountPx(c, 19, 26, 2, 4, P.mane);
+  mountPx(c, 20, 28, 1, 2, P.maneLight);
+  if (saddle) {
+    M(11, 15, 5, 4, G.blanket); M(11, 18, 5, 1, G.trim); M(11, 19, 5, 1, G.blanketDark);
+    mountPx(c, 15, 11, 10, 5, G.leather);
+    mountPx(c, 15, 11, 10, 1, G.leatherLight);
+    mountPx(c, 16, 10, 8, 1, G.leather);
+    mountPx(c, 19, 12, 2, 3, G.leatherDark);
+    M(11, 20, 2, 5, G.leatherDark);
+    M(11, 25, 4, 2, G.metal); M(11, 27, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c);
+  if (saddle) M(12, 25, 1, 1, '#f1f5f9');
+}
+
+/* ------------------------------------------------------------------ */
+/* Camello — perfil, frente y espaldas. 44×44, base fila 42.            */
+/* ------------------------------------------------------------------ */
+function camelE(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  if (step === 0) {
+    mountPx(c, 10, 29, 3, 12, P.dark); mountPx(c, 9, 40, 4, 2, P.hoof);
+    mountPx(c, 28, 29, 3, 12, P.dark); mountPx(c, 27, 40, 4, 2, P.hoof);
+  } else {
+    mountPx(c, 13, 29, 3, 12, P.dark); mountPx(c, 13, 40, 4, 2, P.hoof);
+    mountPx(c, 26, 29, 3, 9, P.dark); mountPx(c, 25, 36, 4, 2, P.hoof);
+  }
+  // Cola
+  mountPx(c, 7, 17, 2, 9, P.dark);
+  mountPx(c, 7, 25, 2, 3, P.deep);
+  mountPx(c, 8, 19, 1, 5, P.light);
+  // Cuerpo
+  mountPx(c, 10, 19, 24, 10, P.coat);
+  mountPx(c, 12, 18, 18, 2, P.light);
+  mountPx(c, 11, 27, 21, 2, P.dark);
+  mountPx(c, 10, 22, 2, 5, P.deep);
+  mountPx(c, 30, 20, 3, 2, P.light);
+  // Joroba
+  mountPx(c, 15, 13, 8, 2, P.light);
+  mountPx(c, 13, 15, 12, 4, P.coat);
+  mountPx(c, 14, 15, 6, 1, P.light);
+  mountPx(c, 22, 15, 3, 4, P.dark);
+  // Cuello largo
+  mountPx(c, 30, 14, 4, 7, P.coat);
+  mountPx(c, 32, 9, 4, 6, P.coat);
+  mountPx(c, 33, 6, 4, 4, P.coat);
+  mountPx(c, 33, 7, 2, 5, P.light);
+  mountPx(c, 31, 15, 1, 4, P.dark);
+  // Cabeza
+  mountPx(c, 33, 3, 6, 5, P.coat);
+  mountPx(c, 34, 3, 4, 2, P.light);
+  mountPx(c, 37, 6, 5, 4, P.dark);
+  mountPx(c, 32, 1, 2, 3, P.dark);
+  mountPx(c, 33, 4, 4, 1, P.light);
+  // Patas cercanas
+  if (step === 0) {
+    mountPx(c, 13, 29, 3, 12, P.coat); mountPx(c, 13, 29, 1, 11, P.deep); mountPx(c, 12, 40, 4, 2, P.hoof);
+    mountPx(c, 31, 29, 3, 12, P.coat); mountPx(c, 31, 29, 1, 11, P.deep); mountPx(c, 30, 40, 4, 2, P.hoof);
+    mountPx(c, 13, 33, 3, 1, P.deep); mountPx(c, 31, 33, 3, 1, P.deep);
+  } else {
+    mountPx(c, 14, 29, 3, 12, P.coat); mountPx(c, 14, 29, 1, 11, P.deep); mountPx(c, 14, 40, 4, 2, P.hoof);
+    mountPx(c, 14, 33, 3, 1, P.deep);
+    mountPx(c, 32, 29, 3, 7, P.coat); mountPx(c, 32, 29, 1, 7, P.deep);
+    mountPx(c, 33, 36, 3, 3, P.coat); mountPx(c, 33, 36, 1, 3, P.deep);
+    mountPx(c, 34, 38, 3, 2, P.hoof);
+    mountPx(c, 32, 35, 3, 1, P.deep);
+  }
+  if (saddle) {
+    // Manta sobre la joroba
+    mountPx(c, 13, 12, 13, 6, G.blanket);
+    mountPx(c, 13, 12, 13, 1, G.blanketLight);
+    mountPx(c, 13, 17, 13, 1, G.trim);
+    mountPx(c, 13, 18, 13, 1, G.blanketDark);
+    // Asiento entre las dos jorobas
+    mountPx(c, 15, 9, 9, 4, G.leather);
+    mountPx(c, 15, 9, 9, 1, G.leatherLight);
+    mountPx(c, 13, 7, 3, 4, G.leather);
+    mountPx(c, 13, 7, 3, 1, G.leatherLight);
+    mountPx(c, 23, 7, 2, 4, G.leather);
+    mountPx(c, 23, 7, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    mountPx(c, 24, 17, 2, 10, G.leather);
+    mountPx(c, 21, 21, 2, 6, G.leatherDark);
+    mountPx(c, 20, 27, 4, 2, G.metal);
+    mountPx(c, 20, 27, 1, 3, G.metalDark);
+    mountPx(c, 23, 27, 1, 3, G.metalDark);
+    mountPx(c, 20, 29, 4, 1, G.metalDark);
+    // Cabezada
+    mountPx(c, 35, 5, 1, 4, G.leatherDark);
+    mountPx(c, 37, 6, 1, 4, G.leatherDark);
+  }
+  mountPxOutline(c);
+  // Ojo, nariz y boca
+  mountPx(c, 36, 4, 2, 2, '#1a1a10'); mountPx(c, 36, 4, 1, 1, P.eye);
+  mountPx(c, 41, 7, 1, 1, P.hoof);
+  mountPx(c, 39, 9, 3, 1, P.deep);
+  mountPx(c, 32, 1, 1, 1, P.deep);
+}
+
+function camelS(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 44 - x - w, y, w, h, col); };
+  // Patas: una sola pareja visible
+  if (step === 0) {
+    M(15, 28, 3, 13, P.coat); M(15, 28, 1, 12, P.deep); M(14, 40, 5, 2, P.hoof);
+  } else {
+    mountPx(c, 15, 28, 3, 9, P.coat); mountPx(c, 15, 28, 1, 9, P.deep); mountPx(c, 14, 36, 5, 2, P.hoof);
+    mountPx(c, 26, 28, 3, 13, P.coat); mountPx(c, 28, 28, 1, 12, P.deep); mountPx(c, 25, 40, 5, 2, P.hoof);
+  }
+  // Joroba por detrás
+  mountPx(c, 16, 11, 12, 3, P.coat);
+  mountPx(c, 17, 10, 10, 2, P.light);
+  mountPx(c, 15, 13, 14, 3, P.coat);
+  mountPx(c, 15, 15, 14, 2, P.dark);
+  // Cuerpo angosto, más ancho arriba
+  mountPx(c, 14, 16, 16, 5, P.coat);
+  mountPx(c, 15, 21, 14, 5, P.coat);
+  mountPx(c, 17, 25, 10, 2, P.coat);
+  mountPx(c, 17, 17, 10, 5, P.light);
+  mountPx(c, 14, 17, 2, 5, P.deep);
+  mountPx(c, 28, 17, 2, 5, P.deep);
+  mountPx(c, 17, 26, 10, 1, P.dark);
+  // Cuello
+  mountPx(c, 18, 8, 8, 8, P.coat);
+  mountPx(c, 19, 9, 6, 6, P.light);
+  mountPx(c, 18, 9, 1, 6, P.deep);
+  mountPx(c, 25, 9, 1, 6, P.deep);
+  // Cabeza con hocico grande
+  mountPx(c, 16, 2, 12, 7, P.coat);
+  mountPx(c, 18, 3, 8, 3, P.light);
+  mountPx(c, 17, 7, 10, 4, P.coat);
+  mountPx(c, 18, 8, 8, 3, P.dark);
+  mountPx(c, 19, 10, 6, 1, P.deep);
+  // Orejas
+  M(15, 0, 2, 3, P.dark); M(15, 1, 1, 1, P.deep);
+  if (saddle) {
+    M(12, 14, 5, 4, G.blanket); M(12, 17, 5, 1, G.trim); M(12, 18, 5, 1, G.blanketDark);
+    mountPx(c, 18, 9, 8, 4, G.leather);
+    mountPx(c, 18, 9, 8, 1, G.leatherLight);
+    mountPx(c, 19, 8, 6, 1, G.leather);
+    mountPx(c, 21, 10, 2, 2, G.leatherDark);
+    M(12, 19, 2, 5, G.leatherDark);
+    M(12, 24, 4, 2, G.metal); M(12, 26, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c);
+  M(17, 4, 2, 2, '#1a1a10');
+  mountPx(c, 17, 4, 1, 1, P.eye);
+  M(19, 9, 1, 1, P.hoof);
+  mountPx(c, 21, 11, 2, 1, P.deep);
+  mountPx(c, 21, 3, 2, 3, P.light);
+  if (saddle) M(13, 24, 1, 1, '#f1f5f9');
+}
+
+function camelN(c, P, step, saddle) {
+  const G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 44 - x - w, y, w, h, col); };
+  if (step === 0) {
+    M(15, 28, 3, 13, P.coat); M(15, 28, 1, 12, P.deep); M(14, 40, 5, 2, P.hoof);
+  } else {
+    mountPx(c, 15, 28, 3, 13, P.coat); mountPx(c, 15, 28, 1, 12, P.deep); mountPx(c, 14, 40, 5, 2, P.hoof);
+    mountPx(c, 26, 28, 3, 9, P.coat); mountPx(c, 28, 28, 1, 9, P.deep); mountPx(c, 25, 36, 5, 2, P.hoof);
+  }
+  // Joroba y grupa
+  mountPx(c, 16, 11, 12, 3, P.coat);
+  mountPx(c, 17, 10, 10, 2, P.light);
+  mountPx(c, 15, 13, 14, 4, P.coat);
+  mountPx(c, 14, 16, 16, 6, P.coat);
+  mountPx(c, 15, 22, 14, 4, P.coat);
+  mountPx(c, 17, 26, 10, 2, P.coat);
+  mountPx(c, 17, 16, 10, 3, P.light);
+  mountPx(c, 14, 18, 2, 5, P.deep);
+  mountPx(c, 28, 18, 2, 5, P.deep);
+  mountPx(c, 17, 27, 10, 1, P.dark);
+  // Cuello y nuca
+  mountPx(c, 18, 9, 8, 7, P.coat);
+  mountPx(c, 18, 9, 8, 1, P.light);
+  // Crin
+  mountPx(c, 16, 2, 12, 7, P.mane);
+  mountPx(c, 21, 2, 2, 5, P.maneLight);
+  M(15, 0, 2, 3, P.dark);
+  // Cola
+  mountPx(c, 20, 16, 4, 12, P.deep);
+  mountPx(c, 21, 17, 1, 9, P.maneLight);
+  mountPx(c, 21, 28, 2, 3, P.deep);
+  if (saddle) {
+    M(12, 14, 5, 4, G.blanket); M(12, 17, 5, 1, G.trim); M(12, 18, 5, 1, G.blanketDark);
+    mountPx(c, 16, 10, 12, 4, G.leather);
+    mountPx(c, 16, 10, 12, 1, G.leatherLight);
+    mountPx(c, 18, 9, 8, 1, G.leather);
+    mountPx(c, 21, 11, 2, 2, G.leatherDark);
+    M(12, 19, 2, 5, G.leatherDark);
+    M(12, 24, 4, 2, G.metal); M(12, 26, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c);
+  if (saddle) M(13, 24, 1, 1, '#f1f5f9');
+}
+
+/* ------------------------------------------------------------------ */
+/* Registro: funciones listas para cada clave de sprite                  */
+/* ------------------------------------------------------------------ */
+const MOUNT_DRAWERS = {
+  corral_zaino: {
+    E: [(c) => horseE(c, MOUNT_PAL.zaino, 0, false), (c) => horseE(c, MOUNT_PAL.zaino, 1, false)],
+    S: [(c) => horseS(c, MOUNT_PAL.zaino, 0, false), (c) => horseS(c, MOUNT_PAL.zaino, 1, false)],
+    N: [(c) => horseN(c, MOUNT_PAL.zaino, 0, false), (c) => horseN(c, MOUNT_PAL.zaino, 1, false)]
+  },
+  corral_alazan: {
+    E: [(c) => horseE(c, MOUNT_PAL.alazan, 0, false), (c) => horseE(c, MOUNT_PAL.alazan, 1, false)],
+    S: [(c) => horseS(c, MOUNT_PAL.alazan, 0, false), (c) => horseS(c, MOUNT_PAL.alazan, 1, false)],
+    N: [(c) => horseN(c, MOUNT_PAL.alazan, 0, false), (c) => horseN(c, MOUNT_PAL.alazan, 1, false)]
+  },
+  corral_tordo: {
+    E: [(c) => horseE(c, MOUNT_PAL.tordo, 0, false), (c) => horseE(c, MOUNT_PAL.tordo, 1, false)],
+    S: [(c) => horseS(c, MOUNT_PAL.tordo, 0, false), (c) => horseS(c, MOUNT_PAL.tordo, 1, false)],
+    N: [(c) => horseN(c, MOUNT_PAL.tordo, 0, false), (c) => horseN(c, MOUNT_PAL.tordo, 1, false)]
+  },
+  wild_horse: {
+    E: [(c) => horseE(c, MOUNT_PAL.wild, 0, false), (c) => horseE(c, MOUNT_PAL.wild, 1, false)],
+    S: [(c) => horseS(c, MOUNT_PAL.wild, 0, false), (c) => horseS(c, MOUNT_PAL.wild, 1, false)],
+    N: [(c) => horseN(c, MOUNT_PAL.wild, 0, false), (c) => horseN(c, MOUNT_PAL.wild, 1, false)]
+  },
+  mount_horse: {
+    E: [(c) => horseE(c, MOUNT_PAL.zaino, 0, true), (c) => horseE(c, MOUNT_PAL.zaino, 1, true)],
+    S: [(c) => horseS(c, MOUNT_PAL.zaino, 0, true), (c) => horseS(c, MOUNT_PAL.zaino, 1, true)],
+    N: [(c) => horseN(c, MOUNT_PAL.zaino, 0, true), (c) => horseN(c, MOUNT_PAL.zaino, 1, true)]
+  },
+  mount_wildhorse: {
+    E: [(c) => horseE(c, MOUNT_PAL.wild, 0, true), (c) => horseE(c, MOUNT_PAL.wild, 1, true)],
+    S: [(c) => horseS(c, MOUNT_PAL.wild, 0, true), (c) => horseS(c, MOUNT_PAL.wild, 1, true)],
+    N: [(c) => horseN(c, MOUNT_PAL.wild, 0, true), (c) => horseN(c, MOUNT_PAL.wild, 1, true)]
+  },
+  mount_camel: {
+    E: [(c) => camelE(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelE(c, MOUNT_CAMEL_PAL, 1, true)],
+    S: [(c) => camelS(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelS(c, MOUNT_CAMEL_PAL, 1, true)],
+    N: [(c) => camelN(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelN(c, MOUNT_CAMEL_PAL, 1, true)]
+  }
+};
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44 };
+
 const FAUNA_PIXEL_DRAWERS = {
+  ...MOUNT_DRAWERS,
   orc_warrior: { E: drawFaunaPixelOrcWarrior, S: drawFaunaPixelOrcWarriorFront, N: drawFaunaPixelOrcWarriorBack },
   orc_shaman: { E: drawFaunaPixelOrcShaman, S: drawFaunaPixelOrcShamanFront, N: drawFaunaPixelOrcShamanBack },
   orc_warchief: { E: drawFaunaPixelGrommash, S: drawFaunaPixelGrommashFront, N: drawFaunaPixelGrommashBack },
@@ -15928,6 +17011,25 @@ function drawFaunaPixelSprite(ctx, species, s, dir = 'E', frame = 0) {
   ctx.drawImage(spr, Math.round(-(spr.width * scale) / 2), Math.round(top), spr.width * scale, h);
   return true;
 }
+// Montura dibujada en el mundo (caballo zaino, caballo salvaje domado o camello).
+// El origen (0,0) es el piso donde apoyan los cascos: primero la sombra y después el sprite,
+// que crece hacia arriba. El oeste se refleja. Devuelve true si dibujó.
+function drawMountSprite(ctx, key, s, dir = 'E', frame = 0) {
+  if (!FAUNA_PIXEL_DRAWERS[key]) return false;
+  const u = Math.max(1.4, s / 18);
+  const view = dir === 'N' ? 'N' : dir === 'S' ? 'S' : 'E';
+  const narrow = view !== 'E';
+  const sh = FAUNA_PIXEL_SHADOWS[key] || [5.8, 1.8];
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, u * (narrow ? 4.4 : sh[0]), u * sh[1], 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (dir === 'W') ctx.scale(-1, 1);
+  drawFaunaPixelSprite(ctx, key, s, dir, frame);
+  ctx.restore();
+  return true;
+}
 // Borde visible de un sprite de fauna en píxeles de pantalla, relativo a su base y a su centro.
 // Lo usa el render para el recorte (que un dragón de 2,5 tiles no se corte en el borde) y
 // drawFaunaSprite para poner la barra, la etiqueta y el aviso "!" por encima de la cabeza.
@@ -15989,7 +17091,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.
@@ -16239,6 +17341,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
 
 
 // === spriteLayers.js + spriteVariants.js (sincronizado con la versión modular) ===
+
 /**
  * Capas pixel art del personaje: un cuerpo base común y cuatro capas de apariencia.
  * Las coordenadas están en una grilla de 32×32; el renderer del juego escala y cachea
@@ -16247,6 +17350,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
 const CHARACTER_LAYER_VARIANTS = Object.freeze(['mage', 'druid', 'archer', 'tank']);
 const VARIANT_SET = new Set(CHARACTER_LAYER_VARIANTS);
 const DIRECTION_SET = new Set(['N', 'S', 'E', 'W']);
+
 function characterLayerBox(c, x, y, w, h, color) {
   c.fillStyle = color;
   c.fillRect(x, y, w, h);
@@ -16943,6 +18047,7 @@ function getCharacterLayerCanvas(archetype, direction, stride = 0) {
   return rawAppearanceLayer(archetype, normalizeLayerDirection(direction), normalizeLayerStride(stride));
 }
 
+
 const APPEARANCE_VARIANT_SET = new Set(CHARACTER_LAYER_VARIANTS);
 const LAYER_FADE_MS = 260;
 const lastAppearanceByPlayer = new WeakMap();
@@ -17010,8 +18115,11 @@ function getWalkStride(player, now = nowMs()) {
  * Acepta 'base' (Explorador) o una de las cuatro capas aprobadas.
  * Conserva el rumbo, las armas coherentes, la sombra, el daño y la interfaz.
  */
-function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appearance = 'base') {
+function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appearance = 'base', opts = null) {
   const archetype = APPEARANCE_VARIANT_SET.has(appearance) ? appearance : 'base';
+  // Opciones del que dibuja: al jinete montado no se le pinta sombra propia ni nombre.
+  const skipShadow = !!(opts && opts.noShadow);
+  const skipLabel = !!(opts && opts.noLabel);
   const dir = ['N', 'S', 'E', 'W'].includes(player.dir) ? player.dir : 'S';
   const isSide = dir === 'E' || dir === 'W';
   const safeSize = Math.max(1, s);
@@ -17060,10 +18168,12 @@ function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appe
     ctx.ellipse(cx, cy + u * 3, u * 6.5, u * 2.5, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else {
+    if (!skipShadow) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
     ctx.ellipse(cx, cy + u * 4, isSide ? u * 4.8 : u * 5.5, u * 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    }
   }
 
   ctx.imageSmoothingEnabled = false;
@@ -17081,6 +18191,7 @@ function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, appe
   if (isNight) drawNightLantern(ctx, px, py, safeSize, dir, archetype);
   ctx.restore();
 
+  if (skipLabel) return;
   // Nombre y barra quedan siempre legibles, sin reflejarse con el personaje.
   ctx.save();
   const nameSize = Math.max(11, Math.round(safeSize * 0.28));
@@ -17108,6 +18219,7 @@ function drawCharacterVariant(ctx, cx, cy, s, player, currTile, isNight, archety
   drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNight, archetype);
   return true;
 }
+
 
 // El Explorador es la apariencia base/fallback y usa el mismo compositor de capas que las variantes.
 function drawTibiaCharacterSprite(ctx, cx, cy, s, player, currTile, isNight) {
@@ -18274,9 +19386,34 @@ function tsPElfMoss(x, y) {
   k = tsClamp(k, 0, 4);
   return TS_RAMP.elfmoss[k];
 }
+function tsPPaddock(x, y) {
+  const v = tsFbm(x * 0.05 + 12.3, y * 0.05 + 3.7, 3);
+  let k = Math.round(tsClamp((v - 0.3) / 0.42, 0, 1) * 5);
+  const g = tsHash(x * 2.1 + 7, y * 1.7 + 2);
+  if (g > 0.9) k++; else if (g < 0.1) k--;
+  const st = tsHash(Math.floor(x / 5) * 1.7 + 3, Math.floor(y / 4) * 2.3 + 5);
+  if (st > 0.965) return tsC('#a67a3a');
+  k = tsClamp(k, 0, 5);
+  return TS_RAMP.dirt[k];
+}
+function tsDPaddock(ctx, x0, y0, tx, ty) {
+  const r = tsHash(tx * 4.3, ty * 7.9);
+  if (r > 0.58) {
+    const sx = x0 + 4 + Math.floor(tsHash(tx * 2.1, ty * 3.3) * 22);
+    const sy = y0 + 5 + Math.floor(tsHash(tx * 5.3, ty * 1.9) * 22);
+    tsPx(ctx, sx + 1, sy + 1, 4, 1, 'rgba(20,14,8,.24)');
+    tsPx(ctx, sx, sy, 3, 1, r > 0.82 ? '#c99a44' : '#a97c38');
+    if (r > 0.9) tsPx(ctx, sx + 4, sy + 1, 2, 1, '#b8862f');
+  }
+  if (tsHash(tx * 6.1, ty * 2.7) > 0.9) {
+    const sx = x0 + 9 + Math.floor(tsHash(tx * 3.1, ty * 4.7) * 12), sy = y0 + 10 + Math.floor(tsHash(tx * 7.3, ty * 1.3) * 10);
+    tsPx(ctx, sx, sy, 3, 3, 'rgba(24,16,10,.26)');
+    tsPx(ctx, sx + 1, sy + 1, 1, 1, 'rgba(60,42,24,.45)');
+  }
+}
 const TS_FLOOR_PATTERNS = {
   cobble: tsPCobble, wood: tsPWood, marble: tsPMarble, basalt: tsPBasalt,
-  plaza: tsPPlaza, pier: tsPPier, depot: tsPDepot, elf_wood: tsPElfWood, elf_moss: tsPElfMoss
+  plaza: tsPPlaza, pier: tsPPier, depot: tsPDepot, elf_wood: tsPElfWood, elf_moss: tsPElfMoss, paddock: tsPPaddock
 };
 
 /* --- Detalles de piso (piedritas, flores, rajaduras) --- */
@@ -18321,7 +19458,7 @@ function tsDBasalt(ctx, x0, y0, tx, ty) {
     tsPx(ctx, sx, sy, 1, 3, '#0b1119'); tsPx(ctx, sx + 1, sy + 2, 2, 1, '#0b1119'); tsPx(ctx, sx + 1, sy, 1, 1, '#525f70');
   }
 }
-const TS_FLOOR_DET = { plaza: tsDPlaza, elf_moss: tsDElfMoss, basalt: tsDBasalt };
+const TS_FLOOR_DET = { plaza: tsDPlaza, elf_moss: tsDElfMoss, basalt: tsDBasalt, paddock: tsDPaddock };
 
 /* --- Paredes (tira de 32×40: 8 px de remate + 32 del tile) --- */
 function tsWStone(x, y) {
@@ -18569,6 +19706,13 @@ function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0, hasWind
   }
 }
 
+let __corralRM = null;
+function __corralReducedMotion() {
+  if (__corralRM === null) {
+    try { __corralRM = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { __corralRM = false; }
+  }
+  return Boolean(__corralRM && __corralRM.matches);
+}
 function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10) {
   const u = Math.max(1.5, s / 16);
   const cx = x + s * 0.5;
@@ -18781,7 +19925,198 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
   } else if (prop === 'mountain_wall') {
     // Macizo de roca de montaña (tiles '%' de Forja Alta): masa rocosa continua, no baldosas.
     drawMountainWallBlock(ctx, x, y, s, tx, ty, nb, tempC);
+  } else if (prop === 'stable') {
+    // Puesto de la caballeriza: pilar de amarre con argolla, batea de agua y fardo de heno.
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(cx, by + u * 0.3, u * 7.4, u * 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Fardo de heno (derecha), atado con dos sogas
+    const hayX = cx + u * 1.9;
+    const hayTop = by - u * 5.4;
+    ctx.fillStyle = '#8a5a24';
+    ctx.fillRect(hayX - 1, hayTop + u * 1.2, u * 5.2, u * 4.3);
+    ctx.fillStyle = '#d9a441';
+    ctx.fillRect(hayX, hayTop + u * 1.2, u * 5, u * 4);
+    ctx.fillStyle = '#f0c96a';
+    ctx.fillRect(hayX, hayTop + u * 1.2, u * 5, u * 0.8);
+    ctx.fillStyle = '#b07d2c';
+    ctx.fillRect(hayX + u * 0.7, hayTop + u * 2.4, u * 1.1, u * 0.5);
+    ctx.fillRect(hayX + u * 2.7, hayTop + u * 3.1, u * 1.4, u * 0.5);
+    ctx.fillRect(hayX + u * 1.3, hayTop + u * 4.1, u * 1.0, u * 0.5);
+    ctx.fillStyle = '#6b4423';
+    ctx.fillRect(hayX + u * 1.1, hayTop + u * 1.2, u * 0.5, u * 4);
+    ctx.fillRect(hayX + u * 3.4, hayTop + u * 1.2, u * 0.5, u * 4);
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(hayX - u * 0.3, hayTop + u * 4.6, u * 1.2, u * 0.5);
+    ctx.fillRect(hayX + u * 4.4, hayTop + u * 4.8, u * 1.1, u * 0.5);
+    // Batea de agua (izquierda), con patas y borde de madera
+    const trX = cx - u * 7.2;
+    const trTop = by - u * 4.4;
+    ctx.fillStyle = '#3f2713';
+    ctx.fillRect(trX, trTop + u * 0.9, u * 5.6, u * 3.4);
+    ctx.fillStyle = '#6b4423';
+    ctx.fillRect(trX + u * 0.3, trTop + u * 1.2, u * 5, u * 2.8);
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(trX - u * 0.2, trTop + u * 0.6, u * 6, u * 0.9);
+    ctx.fillStyle = '#5b3a1c';
+    ctx.fillRect(trX + u * 0.5, trTop + u * 4, u * 0.9, u * 0.8);
+    ctx.fillRect(trX + u * 4.1, trTop + u * 4, u * 0.9, u * 0.8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(trX + u * 0.4, trTop + u * 0.15, u * 4.8, u * 0.6);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(trX + u * 0.9, trTop + u * 0.15, u * 1.4, u * 0.3);
+    ctx.fillRect(trX + u * 3.3, trTop + u * 0.3, u * 1.1, u * 0.25);
+    // Pilar de amarre con argolla y travesaño
+    const postX = cx - u * 0.8;
+    ctx.fillStyle = '#3f2713';
+    ctx.fillRect(postX, by - u * 12.2, u * 1.8, u * 12.2);
+    ctx.fillStyle = '#7a4d26';
+    ctx.fillRect(postX + u * 0.25, by - u * 12, u * 1.2, u * 12);
+    ctx.fillStyle = '#a16b3a';
+    ctx.fillRect(postX + u * 0.3, by - u * 11.8, u * 0.4, u * 10.6);
+    ctx.fillStyle = '#5b3a1c';
+    ctx.fillRect(postX - u * 4.4, by - u * 11.6, u * 10.2, u * 1.3);
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(postX - u * 4.4, by - u * 11.6, u * 10.2, u * 0.6);
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(postX - u * 0.3, by - u * 13, u * 2.4, u * 0.9);
+    // Argolla de hierro
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(postX + u * 1.7, by - u * 9.2, u * 1.5, u * 0.6);
+    ctx.fillRect(postX + u * 2.7, by - u * 9.2, u * 0.6, u * 2.1);
+    ctx.fillRect(postX + u * 1.7, by - u * 7.6, u * 1.5, u * 0.6);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(postX + u * 1.9, by - u * 8.6, u * 0.4, u * 1.2);
+    ctx.restore();
+  }  if (prop === 'corral_fence' || prop === 'corral_gate') {
+    const esCerco = (p) => p === 'corral_fence' || p === 'corral_gate';
+    const nN = esCerco(nb && nb[0]), nS = esCerco(nb && nb[1]), nE = esCerco(nb && nb[2]), nW = esCerco(nb && nb[3]);
+    const wood = '#8b5a2b', woodL = '#b07a42', woodD = '#5b3a1c', woodDD = '#3f2713';
+    const baseY = y + s * 0.82;
+    if (prop === 'corral_gate') {
+      // Portón abierto: dos postes en los bordes y la hoja girada hacia adentro del corral.
+      for (const px of [x + u * 0.2, x + s - u * 2.5]) {
+        ctx.fillStyle = woodDD; ctx.fillRect(px, baseY - u * 8.4, u * 2.3, u * 8.4);
+        ctx.fillStyle = wood; ctx.fillRect(px + u * 0.35, baseY - u * 8.2, u * 1.4, u * 8.2);
+        ctx.fillStyle = woodL; ctx.fillRect(px + u * 0.45, baseY - u * 8.0, u * 0.5, u * 7.4);
+        ctx.fillStyle = woodD; ctx.fillRect(px - u * 0.35, baseY - u * 8.9, u * 3.0, u * 0.7);
+      }
+      ctx.save();
+      ctx.translate(x + s - u * 2.3, baseY - u * 3.6);
+      ctx.rotate(0.5);
+      for (let i = 0; i < 4; i++) {
+        const py = -u * (1.7 + i * 1.5);
+        ctx.fillStyle = woodDD; ctx.fillRect(-u * 2.8, py, u * 6.6, u * 1.45);
+        ctx.fillStyle = i % 2 ? wood : '#9a6634'; ctx.fillRect(-u * 2.5, py + u * 0.15, u * 6.0, u * 1.05);
+        ctx.fillStyle = woodL; ctx.fillRect(-u * 2.45, py + u * 0.2, u * 5.9, u * 0.35);
+      }
+      ctx.fillStyle = woodDD; ctx.fillRect(-u * 3.2, -u * 7.6, u * 1.1, u * 7.2);
+      ctx.fillStyle = woodDD; ctx.fillRect(u * 2.6, -u * 7.6, u * 1.1, u * 7.2);
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-u * 3.6, -u * 4.2, u * 1.4, u * 0.6);
+      ctx.fillStyle = '#64748b'; ctx.fillRect(-u * 3.0, -u * 3.9, u * 0.6, u * 1.2);
+      ctx.restore();
+      return;
+    }
+    // Sombra al pie del cerco
+    ctx.fillStyle = 'rgba(10,8,6,.26)';
+    ctx.fillRect(cx - u * 1.6, baseY - u * 0.5, u * 3.2, u * 0.9);
+    // Rieles horizontales hacia vecinos E/O
+    const railH = (x1, x2) => {
+      for (const h of [5.7, 3.1]) {
+        ctx.fillStyle = woodD; ctx.fillRect(x1, baseY - u * h, x2 - x1, u * 1.45);
+        ctx.fillStyle = wood; ctx.fillRect(x1, baseY - u * h + u * 0.15, x2 - x1, u * 1.0);
+        ctx.fillStyle = woodL; ctx.fillRect(x1, baseY - u * h + u * 0.2, x2 - x1, u * 0.4);
+      }
+    };
+    if (nE) railH(cx, x + s + u * 0.1);
+    if (nW) railH(x - u * 0.1, cx);
+    // Tramos verticales hacia vecinos N/S (el cerco sigue en la fila de al lado)
+    for (const h of [5.7, 3.1]) {
+      if (nN) {
+        const hN = baseY - u * h - y;
+        ctx.fillStyle = woodD; ctx.fillRect(cx - u * 1.05, y, u * 2.1, hN);
+        ctx.fillStyle = wood; ctx.fillRect(cx - u * 0.8, y, u * 1.25, hN);
+        ctx.fillStyle = woodL; ctx.fillRect(cx - u * 0.7, y, u * 0.45, hN);
+      }
+      if (nS) {
+        const hS = y + s - (baseY - u * h);
+        ctx.fillStyle = woodD; ctx.fillRect(cx - u * 1.05, baseY - u * h, u * 2.1, hS);
+        ctx.fillStyle = wood; ctx.fillRect(cx - u * 0.8, baseY - u * h, u * 1.25, hS);
+        ctx.fillStyle = woodL; ctx.fillRect(cx - u * 0.7, baseY - u * h, u * 0.45, hS);
+      }
+    }
+    // Poste principal
+    ctx.fillStyle = woodDD; ctx.fillRect(cx - u * 1.25, baseY - u * 8.4, u * 2.5, u * 8.4);
+    ctx.fillStyle = wood; ctx.fillRect(cx - u * 0.9, baseY - u * 8.2, u * 1.55, u * 8.2);
+    ctx.fillStyle = woodL; ctx.fillRect(cx - u * 0.75, baseY - u * 8.0, u * 0.55, u * 7.4);
+    ctx.fillStyle = woodD; ctx.fillRect(cx - u * 1.6, baseY - u * 8.9, u * 3.2, u * 0.75);
+    ctx.fillStyle = woodL; ctx.fillRect(cx - u * 1.4, baseY - u * 8.75, u * 2.8, u * 0.3);
+    // Clavos de hierro
+    ctx.fillStyle = '#9aa5b1';
+    ctx.fillRect(cx - u * 0.45, baseY - u * 5.35, u * 0.8, u * 0.6);
+    ctx.fillRect(cx - u * 0.45, baseY - u * 2.75, u * 0.8, u * 0.6);
+    return;
   }
+  if (prop === 'corral_feeder') {
+    const baseY = y + s * 0.88;
+    const w = u * 12.0;
+    const tx0 = cx - w * 0.5;
+    const hBack = u * 6.0, hFront = u * 4.0;
+    // Sombra y patas
+    ctx.fillStyle = 'rgba(10,8,6,.32)';
+    ctx.fillRect(tx0 + u * 0.4, baseY - u * 0.5, w - u * 0.2, u * 1.0);
+    ctx.fillStyle = '#3f2713';
+    ctx.fillRect(tx0 + u * 1.1, baseY - u * 2.8, u * 1.4, u * 2.8);
+    ctx.fillRect(tx0 + w - u * 2.5, baseY - u * 2.8, u * 1.4, u * 2.8);
+    // Pared del fondo (más alta y oscura)
+    ctx.fillStyle = '#3f2713'; ctx.fillRect(tx0, baseY - hBack, w, hBack - u * 1.2);
+    ctx.fillStyle = '#6b4423'; ctx.fillRect(tx0 + u * 0.3, baseY - hBack + u * 0.3, w - u * 0.6, u * 1.6);
+    ctx.fillStyle = '#8b5a2b'; ctx.fillRect(tx0 + u * 0.3, baseY - hBack + u * 0.3, w - u * 0.6, u * 0.5);
+    // Heno dentro del comedero, asomando sobre el borde del frente
+    ctx.fillStyle = '#a97c2c';
+    ctx.fillRect(tx0 + u * 1.0, baseY - hBack + u * 1.6, w - u * 2.0, u * 2.2);
+    ctx.fillStyle = '#d9a441';
+    ctx.fillRect(tx0 + u * 1.4, baseY - hBack + u * 1.5, w - u * 2.8, u * 1.2);
+    ctx.fillStyle = '#f0c96a';
+    ctx.fillRect(tx0 + u * 2.2, baseY - hBack + u * 1.35, w - u * 4.8, u * 0.6);
+    ctx.fillStyle = '#c08f3a';
+    ctx.fillRect(tx0 + u * 3.0, baseY - hBack + u * 2.4, u * 1.8, u * 0.5);
+    ctx.fillRect(tx0 + w - u * 4.6, baseY - hBack + u * 2.2, u * 1.6, u * 0.5);
+    // Pared del frente (más baja y clara), con tablas
+    ctx.fillStyle = '#3f2713'; ctx.fillRect(tx0 - u * 0.2, baseY - hFront, w + u * 0.4, hFront);
+    ctx.fillStyle = '#8b5a2b'; ctx.fillRect(tx0, baseY - hFront + u * 0.25, w, hFront - u * 0.5);
+    ctx.fillStyle = '#a16b3a'; ctx.fillRect(tx0, baseY - hFront + u * 0.25, w, u * 0.7);
+    ctx.fillStyle = '#5b3a1c';
+    for (const fx of [0.25, 0.5, 0.75]) ctx.fillRect(tx0 + w * fx, baseY - hFront + u * 0.4, u * 0.4, hFront - u * 0.8);
+    // Banda y clavos de hierro
+    ctx.fillStyle = '#6b7684'; ctx.fillRect(tx0 - u * 0.1, baseY - u * 2.0, w + u * 0.2, u * 0.75);
+    ctx.fillStyle = '#9aa5b1'; ctx.fillRect(tx0 - u * 0.1, baseY - u * 2.0, w + u * 0.2, u * 0.28);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(tx0 + u * 1.6, baseY - u * 1.85, u * 0.5, u * 0.45);
+    ctx.fillRect(tx0 + w - u * 2.1, baseY - u * 1.85, u * 0.5, u * 0.45);
+    return;
+  }
+  if (prop === 'corral_horse' || prop === 'corral_horse_w') {
+    const keys = ['corral_zaino', 'corral_alazan', 'corral_tordo'];
+    const key = keys[Math.abs(tx * 7 + ty * 13) % 3];
+    const dir = prop === 'corral_horse_w' ? 'W' : 'S';
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const seed = ((Math.abs(tx * 37 + ty * 91)) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!__corralReducedMotion()) {
+      const period = 7.5 + seed * 3.5;
+      const ph = (now + seed * 13) % period;
+      if (ph < 0.55) { frame = 1; bob = -u * 0.35; }
+    }
+    ctx.save();
+    ctx.translate(cx, y + s * 0.9 + bob);
+    drawMountSprite(ctx, key, s * 1.02, dir, frame);
+    ctx.restore();
+    return;
+  }
+
 }
 
 // ===== NPC de mostrador: pixel art 32x32 con cuatro direcciones =====
@@ -19476,6 +20811,20 @@ function drawTomas(c){
   drawKnitCap(c,P.blueDark,P.blue,P.blueDeep,P.blue);
   drawRod(c,sk.s,sk.d);
 }
+function drawRamon(c){
+  const sk = SKIN.tan;
+  drawHumanBody(c,{skin:sk,shirt:P.cream,shirtLight:P.white,shirtDark:P.creamDark,sleeve:P.amber,sleeveLight:P.amberLight,cuff:P.leatherDark,pants:P.leatherDark,pantsLight:P.leather,boots:P.leatherDark,bootsLight:P.leather,bootsDark:'#1c1814',belt:P.leatherDark,hair:'#5a4632',hairLight:'#7d6348',hairDark:'#33261a',hairStyle:'short'});
+  drawVest(c,HB,P.leather,P.leatherLight,P.leatherDark,P.cream);
+  r(c,8,18,3,3,sk.s); r(c,8,18,1,2,sk.l); r(c,8,20,3,1,sk.d);
+  r(c,21,18,3,3,sk.s); r(c,21,18,1,2,sk.l); r(c,21,20,3,1,sk.d);
+  r(c,8,15,3,3,P.amber); r(c,8,15,3,1,P.amberLight); r(c,8,17,3,1,P.amberDark);
+  r(c,21,15,3,3,P.amber); r(c,21,15,3,1,P.amberLight); r(c,21,17,3,1,P.amberDark);
+  drawApron(c,HB,P.amberDark,P.amber,P.copperDeep,{y:16,bottom:24,w:6,tie:true});
+  r(c,17,19,4,4,P.leather); r(c,17,19,4,1,P.leatherLight); r(c,18,18,2,1,P.copper); r(c,18,21,1,1,P.goldLight);
+  drawHumanBeard(c,'#5a4632','#7d6348','#33261a','short');
+  drawWideHat(c,P.amberDark,P.amber,P.copperDeep,P.leatherDark,{y:6,xL:8,w:16,crownW:10});
+  drawLantern(c,sk.s,sk.d);
+}
 function drawJarek(c){
   const sk = SKIN.tan;
   drawCloakBack(c,HB,P.amberDark,P.amber,P.leatherDark,{bottom:26});
@@ -19723,6 +21072,7 @@ const NPCS = [
   {id:'npc_captain',name:'Mareo',role:'Capitán',race:'Humano',color:'#0ea5e9',draw:drawMareo},
   {id:'npc_fisherman',name:'Tomás',role:'Pescador del Muelle',race:'Humano',color:'#0284c7',draw:drawTomas},
   {id:'npc_caravan',name:'Jarek',role:'Maestro de Caravanas',race:'Humano',color:'#d97706',draw:drawJarek},
+  {id:'npc_stable',name:'Ramón',role:'Caballerizo',race:'Humano',color:'#a16207',draw:drawRamon},
   {id:'npc_merchant',name:'Mateo',role:'Mercader Portuario',race:'Humano',color:'#34d399',draw:drawMateo},
   {id:'npc_caravan',name:'Dain',role:'Maestro de Caravanas',race:'Enano',color:'#d97706',draw:drawDain},
   {id:'npc_dwarf_priest',name:'Thorek',role:'Sacerdote Rúnico',race:'Enano',color:'#fde047',draw:drawThorek},
@@ -19744,6 +21094,17 @@ const NPCS = [
 // Descriptores visuales para las vistas laterales (E/O) y trasera (N) de los 23 NPC.
 // La vista frontal (S) usa directamente los dibujos aprobados de la vista previa.
 const NPC_LOOKS = {
+  'Ramón': {
+    race: 'human', skin: SKIN.tan,
+    hair: { style: 'short', c: '#5a4632', l: '#7d6348', d: '#33261a' },
+    body: { shirt: P.cream, shirtL: P.white, shirtD: P.creamDark, sleeve: P.amber, sleeveL: P.amberLight, cuff: P.leatherDark, pants: P.leatherDark, pantsL: P.leather, boots: P.leatherDark, bootsL: P.leather, bootsD: '#1c1814', belt: P.leatherDark, buckle: P.gold },
+    outfit: { type: 'vest', main: P.leather, light: P.leatherLight, dark: P.leatherDark, shirt: P.cream },
+    apron: { main: P.amberDark, light: P.amber, dark: P.copperDeep, y: 16, bottom: 24, w: 6, tie: true },
+    hat: { type: 'wide', main: P.amberDark, light: P.amber, dark: P.copperDeep, band: P.leatherDark },
+    beard: { style: 'short', c: '#5a4632', l: '#7d6348', d: '#33261a' },
+    gear: { satchel: true },
+    prop: 'lantern'
+  },
   'Aldric': {
     race: 'human', skin: SKIN.human,
     hair: { style: 'short', c: '#4a4038', l: '#6f6152', d: '#2a2420' },
@@ -21490,6 +22851,7 @@ const TR_ROOF_META = {
   dwarf_bastion: { mat: 'copper', feat: ['belfry'], seed: 103, rock: true },
   orc_hall: { mat: 'wood', feat: ['chimney'], seed: 107 },
   harbor_watch: { mat: 'slate', feat: ['chimney'], seed: 109 },
+  stable: { mat: 'wood', feat: ['chimney'], seed: 113 },
   temple_elf: { elf: true, seed: 1.1 },
   potions_elf: { elf: true, seed: 2.3 },
   armory_elf: { elf: true, seed: 3.7 },
@@ -23556,6 +24918,8 @@ function drawSpiceBush(ctx, x, y, s) {
   ctx.fillStyle = '#facc15';
   ctx.fillRect(x + u * 7.2, y + u * 8.8, u * 1.4, u * 1.4);
 }
+
+
 // === atlasRenderer.js ===
 
 
@@ -24228,6 +25592,47 @@ function lorienForestIsObstacle(forest, tx, ty, tile) {
 }
 
 // === localRenderer.js ===
+
+// Montura en el mundo (caballo zaino, caballo salvaje domado, camello).
+// La base (0,0) es el piso: drawMountSprite dibuja la sombra y el sprite hacia arriba.
+function drawMountAt(ctx, baseX, baseY, tileSize, mount, dir = 'S') {
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  ctx.save();
+  ctx.translate(baseX, baseY);
+  drawMountSprite(ctx, spec.sprite, tileSize * 1.06, dir, 0);
+  ctx.restore();
+}
+
+/**
+ * Jugador en el mapa: a pie (drawCharacterAppearance) o cabalgando (montura + jinete).
+ * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
+ * encima, sin sombra ni nombre propios para no tapar la montura.
+ */
+function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance) {
+  if (!isRidingMount(state)) {
+    drawCharacterAppearance(ctx, cx, cy, tileSize, state.player, tile, isNight, activeAppearance);
+    return;
+  }
+  const mount = getActiveMount(state);
+  const p = state.player;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const animMs = p.moveAnimMs || 150;
+  const moving = typeof p.moveAnimStart === 'number' && now - p.moveAnimStart >= 0 && now - p.moveAnimStart < animMs;
+  const frame = moving ? (Number(p.steps) || 0) % 2 : 0;
+  const baseY = cy + tileSize * 0.20;
+  ctx.save();
+  ctx.translate(cx, baseY);
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  drawMountSprite(ctx, spec.sprite, tileSize * 1.08, p.dir || 'S', frame);
+  ctx.restore();
+  // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
+  // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
+  const dirR = p.dir || 'S';
+  const riderS = tileSize * 0.66;
+  const riderCy = baseY - tileSize * (dirR === 'S' || dirR === 'N' ? 0.60 : 0.68);
+  const riderDx = dirR === 'E' ? -tileSize * 0.05 : dirR === 'W' ? tileSize * 0.05 : 0;
+  drawCharacterAppearance(ctx, cx + riderDx, riderCy, riderS, p, tile, isNight, activeAppearance, { noShadow: true, noLabel: true });
+}
 
 const weatherDrops = Array.from({ length: 75 }, () => ({
   x: Math.random(),
@@ -25083,6 +26488,14 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [esMacizo(tx, ty - 1), esMacizo(tx, ty + 1), esMacizo(tx + 1, ty), esMacizo(tx - 1, ty)],
               tile.tempC);
+          } else if (tTile.prop.indexOf('corral_') === 0) {
+            const qProp = (nx, ny) => {
+              const z = townLayout.tiles.get(`${nx},${ny}`);
+              return z ? z.prop : null;
+            };
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
+              [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
+              tile.tempC);
           } else {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
           }
@@ -25119,8 +26532,16 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
         const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, tile, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance);
         playerDrawn = true;
+      }
+      // Montura que espera afuera (comprada, capturada o llamada): se dibuja en su tile,
+      // en el orden de la fila, mirando al sur. Montada, la dibuja drawPlayerSprite.
+      if (!isUnderground && state.mounts && Array.isArray(state.mounts.owned)) {
+        const outMount = state.mounts.owned.find(m => m && m.where === 'out');
+        if (outMount && outMount.tx === tx && outMount.ty === ty) {
+          drawMountAt(ctx, screenX + tileSize * 0.5, screenY + tileSize * 0.86, tileSize, outMount, 'S');
+        }
       }
 
       if (!isUnderground && !tTile && tile.feature !== 'none') {
@@ -25204,7 +26625,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (!playerDrawn) {
     const centerTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
     const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-    drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, centerTile, isNight, activeAppearance);
+    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance);
   }
 
   const interpPos = (ent, currX, currY, prevX, prevY) => {
@@ -25289,7 +26710,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
       if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
           lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
-        drawCharacterAppearance(ctx, w / 2, h / 2, tileSize, state.player, q.tile, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance);
       }
     }
   }
@@ -25709,6 +27130,7 @@ const state = {
   worldState: createWorldState(),
   campfire: null,
   anchoredShip: null,
+  mounts: createMountState(),
   localConvoys: [],
   pinnedConvoyId: null,
   compassTarget: null,
@@ -25825,11 +27247,17 @@ function ensureLocalViewUI() {
 }
 
 // Viaje rápido a una zona exclusiva de nivel alto (solo desde el panel de pruebas).
+function sendMountBackToStable() {
+  const m = stableMountOnTravel(state);
+  if (m) addLog(`${m.name} volvió sola a la caballeriza mientras no estabas.`, 'info');
+  return m;
+}
 function travelToEndgame(key) {
   const spot = getEndgameTravelSpots().find(sp => sp.key === key);
   if (!spot) return;
   ensureLocalViewUI();
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: spot.lat, lon: spot.lon };
   state.selected = { lat: spot.lat, lon: spot.lon };
   state.centerLat = spot.lat;
@@ -25899,6 +27327,7 @@ function returnFromEndgame() {
   }
   ensureLocalViewUI();
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: dest.lat, lon: dest.lon };
   state.selected = { lat: dest.lat, lon: dest.lon };
   state.centerLat = dest.lat;
@@ -25948,9 +27377,34 @@ function buildTestPanel() {
       <button class="btn" id="btnTravelLabyrinth" style="justify-content:flex-start;">🐂 Viajar a Laberinto de Minotauros</button>
       <button class="btn" id="btnTravelBack" style="justify-content:flex-start;">⛪ Volver al templo</button>
     </div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(167,139,250,.35);">
+      <div style="font-weight:700;color:#ddd6fe;font-size:12px;">🐎 Monturas</div>
+      <button class="btn" id="btnTestMountKit" style="justify-content:flex-start;">🎒 Darme señuelos y montura de cuero</button>
+      <button class="btn" id="btnTestWildHorse" style="justify-content:flex-start;">🐎 Atraer caballo salvaje agotado</button>
+    </div>
     <small id="testTravelHint" style="display:block;color:#fca5a5;margin-top:5px;"></small>
   `;
   host.insertAdjacentElement('afterend', box);
+  document.getElementById('btnTestMountKit').addEventListener('click', () => {
+    addItem(state.inventory.bag, 'lazo_cuero', 3);
+    addItem(state.inventory.bag, 'cebo_grano', 3);
+    addItem(state.inventory.bag, 'montura_cuero', 2);
+    addItem(state.inventory.bag, 'herraduras', 1);
+    addItem(state.inventory.bag, 'manta_montar', 1);
+    if (state.inventory.gold < 200) state.inventory.gold = 200;
+    addLog('Prueba: recibiste lazo de cuero ×3, cebo de grano ×3, montura de cuero ×2, herraduras, manta de montar y 200 oro.', 'info');
+    showToast('🎒 Señuelos de prueba en la mochila');
+    persistGameQuietly();
+    renderInventoryUI();
+  });
+  document.getElementById('btnTestWildHorse').addEventListener('click', () => {
+    const a = spawnFaunaNear(state.localOrigin, state.player.x, state.player.y, 'wild_horse', { hpRatio: 0.25, radius: 3 });
+    if (!a) { showToast('No se pudo atraer al caballo salvaje acá'); return; }
+    addLog('Prueba: un caballo salvaje agotado apareció cerca tuyo. Usá 🪢 con el lazo de cuero.', 'info');
+    showToast('🐎 Caballo salvaje agotado cerca');
+    persistGameQuietly();
+    render();
+  });
   document.getElementById('testImmuneChk').addEventListener('change', e => setTestImmune(e.target.checked));
   document.getElementById('btnTravelDragons').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('dragon_mountain'); });
   document.getElementById('btnTravelLabyrinth').addEventListener('click', () => { if (isTestImmune()) travelToEndgame('minotaur_labyrinth'); });
@@ -25993,6 +27447,7 @@ function sailToRoute(route) {
     cost: route.cost,
     hours: route.hours
   };
+  sendMountBackToStable();
   state.localOrigin = { lat: landing.lat, lon: landing.lon };
   state.selected = { lat: landing.lat, lon: landing.lon };
   state.centerLat = landing.lat;
@@ -26043,6 +27498,7 @@ function travelByCaravan(route) {
   advanceWorldMinutesWithFactions(route.hours * 60);
 
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: route.lat, lon: route.lon };
   state.selected = { lat: route.lat, lon: route.lon };
   state.centerLat = route.lat;
@@ -26267,6 +27723,7 @@ function returnToPuertoAlba() {
   advanceWorldMinutesWithFactions(hours * 60);
 
   state.anchoredShip = null;
+  sendMountBackToStable();
   state.localOrigin = { lat: puerto.lat, lon: puerto.lon };
   state.selected = { lat: puerto.lat, lon: puerto.lon };
   state.centerLat = puerto.lat;
@@ -26482,6 +27939,7 @@ function updateHUD() {
     if (miniHpText) miniHpText.textContent = `${Math.round(state.player.hp)}/${state.player.maxHp}`;
     if (miniManaText) miniManaText.textContent = `${Math.round(state.player.mana)}/${state.player.maxMana}`;
     updatePoisonPill();
+    updateMountPill();
     updateActionFab(tile);
     return;
   }
@@ -26776,7 +28234,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.renderFromX = state.player.x;
   state.player.renderFromY = state.player.y;
   state.player.moveAnimStart = performance.now();
-  state.player.moveAnimMs = 150;
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -26794,6 +28252,24 @@ function movePlayer(dx, dy, dir, silent = false) {
   }
   state.player.steps += 1;
   state.player.zLevel = step.zLevel;
+  // Al entrar a un edificio, un subterráneo o una zona cerrada se desmonta solo.
+  if (isRidingMount(state)) {
+    const rideCheck = canRideHere(state, townLayout);
+    if (!rideCheck.ok) {
+      state.mounts.riding = false;
+      const dm = getActiveMount(state);
+      if (dm) {
+        const spot = findMountSpotNear(state, townLayout);
+        dm.where = 'out';
+        dm.tx = spot.tx;
+        dm.ty = spot.ty;
+      }
+      if (!silent) {
+        addLog(`${rideCheck.reason}. Te bajaste de la montura.`, 'info');
+        showToast(`🐎 ${rideCheck.reason}`);
+      }
+    }
+  }
   if (!nextTownTile) {
     const prevH = state.player.hunger ?? 100;
     const freezing = nextTile.tempC <= 2 && !hasColdProtection(state.inventory);
@@ -28232,6 +29708,61 @@ function openNpcModal(npc, feedback = null) {
         }
       }))
     ];
+  } else if (npc.id === 'npc_stable') {
+    ensureMountState(state);
+    const horseSpec = MOUNT_SPECS.horse;
+    const active = getActiveMount(state);
+    const stored = getStoredMounts(state);
+    const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
+    actions = [
+      {
+        label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
+        run: () => buyStableHorse(state, getActiveLayout())
+      },
+      // Montar desde el mismo mostrador: al comprar o llamar a la montura queda al lado y
+      // el botón aparece acá, sin tener que buscarlo en la esquina ni en la píldora.
+      ...(active && active.where === 'out' ? [{
+        label: `🐎 Montar a ${active.name} ahora`,
+        run: () => {
+          const rc = canRideHere(state, getActiveLayout());
+          if (!rc.ok) return { ok: false, msg: rc.reason };
+          state.mounts.riding = true;
+          active.where = 'ridden';
+          active.tx = state.player.x;
+          active.ty = state.player.y;
+          const f = getMountSpeedFactor(state);
+          spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
+          showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
+          addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
+          closeNpcModal();
+          persistGameQuietly();
+          renderInventoryUI();
+          render();
+          return { ok: true, msg: `Montaste a ${active.name}.`, closeModal: true };
+        }
+      }] : []),
+      ...(active ? [{ label: `🏠 Guardar a ${active.name} en la caballeriza`, run: () => storeActiveMount(state) }] : []),
+      ...stored.map(m => ({
+        label: `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
+        run: () => callMount(state, m.id, getActiveLayout())
+      })),
+      ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
+        label: `${MOUNT_UPGRADES[k].icon} Instalar ${MOUNT_UPGRADES[k].label} en ${active.name} (+${Math.round(MOUNT_UPGRADES[k].speedCut * 100)}% velocidad; necesitás el ítem en la mochila)`,
+        run: () => applyMountUpgrade(state, k)
+      })) : []),
+      ...(!active && !stored.length ? [{
+        label: '🐎 Ver precios y monturas',
+        run: () => ({ ok: true, msg: `Caballo zaino ensillado: ${horseSpec.price} 💰, velocidad ×1.61. Se puede mejorar con herraduras (Herrería) y manta (Textil).` })
+      }] : []),
+      {
+        label: '🪢 ¿Cómo se doman las criaturas salvajes?',
+        run: () => ({
+          ok: true,
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba) o a un camello (sabana/desierto) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. Si el señuelo falla, la criatura se zafa y recupera fuerzas.'
+        })
+      }
+    ];
   } else if (npc.id === 'npc_elf_merchant') {
     descEl.textContent = `Pabellón Comercial Élfico: intercambiamos hierbas del claro, maderas nobles y provisiones.${ecoLine}`;
     const eMercIds = ['madera', 'ramita', 'bayas', 'hongo', 'junco', 'especias_qadim', 'perla_coral', 'piel_lobo', 'pluma'];
@@ -28463,6 +29994,139 @@ function updateStanceButton() {
   btn.setAttribute('aria-label', `Estancia ${st.label}`);
 }
 
+/* ───────────────── Monturas: acciones de contexto (capturar, montar, desmontar, llamar) ───────────────── */
+function dismountActiveMount(townLayout = null) {
+  const m = getActiveMount(state);
+  state.mounts.riding = false;
+  if (!m) return null;
+  const spot = findMountSpotNear(state, townLayout);
+  m.where = 'out';
+  m.tx = spot.tx;
+  m.ty = spot.ty;
+  return m;
+}
+
+/** Acción de montura disponible ahora mismo (o null). La usa el botón de acción y su ejecución. */
+function getMountContextAction(townLayout = null) {
+  if (state.viewMode !== 'local') return null;
+  if (isRidingMount(state)) {
+    const m = getActiveMount(state);
+    return { kind: 'dismount', mount: m, icon: '🐎', title: `Desmontar a ${m.name}` };
+  }
+  // Captura: criatura montable, herida/agotada, con el señuelo en la mochila y a pocos pasos.
+  const list = getVisibleFauna(state.localOrigin, state.player.x, state.player.y, townLayout);
+  let best = null;
+  let bestD = 4.6;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (!a || a.hp <= 0) continue;
+    const def = getCaptureDef(a.species);
+    if (!def) continue;
+    if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) continue;
+    if (getItemCount(state.inventory.bag, def.lure) <= 0) continue;
+    const d = Math.hypot(a.tx - state.player.x, a.ty - state.player.y);
+    if (d <= bestD) { bestD = d; best = { animal: a, def }; }
+  }
+  if (best) {
+    const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
+    const pct = Math.round(captureChance(best.animal, best.def) * 100);
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} (${pct}% de captura)` };
+  }
+  const active = getActiveMount(state);
+  if (active && active.where === 'out') {
+    const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
+    if (d <= 1.9) {
+      const rc = canRideHere(state, townLayout);
+      return { kind: 'mount', mount: active, icon: '🐎', title: rc.ok ? `Montar a ${active.name}` : rc.reason };
+    }
+  }
+  if (!active) {
+    const stored = getStoredMounts(state);
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} desde la caballeriza` };
+  }
+  return null;
+}
+
+function performMountAction(act, townLayout = null) {
+  if (!act) return;
+  if (act.kind === 'dismount') {
+    const m = dismountActiveMount(townLayout);
+    addLog(`Te bajaste de ${m ? m.name : 'la montura'}.`, 'info');
+    showToast('🐎 Desmontaste');
+    persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'mount') {
+    const rc = canRideHere(state, townLayout);
+    if (!rc.ok) {
+      addLog(rc.reason + '.', 'warn');
+      showToast(`🐎 ${rc.reason}`);
+      return;
+    }
+    state.mounts.riding = true;
+    act.mount.where = 'ridden';
+    act.mount.tx = state.player.x;
+    act.mount.ty = state.player.y;
+    const f = getMountSpeedFactor(state);
+    spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
+    addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
+    showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
+    persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'call') {
+    const rc = canRideHere(state, townLayout);
+    if (!rc.ok) {
+      addLog(rc.reason + '.', 'warn');
+      showToast(`🐎 ${rc.reason}`);
+      return;
+    }
+    const res = callMount(state, act.mount.id, townLayout);
+    addLog(res.msg, res.ok ? 'info' : 'warn');
+    showToast(res.msg);
+    if (res.ok) persistGameQuietly();
+    render();
+    return;
+  }
+  if (act.kind === 'capture') {
+    const a = act.animal;
+    const def = act.def;
+    const res = attemptCapture(state, a, def);
+    if (res.ok && res.captured) {
+      captureFaunaAnimal(a);
+      if (res.mount) {
+        const spot = findMountSpotNear(state, townLayout);
+        res.mount.tx = spot.tx;
+        res.mount.ty = spot.ty;
+      }
+      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'} domado!`, '#fde047');
+      addLog(res.msg, 'look');
+      showToast(`¡Capturaste ${res.mount ? res.mount.name : 'la criatura'}!`);
+    } else {
+      // Falló el señuelo: la criatura se recompone (recupera vida) y sale disparada.
+      a.hp = Math.min(a.maxHp, a.hp + Math.max(1, Math.round(a.maxHp * 0.3)));
+      a.exhaustedAt = 0;
+      if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) {
+        const nowF = performance.now();
+        a.aiState = 'flee';
+        a.fleeUntil = nowF + 4200;
+        a.fleeIndex = 0;
+        a.fleeFromX = state.player.x;
+        a.fleeFromY = state.player.y;
+        a.nextMoveAt = 0;
+      }
+      spawnFloatingText('💨 Se zafó', '#fbbf24');
+      addLog(res.msg, 'warn');
+      showToast('El señuelo falló: la criatura se zafó y recuperó fuerzas');
+    }
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+}
+
 function updateActionFab(currTile) {
   const fab = document.getElementById('actionFab');
   const atkFab = document.getElementById('attackFab');
@@ -28503,6 +30167,15 @@ function updateActionFab(currTile) {
     && Math.hypot(npc.tx - state.player.x, npc.ty - state.player.y) > 1.6;
   if (npc && !npcTooFarToTalk) {
     fab.textContent = '💬';
+    fab.classList.add('npc-ready');
+    fab.classList.remove('ready');
+    return;
+  }
+  const mountAct = getMountContextAction(townLayout);
+  if (mountAct) {
+    fab.textContent = mountAct.icon;
+    fab.title = mountAct.title;
+    fab.setAttribute('aria-label', mountAct.title);
     fab.classList.add('npc-ready');
     fab.classList.remove('ready');
     return;
@@ -28595,6 +30268,38 @@ function updatePoisonPill() {
   // La barra de vida se tiñe del color del veneno mientras dura.
   if (miniHpFill) miniHpFill.style.background = active.color;
 }
+
+/** Píldora del HUD de la montura: montado (con ×velocidad), esperando cerca o guardada. */
+function updateMountPill() {
+  const pill = document.getElementById('mountPill');
+  const txt = document.getElementById('mountText');
+  if (!pill || !txt) return;
+  const info = state.viewMode === 'local' ? mountStatusText(state) : null;
+  if (!info) {
+    pill.classList.add('hidden');
+    return;
+  }
+  txt.textContent = info.text;
+  pill.classList.remove('hidden');
+  pill.classList.toggle('near', info.state === 'out');
+  pill.classList.toggle('stored', info.state === 'stored');
+  pill.title = info.state === 'riding' ? 'Montura: tocá para desmontar'
+    : info.state === 'out' ? 'Montura esperando al lado: tocá para montar'
+      : 'Montura guardada en la caballeriza: tocá para llamarla';
+}
+document.getElementById('mountPill')?.addEventListener('click', () => {
+  if (state.viewMode !== 'local') return;
+  const info = mountStatusText(state);
+  if (!info) return;
+  const townLayout = getActiveLayout();
+  if (info.state === 'riding') {
+    performMountAction({ kind: 'dismount', mount: info.mount }, townLayout);
+  } else if (info.state === 'out') {
+    performMountAction({ kind: 'mount', mount: info.mount }, townLayout);
+  } else {
+    performMountAction({ kind: 'call', mount: info.mount }, townLayout);
+  }
+});
 
 function hasLineOfSight(x0, y0, x1, y1, townLayout) {
   let cx = x0;
@@ -28800,6 +30505,18 @@ function performContextAction() {
       convoy: nearConvoy
     });
     return;
+  }
+  // Montura o captura: si hay un NPC para hablar al lado, el diálogo tiene prioridad (como en el botón).
+  const npcNearMount = townLayout ? findNearbyNpc(townLayout) : null;
+  const npcNearTooFar = npcNearMount && fishingAction && getFishingRodId(state.inventory)
+    && !getNodeState(state.inventory, state.worldState, targetTile, state.totalMinutes).depleted
+    && Math.hypot(npcNearMount.tx - state.player.x, npcNearMount.ty - state.player.y) > 1.6;
+  if (!(npcNearMount && !npcNearTooFar)) {
+    const mountAct = getMountContextAction(townLayout);
+    if (mountAct) {
+      performMountAction(mountAct, townLayout);
+      return;
+    }
   }
 
   if (townLayout) {
@@ -29334,6 +31051,7 @@ function handlePlayerDeath(reason = 'combate') {
   // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
   const rp = state.player.respawnPoint;
   if (rp) {
+  sendMountBackToStable();
     state.localOrigin = { lat: rp.lat, lon: rp.lon };
     state.player.coord = { lat: rp.lat, lon: rp.lon };
     state.player.subFloor = rp.subFloor || 0;
@@ -29612,7 +31330,7 @@ function tick(now) {
   let walkedThisTick = false;
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
-  const walkSlowMult = 1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now);
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state);
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
@@ -29888,6 +31606,9 @@ function applySavedData(data) {
     state.localOrigin = { lat: data.localOrigin.lat, lon: data.localOrigin.lon };
   }
   state.anchoredShip = data.anchoredShip ? { ...data.anchoredShip } : null;
+  state.mounts = data.mounts && typeof data.mounts === 'object' ? JSON.parse(JSON.stringify(data.mounts)) : createMountState();
+  ensureMountState(state);
+  state.mounts.riding = false;
   const basePlayer = createPlayer(
     data.player?.coord?.lat ?? state.localOrigin.lat,
     data.player?.coord?.lon ?? state.localOrigin.lon
@@ -29982,6 +31703,7 @@ document.getElementById('btnResetGame').addEventListener('click', () => {
   state.inventory = createInventoryState();
   state.worldState = createWorldState();
   state.anchoredShip = null;
+  state.mounts = createMountState();
   state.campfire = null;
   initFactions();
   bindDefaultPuertoRespawn();

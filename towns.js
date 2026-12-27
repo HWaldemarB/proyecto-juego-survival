@@ -21,18 +21,25 @@ const PUERTO_ALBA_GRID = [
   '  #2CCC2#  #2CCC22#..========V',
   '  #22222#  #2222TR#..======== ',
   '  ###D###  ###D####.......    ',
-  '  ..F.......F......F.         ',
-  '  ...................         ',
-  '  #######  #####              ',
-  '  #33333#  #2M2#              ',
-  '  #3CCC3#  #22T#              ',
-  '  #33A33#  ##D##              ',
-  '  ###D###                     ',
-  '                              ',
-  '                              ',
-  '                              ',
-  '                              ',
-  '                              '
+  '  ..F.......F......F...       ',
+  ' ......................       ',
+  ' .#######..#####     ..       ',
+  ' .#33333#..#2M2#     ..       ',
+  ' .#3CCC3#..#22T#     ..       ',
+  ' .#33A33#..##D##              ',
+  ' .###D###........             ',
+  ' .......F                     ',
+  ' .#####                       ',
+  ' .#2C2#                       ',
+  ' .#222#                       ',
+  ' .##D##                       ',
+  ' ......                       ',
+  ' .H....                       ',
+  '  ffGff                       ',
+  '  fhphf                       ',
+  '  fpppf                       ',
+  '  fpkjf                       ',
+  '  fffff                       ',
 ];
 
 const FORJA_ALTA_SURFACE = [
@@ -110,7 +117,7 @@ const KRAG_MOR_GRID = [
 ];
 
 // NPC de mostrador que caminan de verdad dentro de su puesto (1-2 tiles a un costado y vuelven).
-const TOWN_NPC_WALKERS = new Set(['Aldric', 'Lyra', 'Bram', 'Garen', 'Mateo', 'Durin', 'Lirien', 'Bofur']);
+const TOWN_NPC_WALKERS = new Set(['Aldric', 'Lyra', 'Bram', 'Garen', 'Mateo', 'Durin', 'Lirien', 'Bofur', 'Ramón']);
 const TOWN_NPC_WALK_MS_PER_TILE = 1050;
 
 
@@ -127,7 +134,8 @@ const TOWN_CONFIGS = {
       potions: { id: 'potions', name: 'Tienda de Pociones', rx: [2, 8], ry: [8, 12], roofColor: '#581c87' },
       tavern: { id: 'tavern', name: 'Taberna El Ancla', rx: [11, 18], ry: [8, 12], roofColor: '#991b1b' },
       armory: { id: 'armory', name: 'Herrería y Armaduras', rx: [2, 8], ry: [15, 19], roofColor: '#7c2d12' },
-      house1: { id: 'house1', name: 'Casa del Pescador', rx: [11, 15], ry: [15, 18], roofColor: '#0f766e' }
+      house1: { id: 'house1', name: 'Casa del Pescador', rx: [11, 15], ry: [15, 18], roofColor: '#0f766e' },
+      stable: { id: 'stable', name: 'Caballeriza El Herradero', rx: [2, 6], ry: [21, 24], roofColor: '#8a5a2b' }
     },
     npcs: [
       { id: 'npc_banker', name: 'Aldric', role: 'Banquero', buildingId: 'bank', lx: 5, ly: 2, color: '#eab308' },
@@ -137,7 +145,10 @@ const TOWN_CONFIGS = {
       { id: 'npc_smith', name: 'Garen', role: 'Herrero', buildingId: 'armory', lx: 5, ly: 18, color: '#f97316' },
       { id: 'npc_captain', name: 'Mareo', role: 'Capitán', buildingId: null, lx: 27, ly: 10, color: '#0ea5e9' },
       { id: 'npc_fisherman', name: 'Tomás', role: 'Pescador del Muelle', buildingId: null, lx: 23, ly: 9, color: '#0284c7' },
-      { id: 'npc_caravan', name: 'Jarek', role: 'Maestro de Caravanas', buildingId: null, lx: 20, ly: 7, color: '#d97706' }
+      { id: 'npc_caravan', name: 'Jarek', role: 'Maestro de Caravanas', buildingId: null, lx: 20, ly: 7, color: '#d97706' },
+      // Ramón espera en la yarda, al este de la puerta: su tile nunca tapa la entrada al establo
+      // ni el paso de la yarda al corredor oeste (lx 1), aunque él camine de costado.
+      { id: 'npc_stable', name: 'Ramón', role: 'Caballerizo', buildingId: null, lx: 5, ly: 25, color: '#a16207' }
     ],
     villagers: [
       { id: 'tv_1', role: 'Pescador', lx: 23, ly: 9 },
@@ -371,30 +382,49 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
     const put = (lx, ly, ch) => {
       if (effectiveGrid[ly] && lx >= 0 && lx < effectiveGrid[ly].length) effectiveGrid[ly][lx] = ch;
     };
-    // Nivel 2: Plaza del Mercado al aire libre (lx: 16..21, ly: 14..16)
-    for (let ly = 14; ly <= 16; ly++) {
-      for (let lx = 16; lx <= 21; lx++) put(lx, ly, '.');
-    }
-    put(16, 14, 'F');
-    put(21, 14, 'F');
-    put(17, 15, 'R');
-    put(18, 15, 'C');
-    put(19, 15, 'C');
-    put(20, 15, 'R');
-
+    // El crecimiento solo construye sobre terreno libre (vacío o piso ya existente): nunca pisa
+    // el establo, el corral, el callejón oeste, las calles ni otros edificios. Si el lugar está
+    // ocupado, ese edificio no se levanta (mejor que comerse lo que ya hay).
+    const canGrow = (x0, y0, w, h) => {
+      for (let yy = y0; yy < y0 + h; yy++) {
+        for (let xx = x0; xx < x0 + w; xx++) {
+          const row = effectiveGrid[yy];
+          if (!row || xx < 0 || xx >= row.length) return false;
+          const ch = row[xx];
+          if (ch !== ' ' && ch !== '.') return false;
+        }
+      }
+      return true;
+    };
     const extraBuildings = { ...cfg.buildings };
     const extraNpcs = [
       ...cfg.npcs,
-      { id: 'npc_merchant', name: 'Mateo', role: 'Mercader Portuario', buildingId: null, lx: 18, ly: 14, color: '#34d399' }
     ];
     const extraVillagers = [
       ...cfg.villagers,
-      { id: 'tv_9', role: 'Cargador', lx: 17, ly: 16 },
-      { id: 'tv_10', role: 'Compradora', lx: 20, ly: 14 }
     ];
 
-    if (urbanTier >= 3) {
-      // Nivel 3: Capitanía del Puerto en tierra firme al sur de la bahía (lx: 9..13, ly: 20..23)
+    // Nivel 2: Plaza del Mercado al aire libre (lx: 16..21, ly: 14..16)
+    if (canGrow(16, 14, 6, 3)) {
+      for (let ly = 14; ly <= 16; ly++) {
+        for (let lx = 16; lx <= 21; lx++) put(lx, ly, '.');
+      }
+      put(16, 14, 'F');
+      put(21, 14, 'F');
+      put(17, 15, 'R');
+      put(18, 15, 'C');
+      put(19, 15, 'C');
+      put(20, 15, 'R');
+      extraNpcs.push({ id: 'npc_merchant', name: 'Mateo', role: 'Mercader Portuario', buildingId: null, lx: 18, ly: 14, color: '#34d399' });
+      extraVillagers.push(
+        { id: 'tv_9', role: 'Cargador', lx: 17, ly: 16 },
+        { id: 'tv_10', role: 'Compradora', lx: 20, ly: 14 }
+      );
+    }
+
+    // Nivel 3: Capitanía del Puerto en tierra firme al sur de la bahía (lx: 9..13, ly: 20..23).
+    // El establo y el corral quedan al oeste/sur de ese bloque, así que no se pisan.
+    if (urbanTier >= 3 && canGrow(9, 20, 5, 4)) {
       for (let lx = 9; lx <= 15; lx++) put(lx, 19, '.');
       const capRows = ['##D##', '#2T2#', '#2F2#', '#####'];
       for (let dy = 0; dy < capRows.length; dy++) {
@@ -497,6 +527,10 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
         floorType = 'dirt_plaza';
         prop = 'totem';
         walkable = false;
+      } else if (ch === 'H') {
+        floorType = 'cobble';
+        prop = 'stable';
+        walkable = false;
       } else if (ch === 'B') {
         floorType = tType === 'orcs' ? 'wood' : tType === 'elves' ? 'elf_wood' : 'depot';
         prop = 'depot_box';
@@ -535,6 +569,28 @@ export function getTownLayout(settlements, origin, playerLat, playerLon, subFloo
       } else if (ch === 'F') {
         floorType = tType === 'dwarves' ? 'basalt' : tType === 'orcs' ? 'dirt_plaza' : tType === 'elves' ? 'elf_moss' : 'cobble';
         prop = 'lantern';
+      } else if (ch === 'f') {
+        // Corral de la caballeriza: cerco de madera (poste y rieles), no caminable.
+        floorType = 'paddock';
+        prop = 'corral_fence';
+        walkable = false;
+      } else if (ch === 'G') {
+        // Portón del corral: se puede cruzar caminando.
+        floorType = 'paddock';
+        prop = 'corral_gate';
+      } else if (ch === 'p') {
+        // Piso de tierra pisada y paja dentro del corral.
+        floorType = 'paddock';
+      } else if (ch === 'k') {
+        // Comedero de madera con heno.
+        floorType = 'paddock';
+        prop = 'corral_feeder';
+        walkable = false;
+      } else if (ch === 'h' || ch === 'j') {
+        // Caballo decorativo del corral (mirando al sur, o al oeste comiendo del comedero).
+        floorType = 'paddock';
+        prop = ch === 'j' ? 'corral_horse_w' : 'corral_horse';
+        walkable = false;
       }
 
       const hasRoof = Boolean(b) && ly < b.ry[1] && !cfg.isUnderground;
@@ -837,6 +893,12 @@ export function describeTownTile(t) {
   if (t.prop === 'lantern') return `Ves un ${t.townType === 'humans' ? 'farol de hierro' : 'brasero encendido'} de ${t.townName}.`;
   if (t.door) return `Ves la entrada a ${t.buildingName}.`;
   if (t.prop === 'mountain_wall') return `Ves una pared de montaña infranqueable de ${t.townName}.`;
+  if (t.prop === 'corral_fence') return `Ves el cerco de madera del corral de la caballeriza.`;
+  if (t.prop === 'corral_gate') return `Ves el portón del corral. Está abierto: podés entrar.`;
+  if (t.prop === 'corral_feeder') return `Ves el comedero de madera lleno de heno del corral.`;
+  if (t.prop === 'corral_horse') return `Ves un caballo de la caballeriza descansando en el corral.`;
+  if (t.prop === 'corral_horse_w') return `Ves un caballo de la caballeriza comiendo del comedero.`;
+  if (t.floorType === 'paddock' && !t.buildingName) return `Ves tierra pisada y paja del corral de la caballeriza.`;
   if (t.wall) return `Ves un ${t.wallStyle === 'palisade' ? 'muro de empalizada' : 'muro de piedra'} de ${t.townName}.`;
   if (t.floorType === 'pier') return `Ves el muelle de madera de ${t.townName} sobre el mar.`;
   if (t.buildingName) return `Estás dentro de ${t.buildingName} (${t.townName}).`;
