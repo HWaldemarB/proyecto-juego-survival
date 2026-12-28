@@ -77,6 +77,7 @@ import {
   ISLAND_LAT,
   ISLAND_LON,
   ISLAND_MATERIALS,
+  ISLAND_STATION_TRADES,
   ISLAND_TOOLS,
   createIslandState,
   describeIslandTile,
@@ -859,16 +860,18 @@ function toggleDrawer(id) {
   const panels = document.querySelectorAll('.drawer-panel');
   const btns = document.querySelectorAll('[data-drawer]');
   activeDrawer = activeDrawer === id ? null : id;
+  if (activeDrawer !== 'drawerBag') activeStation = null;
   panels.forEach(p => {
     const isOpen = p.id === activeDrawer;
     p.classList.toggle('open', isOpen);
     if (isOpen) p.scrollTop = 0;
   });
   btns.forEach(b => b.classList.toggle('active', b.dataset.drawer === activeDrawer));
+  if (activeDrawer === 'drawerBag' && !activeStation) renderInventoryUI();
 }
-
 function closeAllDrawers() {
   activeDrawer = null;
+  activeStation = null;
   document.querySelectorAll('.drawer-panel').forEach(p => p.classList.remove('open'));
   document.querySelectorAll('[data-drawer]').forEach(b => b.classList.remove('active'));
 }
@@ -1846,8 +1849,19 @@ function renderInventoryUI() {
   const slotsEl = document.getElementById('equipSlots');
   const gridEl = document.getElementById('invGrid');
   const craftEl = document.getElementById('craftList');
+  const stationBanner = document.getElementById('craftStationBanner');
   const lvlEl = document.getElementById('charLevelTitle');
   const inv = ensureInventorySlots(state.inventory);
+  if (stationBanner) {
+    if (activeStation && ISLAND_STATION_TRADES[activeStation]) {
+      const f = ISLAND_FURNITURE[activeStation];
+      stationBanner.textContent = `🏠 Estás en tu ${f.name}: +5 % de material extra en recetas de ${f.tradeName}`;
+      stationBanner.classList.remove('hidden');
+    } else {
+      stationBanner.classList.add('hidden');
+      stationBanner.textContent = '';
+    }
+  }
   const appearanceSelect = document.getElementById('appearanceSelect');
 
   if (appearanceSelect) {
@@ -2073,11 +2087,14 @@ function renderInventoryUI() {
 
     craftEl.querySelectorAll('[data-craft-id]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const res = craftRecipe(inv, btn.dataset.craftId, state.player);
+        const res = craftRecipe(inv, btn.dataset.craftId, state.player, activeStation ? { stationTrade: activeStation && ISLAND_STATION_TRADES[activeStation] } : null);
         showToast(res.msg);
         addLog(res.msg, res.ok ? 'info' : 'warn');
         if (res.ok) persistGameQuietly();
+        const bagDrawerEl = document.getElementById('drawerBag');
+        const prevScroll = bagDrawerEl ? bagDrawerEl.scrollTop : 0;
         renderInventoryUI();
+        if (bagDrawerEl) bagDrawerEl.scrollTop = prevScroll;
         render();
       });
     });
@@ -2090,6 +2107,7 @@ const POTION_PRIORITY = ['tonico_colmillo', 'nectar_elfico', 'pocion_vida'];
 const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
+let activeStation = null;
 const WEAPON_CYCLE = ['espada_hierro', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'pico_hierro', 'arco_elfico', 'arco_corto', 'vara_savia', 'baculo_elemental', 'baculo_igneo'];
 
 function getBestConsumable(inv, list) {
@@ -3632,6 +3650,9 @@ function getIslandContextAction(townLayout = null) {
       } else if (t.islandProp === 'bed') {
         const linked = Boolean(state.player.respawnPoint && state.player.respawnPoint.townId === 'isla_propia');
         best = { kind: 'island_bed', icon: '🛏️', title: linked ? 'Cama de tu isla (ya reaparecés acá)' : 'Dormir en tu cama: reaparecer en la isla' };
+      } else if (t.islandProp === 'forge' || t.islandProp === 'loom' || t.islandProp === 'tannery') {
+        const f = ISLAND_FURNITURE[t.islandProp];
+        best = { kind: 'island_station', station: t.islandProp, trade: f.trade, icon: f.icon, title: `${f.name} de tu isla: fabricar en ${f.tradeName} (estación propia: +5 % de material extra)` };
       } else {
         continue;
       }
@@ -3643,6 +3664,7 @@ function getIslandContextAction(townLayout = null) {
 function performIslandAction(act) {
   if (!act) return;
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
+  if (act.kind === 'island_station') { openIslandStation(act.station); return; }
   if (act.kind === 'island_fire') {
     const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
     showToast(res.msg);
@@ -3663,6 +3685,28 @@ function performIslandAction(act) {
     render();
   }
 }
+// Abre la Mochila en la pestaña Crafteo, filtrada al oficio de la estación que tocaste (forja/telar/curtiembre).
+function openIslandStation(station) {
+  const trade = ISLAND_STATION_TRADES[station];
+  const f = ISLAND_FURNITURE[station];
+  if (!trade || !f) return;
+  closeAllDrawers();
+  activeStation = station;
+  activeCraftCategory = trade;
+  const drawer = document.getElementById('drawerBag');
+  if (drawer) {
+    drawer.classList.add('open');
+    drawer.scrollTop = 0;
+  }
+  activeDrawer = 'drawerBag';
+  document.querySelectorAll('[data-drawer]').forEach(b => b.classList.toggle('active', b.dataset.drawer === 'drawerBag'));
+  document.querySelectorAll('#bagSubtabs .subtab-btn').forEach(b => b.classList.toggle('active', b.dataset.subtab === 'subBagCraft'));
+  document.querySelectorAll('#drawerBag .subtab-pane').forEach(p => p.classList.toggle('active', p.id === 'subBagCraft'));
+  document.querySelectorAll('#craftCatBar [data-craft-cat]').forEach(b => b.classList.toggle('active', b.dataset.craftCat === trade));
+  renderInventoryUI();
+  spawnFloatingText(`${f.icon} ${f.name}`, '#fbbf24');
+  showToast(`${f.icon} ${f.name}: Crafteo de ${f.tradeName} (estación propia: +5 % de material extra)`);
+}
 /* ───────────── Modo construcción de la isla ───────────── */
 const BUILD_TOOL_HELP = {
   floor: 'Piso: tocá una casilla dorada para poner el piso del material elegido. El piso se puede mejorar a piedra o piedra enana.',
@@ -3672,6 +3716,9 @@ const BUILD_TOOL_HELP = {
   fire: 'Fogata (podés armar una propia, además de la de la cabaña): recarga la piedra de retorno. Va sobre piso libre.',
   chest: 'Baúl (uno propio, además del de la cabaña): 24 espacios, 99 por ítem. Va sobre piso libre.',
   bed: 'Cama (una propia, además de la de la cabaña): si caés, despertás acá. Va sobre piso libre.',
+  forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
+  loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
+  tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó.'
 };
 function buildCostLabel(cost) {
@@ -4868,6 +4915,7 @@ document.getElementById('hbWeapon')?.addEventListener('click', () => cycleEquipp
 
 document.querySelectorAll('#craftCatBar [data-craft-cat]').forEach(btn => {
   btn.addEventListener('click', () => {
+    activeStation = null;
     activeCraftCategory = btn.dataset.craftCat || 'all';
     document.querySelectorAll('#craftCatBar [data-craft-cat]').forEach(b => b.classList.toggle('active', b === btn));
     renderInventoryUI();

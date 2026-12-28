@@ -58,8 +58,16 @@ export const ISLAND_COSTS = {
 export const ISLAND_FURNITURE = {
   fire: { icon: '🔥', name: 'Fogata', prop: 'island_fire', cost: { piedra: 3, madera: 2 } },
   chest: { icon: '🧰', name: 'Baúl', prop: 'island_chest', cost: { madera: 4, piedra: 1 } },
-  bed: { icon: '🛏️', name: 'Cama', prop: 'bed', cost: { madera: 3, tela_algodon: 2 } }
+  bed: { icon: '🛏️', name: 'Cama', prop: 'bed', cost: { madera: 3, tela_algodon: 2 } },
+  /* Estaciones de oficio (fase 2): cada una abre el Crafteo filtrado a su oficio. */
+  forge: { icon: '⚒️', name: 'Forja', prop: 'island_forge', trade: 'smithing', tradeName: 'Herrería', cost: { piedra: 6, madera: 4, lingote_hierro: 2 } },
+  loom: { icon: '🧵', name: 'Telar', prop: 'island_loom', trade: 'textil', tradeName: 'Textil', cost: { madera: 6, tela_algodon: 3, piedra: 1 } },
+  tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } }
 };
+/** Oficio que atiende cada estación (por id de mueble). */
+export const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
+/** Bono por fabricar en tu propia estación: 5 % de que salga 1 unidad extra de material. */
+export const ISLAND_STATION_BONUS = 0.05;
 export const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -68,6 +76,9 @@ export const ISLAND_TOOLS = [
   { id: 'fire', name: 'Fogata', icon: '🔥' },
   { id: 'chest', name: 'Baúl', icon: '🧰' },
   { id: 'bed', name: 'Cama', icon: '🛏️' },
+  { id: 'forge', name: 'Forja', icon: '⚒️' },
+  { id: 'loom', name: 'Telar', icon: '🧵' },
+  { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
 export const ISLAND_INTERACT_RANGE = 1.9;
@@ -108,7 +119,10 @@ function islandRefund(bag, cost, ratio) {
   }
   return back;
 }
-const ISLAND_COST_LABEL = { madera: '🪵 madera', piedra: '🪨 piedra', acero_enano: '⛓️ acero enano', tela_algodon: '🧵 tela de algodón' };
+const ISLAND_COST_LABEL = {
+  madera: '🪵 madera', piedra: '🪨 piedra', acero_enano: '⛓️ acero enano', tela_algodon: '🧵 tela de algodón',
+  lingote_hierro: '🔩 lingote de hierro', cuero_curtido: '🟤 cuero curtido'
+};
 function islandCostText(cost) {
   return Object.entries(cost || {}).map(([id, q]) => `${q}× ${ISLAND_COST_LABEL[id] || id}`).join(' + ');
 }
@@ -133,7 +147,7 @@ function sanitizeIslandCell(raw) {
     const wl = Math.floor(Number(raw.wl));
     cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
     if (cell.wl > cell.f) cell.wl = cell.f;
-  } else if (raw.m === 'fire' || raw.m === 'chest' || raw.m === 'bed') {
+  } else if (typeof raw.m === 'string' && Object.prototype.hasOwnProperty.call(ISLAND_FURNITURE, raw.m)) {
     if (cell.f === undefined) return null;
     cell.m = raw.m;
   }
@@ -653,6 +667,9 @@ export function describeIslandTile(t) {
   if (t.prop === 'island_fire') return 'Ves la fogata de tu isla. Con ✋ recargás la piedra de retorno.';
   if (t.prop === 'island_chest') return 'Ves el baúl de tu isla. Con ✋ lo abrís junto a tu mochila.';
   if (t.prop === 'bed') return 'Ves tu cama. Con ✋ dormís y quedás ligado a la isla: si caés, despertás acá.';
+  if (t.prop === 'island_forge') return 'Ves tu forja. Con ✋ abrís el Crafteo de Herrería (en tu estación sale material extra).';
+  if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
+  if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
   if (t.wall && t.window) return `Ves una ventana en la pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.wall) return `Ves una pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.door) return 'Ves una puerta abierta de tu casa.';

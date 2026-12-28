@@ -5,6 +5,7 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
+import { drawIslandForge, drawIslandLoom, drawIslandTannery } from './islandArt.js';
 
 /* ------------------------------------------------------------------ */
 /* Vegetación · sprites pixel art sobre grilla lógica de 32 px por tile */
@@ -7575,6 +7576,14 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
   }
   if (prop === 'island_bush') {
     drawBerryBush(ctx, x, y, s, true);
+    return;
+  }
+  if (prop === 'island_forge' || prop === 'island_loom' || prop === 'island_tannery') {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const frame = __corralReducedMotion() ? 0 : Math.floor(now / 320) % 3;
+    if (prop === 'island_forge') drawIslandForge(ctx, x, y, s, frame);
+    else if (prop === 'island_loom') drawIslandLoom(ctx, x, y, s, frame);
+    else drawIslandTannery(ctx, x, y, s, frame);
     return;
   }
 

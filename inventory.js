@@ -5,7 +5,8 @@ import { isNodeCompatibleWithTile } from './worldState.js';
 import { ensurePlayerSkills, grantTradeXp } from './player.js';
 import { curePoison, getActivePoison, getActiveWeaponPoison, applyWeaponPoison, WEAPON_VENOM } from './poison.js';
 import { FISHING_RARITIES, getFishingRodId, getFishingWaterType, isFishingRodId, rollFishing } from './fishing.js';
-
+/** Bono por fabricar en tu propia estación de la isla (forja, telar, curtiembre): 5 % de 1 material extra. */
+export const CRAFT_STATION_BONUS = 0.05;
 export const ITEMS = {
   ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', sellPrice: 1 },
   piedra: { id: 'piedra', name: 'Piedra', icon: '🪨', category: 'material', sellPrice: 2 },
@@ -1515,7 +1516,12 @@ export function getPlayerDefense(inv) {
   return total;
 }
 
-export function craftRecipe(inv, recipeId, player = null) {
+/**
+ * Craftea una receta. `opts.stationTrade` indica que estás fabricando en tu propia
+ * estación de la isla (forja, telar o curtiembre): las recetas repetibles de ese
+ * oficio tienen un 5 % de dar 1 unidad extra de material.
+ */
+export function craftRecipe(inv, recipeId, player = null, opts = null) {
   const recipe = CRAFT_RECIPES.find(r => r.id === recipeId);
   if (!recipe) return { ok: false, msg: 'Receta desconocida' };
 
@@ -1547,8 +1553,12 @@ export function craftRecipe(inv, recipeId, player = null) {
     const tLvl = player.trades[recipe.trade]?.level || 1;
     if (tLvl > 1 && Math.random() < Math.min(0.45, (tLvl - 1) * 0.12)) extraOut = 1;
   }
+  let stationExtra = 0;
+  if (opts && opts.stationTrade && recipe.trade === opts.stationTrade && recipe.repeatable && Math.random() < CRAFT_STATION_BONUS) {
+    stationExtra = 1;
+  }
   const outputId = recipe.outputId || recipeId;
-  addItem(inv.bag, outputId, qtyOut + extraOut);
+  addItem(inv.bag, outputId, qtyOut + extraOut + stationExtra);
   const itemDef = ITEMS[outputId];
   if (itemDef && itemDef.category === 'tool') inv.equippedTool = recipeId;
   if (itemDef && itemDef.category === 'armor') {
@@ -1563,8 +1573,9 @@ export function craftRecipe(inv, recipeId, player = null) {
     }
   }
   const extraWord = recipe.trade === 'leatherwork' ? '¡cuero de sobra!' : recipe.trade === 'smithing' ? '¡metal de sobra!' : '¡hilo de sobra!';
-  const extraTxt = extraOut ? ` ×${qtyOut + extraOut} (${extraWord})` : '';
-  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}` };
+  const extraTxt = (extraOut || stationExtra) ? ` ×${qtyOut + extraOut + stationExtra} (${extraWord})` : '';
+  const stationTxt = stationExtra ? ' · 🏠 tu estación dio 1 de más' : '';
+  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}${stationTxt}`, stationExtra };
 }
 
 export function toggleEquipItem(inv, itemId) {
