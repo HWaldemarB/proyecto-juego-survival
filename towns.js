@@ -145,6 +145,8 @@ const TOWN_CONFIGS = {
       { id: 'npc_smith', name: 'Garen', role: 'Herrero', buildingId: 'armory', lx: 5, ly: 18, color: '#f97316' },
       { id: 'npc_captain', name: 'Mareo', role: 'Capitán', buildingId: null, lx: 27, ly: 10, color: '#0ea5e9' },
       { id: 'npc_fisherman', name: 'Tomás', role: 'Pescador del Muelle', buildingId: null, lx: 23, ly: 9, color: '#0284c7' },
+      // Néstor: barquero del muelle. Lleva a la isla propia y de vuelta.
+      { id: 'npc_barquero', name: 'Néstor', role: 'Barquero', buildingId: null, lx: 24, ly: 10, color: '#0ea5e9' },
       { id: 'npc_caravan', name: 'Jarek', role: 'Maestro de Caravanas', buildingId: null, lx: 20, ly: 7, color: '#d97706' },
       // Ramón espera en la yarda, al este de la puerta: su tile nunca tapa la entrada al establo
       // ni el paso de la yarda al corredor oeste (lx 1), aunque él camine de costado.

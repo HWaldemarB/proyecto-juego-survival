@@ -73,13 +73,37 @@ export function ensureMountState(state) {
     if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
   }
   if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
+  // Solo puede haber UNA montura fuera de la caballeriza: la activa. Cualquier otra
+  // que haya quedado 'out'/'ridden' (por compras, capturas o guardados viejos) vuelve
+  // a la caballeriza, así no queda una montura vieja dibujada en el mapa.
+  for (const m of ms.owned) {
+    if (m.id !== ms.activeId && m.where !== 'stable') {
+      m.where = 'stable';
+      m.tx = null;
+      m.ty = null;
+    }
+  }
   const active = ms.owned.find(m => m.id === ms.activeId);
   if (!active || active.where === 'stable') {
     ms.activeId = null;
     ms.riding = false;
+  } else if (active.where === 'ridden' && !ms.riding) {
+    active.where = 'out';
   }
   if (ms.riding && !active) ms.riding = false;
   return ms;
+}
+/* Guarda la montura que está afuera (y desmonta si estaba montada). Devuelve la montura o null. */
+export function parkActiveMount(state) {
+  ensureMountState(state);
+  const cur = getActiveMount(state);
+  if (!cur) return null;
+  state.mounts.riding = false;
+  cur.where = 'stable';
+  cur.tx = null;
+  cur.ty = null;
+  state.mounts.activeId = null;
+  return cur;
 }
 
 export function getMountById(state, id) {
@@ -104,15 +128,22 @@ export function isRidingMount(state) {
 }
 
 /* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
-export function getMountSpeedMult(state) {
-  if (!isRidingMount(state)) return 1;
-  const m = getActiveMount(state);
+/* Factor de velocidad (×) de una montura concreta: 1 / cadencia, con sus mejoras. */
+export function getMountFactorFor(m) {
   const spec = MOUNT_SPECS[m.kind];
+  if (!spec) return 1;
   let mult = spec.speedMult;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
-  return mult;
+  return mult > 0 ? 1 / mult : 1;
+}
+
+/* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
+export function getMountSpeedMult(state) {
+  if (!isRidingMount(state)) return 1;
+  const m = getActiveMount(state);
+  return m ? 1 / getMountFactorFor(m) : 1;
 }
 
 /* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72...). */
@@ -184,6 +215,7 @@ export function buyStableHorse(state, layout = null) {
     return { ok: false, msg: `Necesitás ${spec.price} 💰 para comprar el caballo zaino.` };
   }
   state.inventory.gold -= spec.price;
+  parkActiveMount(state);
   const spot = findMountSpotNear(state, layout);
   const m = newMount('horse', { where: 'out', tx: spot.tx, ty: spot.ty });
   m.id = `m${state.mounts.nextId++}`;
@@ -197,31 +229,33 @@ export function buyStableHorse(state, layout = null) {
 /* Guarda la montura activa en la caballeriza. */
 export function storeActiveMount(state) {
   ensureMountState(state);
-  const m = getActiveMount(state);
+  const m = parkActiveMount(state);
   if (!m) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
-  state.mounts.riding = false;
-  m.where = 'stable';
-  m.tx = null;
-  m.ty = null;
-  state.mounts.activeId = null;
-  return { ok: true, msg: `Guardaste a ${m.name} en la caballeriza. Podés llamarlo cuando lo necesites.` };
+  return { ok: true, msg: `Silbás y ${m.name} vuelve a la caballeriza. Podés llamarlo cuando lo necesites.` };
 }
 
-/* Llama a una montura guardada: sale al lado del jugador. */
+/* Llama a una montura guardada: sale al lado del jugador. Si había otra afuera
+   (o montada), primero se guarda esa y después viene la elegida: cambiar de montura
+   es un solo toque. Devuelve { ok, msg, mount, prev }. */
 export function callMount(state, id = null, layout = null) {
   ensureMountState(state);
   const stored = getStoredMounts(state);
   const m = id ? stored.find(o => o.id === id) : stored[0];
   if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza.' };
   const cur = getActiveMount(state);
-  if (cur) return { ok: false, msg: `Ya tenés a ${cur.name} afuera. Guardalo antes de llamar a otro.` };
+  if (cur && cur.id === m.id) return { ok: false, msg: `${m.name} ya está afuera, a tu lado.` };
+  const prev = cur ? parkActiveMount(state) : null;
   const spot = findMountSpotNear(state, layout);
   m.where = 'out';
   m.tx = spot.tx;
   m.ty = spot.ty;
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
-  return { ok: true, msg: `Silbás y ${m.name} sale de la caballeriza al galope. Tocá «🐎 Montar a ${m.name} ahora» o la píldora 🐎 de arriba para subirte.`, mount: m };
+  const hint = `Tocá la píldora 🐎 de arriba (o 🐎 Monturas) para subirte.`;
+  if (prev) {
+    return { ok: true, msg: `Silbás: ${prev.name} vuelve a la caballeriza y ${m.name} viene al galope. ${hint}`, mount: m, prev };
+  }
+  return { ok: true, msg: `Silbás y ${m.name} viene al galope hasta tu lado. ${hint}`, mount: m, prev: null };
 }
 
 /* Registra una criatura capturada como montura nueva, ya ensillada. */
@@ -229,6 +263,7 @@ export function addCapturedMount(state, kind, tx, ty, name = null) {
   ensureMountState(state);
   const spec = MOUNT_SPECS[kind];
   if (!spec) return { ok: false, msg: 'Esa criatura no se puede domar.' };
+  parkActiveMount(state);
   const m = newMount(kind, { where: 'out', tx, ty });
   m.id = `m${state.mounts.nextId++}`;
   const sameKind = state.mounts.owned.filter(o => o.kind === kind).length;

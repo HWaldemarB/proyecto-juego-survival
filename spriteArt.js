@@ -4,6 +4,7 @@
  */
 
 import { drawCharacterAppearance } from './spriteVariants.js';
+import { drawBaseChest, drawBaseFire } from './baseArt.js';
 
 /* ------------------------------------------------------------------ */
 /* Vegetación · sprites pixel art sobre grilla lógica de 32 px por tile */
@@ -6779,6 +6780,59 @@ function tsPPaddock(x, y) {
   k = tsClamp(k, 0, 5);
   return TS_RAMP.dirt[k];
 }
+/* --- Isla propia: pasto y arena con el mismo muestreo que el terreno del mundo
+       (tgTerrainColor de localRenderer) para que la isla se funda con la costa. --- */
+const TS_ISLAND_RAMP = {
+  grass: [[42, 74, 47], [53, 89, 47], [65, 106, 58], [79, 124, 64], [95, 142, 72], [116, 162, 84], [136, 180, 95]],
+  sand: [[140, 116, 72], [163, 136, 90], [183, 155, 106], [203, 175, 124], [220, 194, 144], [234, 211, 164]]
+};
+function tsTerrainSample(ramp, seed, lo, spread, gr, x, y) {
+  const n = ramp.length;
+  const v = tsFbm(x * 0.03 + seed * 7.1, y * 0.03 + seed * 3.3, 3);
+  let k = lo + Math.round(tsClamp((v - 0.26) / 0.46, 0, 1) * spread);
+  const g = tsHash(x * 1.9 + y * 7.3 + seed * 13, y * 1.3 + seed * 5);
+  if (gr > 0.08) { if (g > 0.972) k++; else if (g < 0.028) k--; }
+  k = tsClamp(k, 0, n - 1);
+  const c = ramp[k], j = 1 + (tsHash(Math.floor(x / 2) * 3.1 + seed * 3.7, y * 2.7 + seed * 9.1) - 0.5) * gr;
+  return [c[0] * j, c[1] * j, c[2] * j];
+}
+function tsPIslandGrass(x, y) { return tsTerrainSample(TS_ISLAND_RAMP.grass, 1.7, 3, 1.3, 0.035, x, y); }
+function tsPIslandSand(x, y) { return tsTerrainSample(TS_ISLAND_RAMP.sand, 9.4, 2, 1.5, 0.07, x, y); }
+function tsDIslandGrass(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 2; i++) {
+    const rx = tsHash(tx * 7.3 + i * 3.1, ty * 4.7 + i * 1.7), ry = tsHash(tx * 1.3 + i * 5.9, ty * 8.1 + i * 2.3);
+    if (rx < 0.66) tsTuft(ctx, x0 + 3 + Math.floor(rx * 26), y0 + 9 + Math.floor(ry * 16), tsHash(tx + i * 13, ty + i * 7));
+  }
+  const fr = tsHash(tx * 9.7, ty * 6.1);
+  if (fr > 0.82) {
+    const fx = x0 + 5 + Math.floor(tsHash(tx * 3.3, ty * 7.7) * 22), fy = y0 + 8 + Math.floor(tsHash(tx * 8.9, ty * 2.1) * 20);
+    const col = fr > 0.91 ? '#f2e6c4' : '#e6c85a';
+    tsPx(ctx, fx, fy, 1, 1, col); tsPx(ctx, fx + 2, fy + 1, 1, 1, col); tsPx(ctx, fx + 1, fy + 2, 1, 1, col);
+    tsPx(ctx, fx + 1, fy + 1, 1, 1, '#8a6a2a');
+  } else if (fr > 0.68) {
+    const cx = x0 + 6 + Math.floor(tsHash(tx * 5.1, ty * 3.9) * 20), cy = y0 + 8 + Math.floor(tsHash(tx * 2.3, ty * 6.3) * 18);
+    tsPx(ctx, cx, cy, 1, 1, '#4f7a49'); tsPx(ctx, cx + 2, cy + 1, 1, 1, '#4f7a49'); tsPx(ctx, cx + 1, cy + 2, 1, 1, '#3e6340'); tsPx(ctx, cx + 1, cy, 1, 1, '#84ad62');
+  }
+}
+function tsDIslandSand(ctx, x0, y0, tx, ty) {
+  for (let i = 0; i < 3; i++) {
+    const rx = tsHash(tx * 4.3 + i * 3.7, ty * 6.1 + i * 1.3), ry = tsHash(tx * 8.1 + i * 1.9, ty * 2.7 + i * 5.3);
+    if (rx < 0.7) {
+      const yy = y0 + 5 + i * 8 + Math.floor(ry * 4), xx = x0 + 3 + Math.floor(rx * 18), len = 6 + Math.floor(ry * 8);
+      tsPx(ctx, xx, yy, len, 1, 'rgba(255,244,214,.34)');
+      tsPx(ctx, xx + 2, yy + 1, len - 2, 1, 'rgba(110,88,52,.30)');
+    }
+  }
+  const sh = tsHash(tx * 7.7, ty * 3.1);
+  if (sh > 0.86) {
+    const sx = x0 + 8 + Math.floor(tsHash(tx * 2.1, ty * 5.3) * 14), sy = y0 + 10 + Math.floor(tsHash(tx * 6.7, ty * 1.9) * 12);
+    tsPx(ctx, sx, sy, 2, 2, '#f2e6cf'); tsPx(ctx, sx + 1, sy + 1, 1, 1, '#d9a27a');
+  }
+  if (sh < 0.1) {
+    const sx = x0 + 6 + Math.floor(tsHash(tx * 1.1, ty * 3.3) * 18), sy = y0 + 8 + Math.floor(tsHash(tx * 5.7, ty * 7.9) * 14);
+    tsPx(ctx, sx + 1, sy + 1, 3, 1, 'rgba(90,70,40,.4)'); tsPx(ctx, sx, sy, 2, 1, '#9aa6b2'); tsPx(ctx, sx, sy + 1, 2, 1, '#6f7b89');
+  }
+}
 function tsDPaddock(ctx, x0, y0, tx, ty) {
   const r = tsHash(tx * 4.3, ty * 7.9);
   if (r > 0.58) {
@@ -6796,7 +6850,8 @@ function tsDPaddock(ctx, x0, y0, tx, ty) {
 }
 const TS_FLOOR_PATTERNS = {
   cobble: tsPCobble, wood: tsPWood, marble: tsPMarble, basalt: tsPBasalt,
-  plaza: tsPPlaza, pier: tsPPier, depot: tsPDepot, elf_wood: tsPElfWood, elf_moss: tsPElfMoss, paddock: tsPPaddock
+  plaza: tsPPlaza, pier: tsPPier, depot: tsPDepot, elf_wood: tsPElfWood, elf_moss: tsPElfMoss, paddock: tsPPaddock,
+  island_grass: tsPIslandGrass, island_sand: tsPIslandSand
 };
 
 /* --- Detalles de piso (piedritas, flores, rajaduras) --- */
@@ -6841,7 +6896,7 @@ function tsDBasalt(ctx, x0, y0, tx, ty) {
     tsPx(ctx, sx, sy, 1, 3, '#0b1119'); tsPx(ctx, sx + 1, sy + 2, 2, 1, '#0b1119'); tsPx(ctx, sx + 1, sy, 1, 1, '#525f70');
   }
 }
-const TS_FLOOR_DET = { plaza: tsDPlaza, elf_moss: tsDElfMoss, basalt: tsDBasalt, paddock: tsDPaddock };
+const TS_FLOOR_DET = { plaza: tsDPlaza, elf_moss: tsDElfMoss, basalt: tsDBasalt, paddock: tsDPaddock, island_grass: tsDIslandGrass, island_sand: tsDIslandSand };
 
 /* --- Paredes (tira de 32×40: 8 px de remate + 32 del tile) --- */
 function tsWStone(x, y) {
@@ -7050,14 +7105,14 @@ export function drawTownWall(ctx, x, y, s, isDoor, wallStyle = 'stone', tx = 0, 
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(cv, x, y - s * 0.25, s + 1, s * 1.25);
   ctx.imageSmoothingEnabled = prev;
-  if (hasWindow && style !== 'palisade') {
+  if (hasWindow) {
     // Ventana con hueco en sombra, marco, vidrio con brillo, parteluz y alféizar
     const ww = s * 0.40, wh = s * 0.42;
     const wx = x + (s - ww) / 2, wy = y + s * 0.30;
-    const frameD = style === 'dwarf' ? '#3b2f24' : (style === 'elf' ? '#243420' : '#2f3a48');
-    const frameL = style === 'dwarf' ? '#6b5747' : (style === 'elf' ? '#4a6a3a' : '#526175');
-    const bar = style === 'dwarf' ? '#4a3a2c' : (style === 'elf' ? '#33482a' : '#33404f');
-    const sill = style === 'dwarf' ? '#8a7460' : (style === 'elf' ? '#6f8f52' : '#7b8b9c');
+    const frameD = style === 'dwarf' ? '#3b2f24' : (style === 'elf' ? '#243420' : (style === 'palisade' ? '#3a2418' : '#2f3a48'));
+    const frameL = style === 'dwarf' ? '#6b5747' : (style === 'elf' ? '#4a6a3a' : (style === 'palisade' ? '#8c5129' : '#526175'));
+    const bar = style === 'dwarf' ? '#4a3a2c' : (style === 'elf' ? '#33482a' : (style === 'palisade' ? '#52301c' : '#33404f'));
+    const sill = style === 'dwarf' ? '#8a7460' : (style === 'elf' ? '#6f8f52' : (style === 'palisade' ? '#9e7046' : '#7b8b9c'));
     // sombra proyectada bajo el alféizar
     ctx.fillStyle = 'rgba(6,10,16,0.30)';
     ctx.fillRect(wx - u * 0.4, wy + wh + u * 1.2, ww + u * 0.8, u * 1.4);
@@ -7497,6 +7552,29 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     ctx.translate(cx, y + s * 0.9 + bob);
     drawMountSprite(ctx, key, s * 1.02, dir, frame);
     ctx.restore();
+    return;
+  }
+  /* --- Isla propia: muebles y vegetación del mapa base --- */
+  if (prop === 'island_fire') {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const frame = __corralReducedMotion() ? 0 : Math.floor(now / 190) % 3;
+    drawBaseFire(ctx, x, y, s, frame, { night: false });
+    return;
+  }
+  if (prop === 'island_chest') {
+    drawBaseChest(ctx, x, y, s, { night: false });
+    return;
+  }
+  if (prop === 'island_tree') {
+    drawBigTree(ctx, x, y, s, false);
+    return;
+  }
+  if (prop === 'island_palm') {
+    drawBigPalm(ctx, x, y, s);
+    return;
+  }
+  if (prop === 'island_bush') {
+    drawBerryBush(ctx, x, y, s, true);
     return;
   }
 
@@ -8553,6 +8631,16 @@ const NPC_LOOKS = {
     beard: { style: 'stubble', c: '#6b6257', l: '#8f8678', d: '#443d35' },
     hat: { type: 'knit', main: P.blueDark, light: P.blue, dark: P.blueDeep, fold: P.blue },
     prop: 'rod'
+  },
+  'Néstor': {
+    race: 'human', skin: SKIN.tan,
+    hair: { style: 'short', c: '#3b3a44', l: '#5b5968', d: '#22212a' },
+    body: { shirt: P.cream, shirtL: P.white, shirtD: P.creamDark, sleeve: P.blueDark, sleeveL: P.blue, cuff: P.gold, pants: P.nightDeep, pantsL: P.nightMid, boots: P.leatherDark, bootsL: P.leather, bootsD: '#1c1814', belt: P.leatherDark, buckle: P.gold },
+    outfit: { type: 'coat', main: P.blueDark, light: P.blue, dark: P.blueDeep, shirt: P.cream, accent: P.gold, tail: 26 },
+    beard: { style: 'full', c: '#3b3a44', l: '#5b5968', d: '#22212a' },
+    hat: { type: 'knit', main: P.blueDark, light: P.blue, dark: P.blueDeep, fold: P.gold },
+    gear: { satchel: true },
+    prop: 'lantern'
   },
   'Jarek': {
     race: 'human', skin: SKIN.tan,

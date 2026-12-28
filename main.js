@@ -5,7 +5,8 @@ import { SEA_ROUTES, findSafeLandingNear, getAnchoredPierTiles } from './seaRout
 import { getCaravanRoutes } from './caravans.js';
 import { buildLocalConvoyFromAtlas, buildPinnedLocalConvoy, getActiveConvoys, getCargoOfferForTown, isWalkableForConvoy, stepLocalConvoy } from './regionalTrade.js';
 import { createWorldState } from './worldState.js';
-import { clearSavedGame, loadGameState, saveGameState } from './storage.js';
+import { SAVE_KEY, buildSavePayload, clearSavedGame, loadGameState, saveGameState } from './storage.js';
+import { consumeImportDone, decodeSaveCode, encodeSaveCode, markImportDone, summarizeSavePayload } from './saveTransfer.js';
 import { buyFromSettlementShop, ensureSettlementEconomy, getDynamicSellPreview, getProsperityBadge, getUrbanTier, sellResourcesToSettlement } from './economy.js';
 import { getViewSpan, latLonToScreen, renderAtlas, screenToLatLon } from './atlasRenderer.js';
 import { renderLocalSector, screenToLocalTile } from './localRenderer.js';
@@ -30,6 +31,8 @@ import {
   getActiveMount,
   getCaptureDef,
   getMountSpeedFactor,
+  getMountFactorFor,
+  getMountById,
   stableMountOnTravel,
   getMountSpeedMult,
   getStoredMounts,
@@ -38,6 +41,59 @@ import {
   storeActiveMount
 } from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
+import {
+  BASE_CHEST_SLOTS,
+  BASE_CHEST_STACK,
+  BASE_INTERACT_RANGE,
+  BASE_STONE_MAX_CHARGES,
+  BASE_STONE_RECHARGE_MINUTES,
+  BASE_TENT_OFFSET,
+  BASE_CHEST_OFFSET,
+  baseChestDeposit,
+  baseChestUsed,
+  baseChestWithdraw,
+  createBaseState,
+  getBaseBlockingAt,
+  getBaseStoneCharges,
+  getBaseStoneRechargeLeft,
+  getReturnStoneCharges,
+  getReturnStoneRechargeLeft,
+  getBaseTiles,
+  isBaseBuilt,
+  rechargeBaseStone,
+  rechargeReturnStone,
+  sanitizeBaseState,
+  spendBaseStoneCharge,
+  spendReturnStoneCharge,
+  validateBaseSpot
+} from './base.js';
+import {
+  ISLAND_ARRIVAL,
+  ISLAND_ANCHOR,
+  ISLAND_CENTER,
+  ISLAND_CHEST_SLOTS,
+  ISLAND_FURNITURE,
+  ISLAND_INTERACT_RANGE,
+  ISLAND_LAT,
+  ISLAND_LON,
+  ISLAND_MATERIALS,
+  ISLAND_TOOLS,
+  createIslandState,
+  describeIslandTile,
+  findIslandRespawnSpot,
+  getIslandCell,
+  getIslandLayout,
+  getIslandTileOf,
+  isIslandBuildable,
+  islandBuild,
+  islandCanPay,
+  islandChestDeposit,
+  islandChestUsed,
+  islandChestWithdraw,
+  islandCost,
+  islandDemolish,
+  sanitizeIslandState
+} from './island.js';
 import { ENDGAME_ZONES, LABYRINTH_REWARD, describeEndgameTile, getEndgameLayout, getEndgameTravelSpots, getEndgameZoneAt } from './endgame.js';
 import {
   POISONS,
@@ -156,6 +212,14 @@ const state = {
   campfire: null,
   anchoredShip: null,
   mounts: createMountState(),
+  base: createBaseState(),
+  island: createIslandState(),
+  // Modo construcción de la isla: qué herramienta y material están elegidos y qué casilla se apunta.
+  buildMode: false,
+  buildTool: 'floor',
+  buildMat: 0,
+  buildTarget: null,
+  buildTargetOk: true,
   localConvoys: [],
   pinnedConvoyId: null,
   compassTarget: null,
@@ -167,7 +231,9 @@ const state = {
 
 // Plano activo: el pueblo (con sus subterráneos) o una zona exclusiva de nivel alto (laberinto).
 function getActiveLayout(origin = state.localOrigin, lat = state.player.coord.lat, lon = state.player.coord.lon, sub = state.player.subFloor || 0) {
-  return getTownLayout(factionState.settlements, origin, lat, lon, sub) || getEndgameLayout(origin, lat, lon, sub);
+  return getIslandLayout(state.island, origin, lat, lon, sub)
+    || getTownLayout(factionState.settlements, origin, lat, lon, sub)
+    || getEndgameLayout(origin, lat, lon, sub);
 }
 
 setFaunaWorldProvider(() => ({ worldState: state.worldState, totalMinutes: state.totalMinutes }));
@@ -782,8 +848,9 @@ function syncClockDerived() {
   state.dayCount = Math.floor(state.totalMinutes / 1440) + 1;
 }
 
+let saveSuspended = false; // true mientras se importa una partida (evita que el autoguardado pise el código importado)
 function persistGameQuietly() {
-  if (spritePreviewEnabled) return;
+  if (spritePreviewEnabled || saveSuspended) return;
   saveGameState(state, factionState);
 }
 
@@ -939,6 +1006,7 @@ function updateHUD() {
     if (xpFill) xpFill.style.width = `${Math.min(100, (state.player.xp / state.player.xpToNext) * 100)}%`;
     updateTargetPill();
     updateZonePill();
+    updateBuildButton();
 
     const realStam = state.realisticStamina || !FREE_EXPLORATION_MODE;
     if (!realStam) {
@@ -1131,6 +1199,9 @@ function exitLocalMode() {
   state.player.walkTarget = null;
   state.compassTarget = null;
   state.player.subFloor = 0;
+  state.buildMode = false;
+  state.buildTarget = null;
+  updateBuildButton();
   state.selected = { ...state.player.coord };
   state.centerLat = state.player.coord.lat;
   state.centerLon = state.player.coord.lon;
@@ -1194,7 +1265,16 @@ function movePlayer(dx, dy, dir, silent = false) {
   const nextPierTile = pierInfo ? pierInfo.tiles.get(`${nx},${ny}`) : null;
 
   let step;
-  if (nextPierTile && nextPierTile.isShip) {
+  const baseBlock = getBaseBlockingAt(state.base, state.localOrigin, nx, ny);
+  if (baseBlock) {
+    step = {
+      allowed: false,
+      cost: 0,
+      zLevel: 7,
+      slopeLabel: 'Campamento',
+      status: baseBlock.label
+    };
+  } else if (nextPierTile && nextPierTile.isShip) {
     step = {
       allowed: false,
       cost: 0,
@@ -1341,9 +1421,11 @@ function inspectTileAt(tx, ty) {
   const tTile = townLayout ? townLayout.tiles.get(`${tx},${ty}`) : null;
   if (tTile) {
     addLog(
-      tTile.townType === 'labyrinth'
-        ? describeEndgameTile(tTile, { claimed: Boolean(state.worldState.lootedChests && state.worldState.lootedChests.labyrinth_reward) })
-        : describeTownTile(tTile),
+      tTile.island
+        ? describeIslandTile(tTile)
+        : tTile.townType === 'labyrinth'
+          ? describeEndgameTile(tTile, { claimed: Boolean(state.worldState.lootedChests && state.worldState.lootedChests.labyrinth_reward) })
+          : describeTownTile(tTile),
       'look'
     );
     render();
@@ -1403,6 +1485,20 @@ canvas.addEventListener('pointerdown', e => {
     if (e.button === 2) return;
     closeAllDrawers();
     const { tx, ty } = screenToLocalTile(canvas, state, e.clientX, e.clientY);
+    if (state.buildMode) {
+      const bLayout = getActiveLayout();
+      if (bLayout && bLayout.island) {
+        const lx = tx - bLayout.anchorTx;
+        const ly = ty - bLayout.anchorTy;
+        state.buildTarget = { tx, ty };
+        const bTool = state.buildTool || 'floor';
+        state.buildTargetOk = bTool === 'demolish'
+          ? Boolean(getIslandCell(state.island, lx, ly))
+          : (isIslandBuildable(state.island, lx, ly) && islandCanPay(state.inventory.bag, buildToolCost(bTool)));
+        tryBuildAt(lx, ly);
+        return;
+      }
+    }
     if (state.lookMode) {
       inspectTileAt(tx, ty);
     } else {
@@ -1860,8 +1956,12 @@ function renderInventoryUI() {
         .map(([id, qty]) => {
           const def = ITEMS[id];
           if (!def) return '';
-          if (def.category === 'consumable') {
-            const useTitle = `${def.name}${def.healHp ? ` (+${def.healHp} ❤️)` : ''}`;
+          if (def.category === 'consumable' || def.useAction) {
+            const useTitle = def.useAction === 'build_base'
+              ? 'Ver el estado del campamento o armarlo acá'
+              : def.useAction === 'return_stone'
+                ? 'Volver al campamento (gasta 1 carga)'
+                : `${def.name}${def.healHp ? ` (+${def.healHp} ❤️)` : ''}`;
             return `<button class="inv-slot usable" data-use-item="${id}" title="${useTitle}">
               <span class="inv-slot-qty">${qty}</span>
               <span class="inv-slot-icon">${def.icon}</span>
@@ -1896,6 +1996,9 @@ function renderInventoryUI() {
 
       gridEl.querySelectorAll('[data-use-item]').forEach(btn => {
         btn.addEventListener('click', () => {
+          const usedDef = ITEMS[btn.dataset.useItem];
+          if (usedDef && usedDef.useAction === 'build_base') { openBaseModal(); return; }
+          if (usedDef && usedDef.useAction === 'return_stone') { useReturnStone(); return; }
           const res = consumeItem(inv, state.player, btn.dataset.useItem);
           showToast(res.msg);
           if (res.ok) {
@@ -2195,7 +2298,8 @@ function openNpcModal(npc, feedback = null) {
   }
 
   const activeTownLayout = getActiveLayout();
-  const settlement = activeTownLayout?.town || null;
+  // La isla propia tiene su propio layout pero no es un asentamiento con economía.
+  const settlement = activeTownLayout?.town && activeTownLayout.townType !== 'island' ? activeTownLayout.town : null;
   if (settlement) ensureSettlementEconomy(settlement, factionState.simDays);
   const ecoBadge = settlement ? getProsperityBadge(settlement) : null;
   const repInfo = getRepInfoForSettlement(settlement);
@@ -2209,11 +2313,27 @@ function openNpcModal(npc, feedback = null) {
   let actions = [];
   depotEl.classList.add('hidden');
 
-  if (npc.id === 'npc_banker') {
+  if (npc.id === 'npc_barquero') {
+    if (isOnIsland()) {
+      descEl.textContent = '¿Ya te volvés? Te cruzo al muelle de Puerto Alba. Cuando quieras estar de nuevo en tu isla, te espero en el muelle o usá tu 🧿 piedra de retorno desde cualquier lugar.';
+      actions = [
+        { label: '⛵ Volver a Puerto Alba', run: () => { travelFromIsland(); return { ok: true, closeModal: true }; } }
+      ];
+    } else {
+      const visited = Boolean(state.island && state.island.visited);
+      descEl.textContent = visited
+        ? '¿Volvemos a tu isla? Te cruzo en un momento. También podés usar tu 🧿 piedra de retorno desde cualquier lugar y te deja en el muelle de la isla.'
+        : '¿Querés tu propia isla? Es un pedazo de tierra en alta mar con muelle, playa, pasto y una cabañita de madera para agrandar a tu gusto. Te cruzo gratis y queda como tu refugio: desde ahí volvés conmigo o con una 🧿 piedra de retorno.';
+      actions = [
+        { label: visited ? '⛵ Ir a mi isla' : '⛵ Ir a conocer mi isla', run: () => { travelToIsland('boat'); return { ok: true, closeModal: true }; } }
+      ];
+    }
+  } else if (npc.id === 'npc_banker') {
     const uInfo = settlement ? getUrbanTier(settlement) : null;
     const uTxt = uInfo ? ` Estado urbano: ${uInfo.label} (${uInfo.nextHint}).` : '';
-    descEl.textContent = `Bienvenido al Banco de Puerto Alba. Puedo guardar tus materiales a salvo en tu Depósito.${uTxt}`;
+    descEl.textContent = `Bienvenido al Banco de Puerto Alba. Abrí tu Depósito para ver el cofre y la mochila uno al lado del otro: tocás un ítem y pasa al otro lado, o lo arrastrás.${uTxt}`;
     actions = [
+      { label: '🗄️ Abrir mi Depósito (cofre y mochila)', run: () => { openStorageModal('depot'); return { ok: true, closeModal: true }; } },
       { label: '📥 Guardar materiales en Depósito', run: () => depositAllToDepot(state.inventory) },
       { label: '📤 Retirar todo del Depósito', run: () => withdrawAllFromDepot(state.inventory) }
     ];
@@ -2769,7 +2889,9 @@ function openNpcModal(npc, feedback = null) {
       }] : []),
       ...(active ? [{ label: `🏠 Guardar a ${active.name} en la caballeriza`, run: () => storeActiveMount(state) }] : []),
       ...stored.map(m => ({
-        label: `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
+        label: active
+          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — guarda a ${active.name} y lo llama`
+          : `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
         run: () => callMount(state, m.id, getActiveLayout())
       })),
       ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
@@ -3152,6 +3274,973 @@ function performMountAction(act, townLayout = null) {
   }
 }
 
+/* ---------- Base propia — Fase 1: campamento (carpa, fogata y baúl) + piedra de retorno ---------- */
+function basePlaceCoords(tx, ty) {
+  return metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+}
+// Distancia del jugador al baúl o a la fogata del campamento (Infinity si no hay base).
+function getBaseDistanceTo(kind) {
+  const tiles = getBaseTiles(state.base, state.localOrigin);
+  if (!tiles) return Infinity;
+  const t = tiles[kind] || tiles.fire;
+  return Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
+}
+// ¿Se puede armar el campamento en la casilla donde está parado el jugador?
+function getBasePlaceCheck() {
+  const px = Math.round(state.player.x);
+  const py = Math.round(state.player.y);
+  const tiles = [
+    { tx: px, ty: py },
+    { tx: px + BASE_TENT_OFFSET.dx, ty: py + BASE_TENT_OFFSET.dy },
+    { tx: px + BASE_CHEST_OFFSET.dx, ty: py + BASE_CHEST_OFFSET.dy }
+  ];
+  const layout = state.viewMode === 'local' ? getActiveLayout() : null;
+  const pierInfo = getAnchoredPierTiles(state.anchoredShip, state.localOrigin);
+  const settlement = getLocalSettlementData(state.localOrigin, state.player.coord.lat, state.player.coord.lon);
+  const structSet = new Set(settlement ? settlement.structures.map(s => `${s.tx},${s.ty}`) : []);
+  let inTown = false, inEndgame = false, pierNear = false, onStructure = false;
+  const infoTiles = tiles.map(t => {
+    const c = basePlaceCoords(t.tx, t.ty);
+    const key = `${t.tx},${t.ty}`;
+    if (layout && layout.tiles.get(key)) inTown = true;
+    if (structSet.has(key)) onStructure = true;
+    if (pierInfo && pierInfo.tiles.get(key)) pierNear = true;
+    if (getEndgameZoneAt(c.lat, c.lon)) inEndgame = true;
+    const tile = sampleLocalTile(c.lat, c.lon);
+    return { tx: t.tx, ty: t.ty, walkable: tile.walkable, feature: tile.feature };
+  });
+  let reason = validateBaseSpot({
+    viewMode: state.viewMode,
+    subFloor: state.player.subFloor || 0,
+    inTown,
+    inEndgame,
+    pierNear,
+    tiles: infoTiles
+  });
+  if (!reason && onStructure) reason = 'Hay construcciones de una aldea acá: buscá un lugar libre en el campo';
+  return { reason, tiles: infoTiles };
+}
+function getBaseContextAction(townLayout = null) {
+  if (state.viewMode !== 'local') return null;
+  if (isRidingMount(state)) return null;
+  if ((state.player.subFloor || 0) !== 0) return null;
+  if (townLayout && townLayout.island) return null;
+  if (isBaseBuilt(state.base)) {
+    const dChest = getBaseDistanceTo('chest');
+    const dFire = getBaseDistanceTo('fire');
+    if (dChest <= BASE_INTERACT_RANGE && dChest <= dFire) {
+      return { kind: 'chest', icon: '🧰', title: 'Abrir el baúl del campamento' };
+    }
+    if (dFire <= BASE_INTERACT_RANGE) {
+      const charges = getReturnStoneCharges(state.base.stone, state.totalMinutes, islandStoneActive());
+      return { kind: 'campfire', icon: '🏕️', title: `Fogata del campamento: recargar la piedra de retorno (${charges}/${BASE_STONE_MAX_CHARGES})` };
+    }
+    return null;
+  }
+  if (getItemCount(state.inventory.bag, 'kit_campamento') > 0 && !getBasePlaceCheck().reason) {
+    return { kind: 'build', icon: '🏕️', title: 'Armar el campamento acá (carpa, fogata y baúl)' };
+  }
+  return null;
+}
+function performBaseAction(act) {
+  if (!act) return;
+  if (act.kind === 'build') { tryBuildBaseHere(); return; }
+  if (act.kind === 'chest') { openStorageModal('base'); return; }
+  if (act.kind === 'campfire') {
+    const res = rechargeReturnStone(state.base.stone, state.totalMinutes, islandStoneActive(), 'Todavía no tenés campamento');
+    showToast(res.msg);
+    addLog(res.msg, 'info');
+    spawnFloatingText('🧿 Piedra de retorno', '#fbbf24');
+    persistGameQuietly();
+    openBaseModal();
+    render();
+  }
+}
+function tryBuildBaseHere() {
+  if (state.viewMode !== 'local') {
+    showToast('Entrá al campo (vista local) para armar el campamento');
+    return false;
+  }
+  if (getItemCount(state.inventory.bag, 'kit_campamento') <= 0) {
+    showToast('Necesitás un 🏕️ Kit de Campamento (Crafteo → 🏕️ Base)');
+    return false;
+  }
+  if (isBaseBuilt(state.base) && baseChestUsed(state.base) > 0) {
+    showToast('Vaciá el baúl antes de mover el campamento');
+    return false;
+  }
+  const check = getBasePlaceCheck();
+  if (check.reason) {
+    showToast(check.reason);
+    addLog(check.reason, 'warn');
+    return false;
+  }
+  const px = Math.round(state.player.x);
+  const py = Math.round(state.player.y);
+  const c = basePlaceCoords(px, py);
+  const moving = isBaseBuilt(state.base);
+  state.base.built = true;
+  state.base.lat = c.lat;
+  state.base.lon = c.lon;
+  state.base.day = state.dayCount || 1;
+  removeItem(state.inventory.bag, 'kit_campamento', 1);
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const msg = moving
+    ? '🏕️ Campamento movido acá (carpa, fogata y baúl)'
+    : '🏕️ ¡Campamento armado! Carpa al norte, fogata en tu casilla y baúl a la derecha';
+  showToast(msg);
+  addLog(`${msg}. Con ✋ abrís el baúl o tocás la fogata para recargar la piedra de retorno.`, 'info');
+  spawnFloatingText('🏕️ Campamento', '#fbbf24');
+  return true;
+}
+// Viaje con la piedra de retorno: gasta 1 carga y te deja en la fogata del campamento.
+function travelToBase() {
+  if (!isBaseBuilt(state.base)) {
+    showToast('Todavía no tenés campamento');
+    return false;
+  }
+  const spend = spendBaseStoneCharge(state.base, state.totalMinutes);
+  if (!spend.ok) {
+    showToast(spend.msg);
+    addLog(spend.msg, 'warn');
+    return false;
+  }
+  ensureLocalViewUI();
+  state.anchoredShip = null;
+  sendMountBackToStable();
+  state.localOrigin = { lat: state.base.lat, lon: state.base.lon };
+  state.selected = { lat: state.base.lat, lon: state.base.lon };
+  state.centerLat = state.base.lat;
+  state.centerLon = state.base.lon;
+  state.player.x = 0;
+  state.player.y = 0;
+  state.player.subFloor = 0;
+  state.player.walkTarget = null;
+  state.compassTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.autoAttack = false;
+  state.player.lookTile = null;
+  state.player.coord = { lat: state.base.lat, lon: state.base.lon };
+  // Llegada: junto a la fogata (sudoeste, para que el cartel del nombre no tape la fogata; si no, al sur).
+  for (const [ax, ay] of [[-1, 1], [0, 1], [1, 1]]) {
+    const arriveC = basePlaceCoords(ax, ay);
+    const arriveTile = sampleLocalTile(arriveC.lat, arriveC.lon);
+    if (arriveTile.walkable && arriveTile.feature === 'none') {
+      state.player.x = ax;
+      state.player.y = ay;
+      state.player.coord = { lat: arriveC.lat, lon: arriveC.lon };
+      break;
+    }
+  }
+  state.campfire = null;
+  state.lastBiome = sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome;
+  resetFauna();
+  resetTowns();
+  resetLocalSettlements();
+  syncLocalConvoys(true);
+  closeNpcModal();
+  lastZoneKey = null;
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const msg = `🧿 La piedra de retorno te llevó al campamento (quedan ${spend.charges}/${BASE_STONE_MAX_CHARGES} cargas)`;
+  spawnFloatingText('🏕️ Campamento', '#fbbf24');
+  addLog(msg + '.', 'info');
+  showToast(msg);
+  return true;
+}
+function useReturnStone() {
+  // Si ya tenés isla propia, la piedra de retorno pasa a apuntar a la isla.
+  if (state.island && state.island.visited) {
+    if (isOnIsland()) {
+      showToast('Ya estás en tu isla');
+      return false;
+    }
+    const ok = travelToIsland('stone');
+    if (ok) closeBaseModal();
+    return ok;
+  }
+  if (!isBaseBuilt(state.base)) {
+    showToast('Todavía no tenés isla ni campamento: la piedra de retorno no tiene a dónde llevarte');
+    return false;
+  }
+  if (state.viewMode === 'local' && Math.min(getBaseDistanceTo('fire'), getBaseDistanceTo('chest')) <= 2.5) {
+    showToast('Ya estás en el campamento');
+    return false;
+  }
+  const ok = travelToBase();
+  if (ok) closeBaseModal();
+  return ok;
+}
+
+/* ───────────── Isla propia (hoja de ruta, sección D) ───────────── */
+function isOnIsland() {
+  if (state.viewMode !== 'local') return false;
+  return Boolean(getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0));
+}
+// La piedra de retorno sirve si hay campamento o isla (una vez visitada).
+function islandStoneActive() {
+  return isBaseBuilt(state.base) || Boolean(state.island && state.island.visited);
+}
+// Casilla de la isla (lx, ly) → tile relativo al centro de la isla + lat/lon del mundo.
+function islandCoords(lx, ly) {
+  const tx = lx - ISLAND_ANCHOR.lx;
+  const ty = ly - ISLAND_ANCHOR.ly;
+  const c = metersToLatLon(ISLAND_LAT, ISLAND_LON, tx * TILE_METERS, -ty * TILE_METERS);
+  return { tx, ty, lat: c.lat, lon: c.lon };
+}
+function placePlayerOnIsland(lx, ly) {
+  const c = islandCoords(lx, ly);
+  state.player.x = c.tx;
+  state.player.y = c.ty;
+  state.player.coord = { lat: c.lat, lon: c.lon };
+}
+// Muelle de Puerto Alba, al lado de Néstor (el barquero).
+function getPuertoDockSpot() {
+  const puerto = factionState.settlements.find(st => st.id === 'puerto_alba') || factionState.settlements.find(st => st.name === 'Puerto Alba');
+  if (!puerto) return null;
+  const origin = { lat: puerto.lat, lon: puerto.lon };
+  const layout = getTownLayout(factionState.settlements, origin, puerto.lat, puerto.lon, 0);
+  if (!layout) return null;
+  const tx = layout.anchorTx + 24;
+  const ty = layout.anchorTy + 11;
+  const c = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+  return { lat: c.lat, lon: c.lon };
+}
+// Viaje a la isla: en barco con Néstor ('boat') o con la piedra de retorno ('stone', gasta 1 carga).
+function travelToIsland(entry = 'boat') {
+  if (isOnIsland()) {
+    showToast('Ya estás en tu isla');
+    return false;
+  }
+  let spend = null;
+  if (entry === 'stone') {
+    spend = spendReturnStoneCharge(state.base.stone, state.totalMinutes, true, 'la isla');
+    if (!spend.ok) {
+      showToast(spend.msg);
+      addLog(spend.msg, 'warn');
+      return false;
+    }
+  }
+  const firstVisit = !state.island.visited;
+  state.island.visited = true;
+  ensureLocalViewUI();
+  state.anchoredShip = null;
+  sendMountBackToStable();
+  state.localOrigin = { lat: ISLAND_LAT, lon: ISLAND_LON };
+  state.selected = { lat: ISLAND_LAT, lon: ISLAND_LON };
+  state.centerLat = ISLAND_LAT;
+  state.centerLon = ISLAND_LON;
+  state.player.subFloor = 0;
+  state.player.walkTarget = null;
+  state.compassTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.autoAttack = false;
+  state.player.lookTile = null;
+  state.buildMode = false;
+  state.buildTarget = null;
+  placePlayerOnIsland(ISLAND_ARRIVAL.lx, ISLAND_ARRIVAL.ly);
+  state.campfire = null;
+  state.lastBiome = sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome;
+  resetFauna();
+  resetTowns();
+  resetLocalSettlements();
+  syncLocalConvoys(true);
+  closeNpcModal();
+  lastZoneKey = null;
+  let giftTxt = '';
+  if (firstVisit && getItemCount(state.inventory.bag, 'piedra_retorno') <= 0) {
+    addItem(state.inventory.bag, 'piedra_retorno', 1);
+    giftTxt = ' Néstor te regaló una 🧿 piedra de retorno: desde ahora te trae de vuelta a la isla.';
+  }
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const msg = entry === 'stone'
+    ? `🧿 La piedra de retorno te llevó a tu isla (quedan ${spend.charges}/${BASE_STONE_MAX_CHARGES} cargas)`
+    : '⛵ Néstor te cruzó a tu isla';
+  spawnFloatingText('🏝️ Tu isla', '#38bdf8');
+  addLog(msg + '.' + giftTxt + (firstVisit ? ' Tocá 🔨 Construir para levantar tu casa.' : ''), 'info');
+  showToast(firstVisit ? msg + ' · ¡ya es tuya!' : msg);
+  return true;
+}
+// Vuelta en barco desde la isla al muelle de Puerto Alba.
+function travelFromIsland() {
+  const spot = getPuertoDockSpot();
+  if (!spot) {
+    showToast('No encontré el muelle de Puerto Alba');
+    return false;
+  }
+  ensureLocalViewUI();
+  state.anchoredShip = null;
+  sendMountBackToStable();
+  state.localOrigin = { lat: spot.lat, lon: spot.lon };
+  state.selected = { lat: spot.lat, lon: spot.lon };
+  state.centerLat = spot.lat;
+  state.centerLon = spot.lon;
+  state.player.x = 0;
+  state.player.y = 0;
+  state.player.subFloor = 0;
+  state.player.walkTarget = null;
+  state.compassTarget = null;
+  state.player.targetAnimalId = null;
+  state.player.autoAttack = false;
+  state.player.lookTile = null;
+  state.player.coord = { lat: spot.lat, lon: spot.lon };
+  state.buildMode = false;
+  state.buildTarget = null;
+  state.campfire = null;
+  state.lastBiome = sampleLocalTile(spot.lat, spot.lon).biome;
+  resetFauna();
+  resetTowns();
+  resetLocalSettlements();
+  syncLocalConvoys(true);
+  closeNpcModal();
+  lastZoneKey = null;
+  persistGameQuietly();
+  renderInventoryUI();
+  render();
+  const msg = '⛵ Néstor te dejó en el muelle de Puerto Alba';
+  spawnFloatingText('⛵ Puerto Alba', '#38bdf8');
+  addLog(msg + '.', 'info');
+  showToast(msg);
+  return true;
+}
+/* Acción contextual de la isla: fogata (recargar piedra), baúl o cama (reaparición). */
+function getIslandContextAction(townLayout = null) {
+  if (state.viewMode !== 'local') return null;
+  if (isRidingMount(state)) return null;
+  if ((state.player.subFloor || 0) !== 0) return null;
+  if (!townLayout || !townLayout.island) return null;
+  const px = Math.round(state.player.x);
+  const py = Math.round(state.player.y);
+  let best = null;
+  let bestD = Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
+      if (!t || !t.islandProp) continue;
+      const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
+      if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
+      if (t.islandProp === 'fire') {
+        const charges = getReturnStoneCharges(state.base.stone, state.totalMinutes, true);
+        best = { kind: 'island_fire', icon: '🔥', title: `Fogata de tu isla: recargar la piedra de retorno (${charges}/${BASE_STONE_MAX_CHARGES})` };
+      } else if (t.islandProp === 'chest') {
+        best = { kind: 'island_chest', icon: '🧰', title: 'Abrir el baúl de tu isla' };
+      } else if (t.islandProp === 'bed') {
+        const linked = Boolean(state.player.respawnPoint && state.player.respawnPoint.townId === 'isla_propia');
+        best = { kind: 'island_bed', icon: '🛏️', title: linked ? 'Cama de tu isla (ya reaparecés acá)' : 'Dormir en tu cama: reaparecer en la isla' };
+      } else {
+        continue;
+      }
+      bestD = d;
+    }
+  }
+  return best;
+}
+function performIslandAction(act) {
+  if (!act) return;
+  if (act.kind === 'island_chest') { openStorageModal('island'); return; }
+  if (act.kind === 'island_fire') {
+    const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
+    showToast(res.msg);
+    addLog(res.msg, 'info');
+    if (res.ok !== false) spawnFloatingText('🔥 Piedra de retorno', '#fbbf24');
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+    return;
+  }
+  if (act.kind === 'island_bed') {
+    state.player.respawnPoint = { townId: 'isla_propia', townName: 'Tu isla', lat: ISLAND_LAT, lon: ISLAND_LON, subFloor: 0 };
+    spawnFloatingText('🛏️ Isla vinculada', '#fde047');
+    showToast('Reaparición vinculada a tu isla: si caés, despertás en la cama');
+    addLog('Dormiste en la cama de tu isla: desde ahora, si caés en combate o por veneno, despertás acá.', 'info');
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+}
+/* ───────────── Modo construcción de la isla ───────────── */
+const BUILD_TOOL_HELP = {
+  floor: 'Piso: tocá una casilla dorada para poner el piso del material elegido. El piso se puede mejorar a piedra o piedra enana.',
+  wall: 'Pared: necesita piso en la casilla. La pared solo sube al material del piso que ya tenés ahí.',
+  door: 'Puerta: va sobre un piso. Una habitación cerrada siempre necesita una puerta al exterior.',
+  window: 'Ventana: va sobre un piso y deja entrar luz; también cuenta como pared.',
+  fire: 'Fogata (podés armar una propia, además de la de la cabaña): recarga la piedra de retorno. Va sobre piso libre.',
+  chest: 'Baúl (uno propio, además del de la cabaña): 24 espacios, 99 por ítem. Va sobre piso libre.',
+  bed: 'Cama (una propia, además de la de la cabaña): si caés, despertás acá. Va sobre piso libre.',
+  demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó.'
+};
+function buildCostLabel(cost) {
+  return Object.entries(cost || {}).map(([id, q]) => `${(ITEMS[id] && ITEMS[id].icon) || '📦'}${q}`).join(' ');
+}
+function buildToolCost(tool) {
+  if (tool === 'demolish') return null;
+  if (ISLAND_FURNITURE[tool]) return ISLAND_FURNITURE[tool].cost;
+  return islandCost(tool, state.buildMat);
+}
+function updateBuildButton() {
+  const btn = document.getElementById('btnBuild');
+  if (!btn) return;
+  const show = state.viewMode === 'local' && isOnIsland();
+  btn.classList.toggle('hidden', !show);
+  btn.classList.toggle('active', Boolean(state.buildMode && show));
+  const on = Boolean(state.buildMode && show);
+  document.getElementById('buildPanel')?.classList.toggle('hidden', !on);
+  document.body.classList.toggle('build-mode', on);
+}
+function setBuildMode(on) {
+  const next = Boolean(on) && state.viewMode === 'local' && isOnIsland();
+  if (next === Boolean(state.buildMode)) { updateBuildButton(); return; }
+  state.buildMode = next;
+  state.buildTarget = null;
+  state.player.walkTarget = null;
+  if (next) closeAllDrawers();
+  updateBuildButton();
+  if (next) renderBuildPanel();
+  showToast(next ? '🔨 Modo construcción: elegí una pieza y tocá una casilla dorada' : 'Saliste del modo construcción');
+  render();
+}
+function setBuildTool(id) {
+  if (!ISLAND_TOOLS.some(t => t.id === id)) return;
+  state.buildTool = id;
+  renderBuildPanel();
+  render();
+}
+function setBuildMat(lv) {
+  state.buildMat = Math.max(0, Math.min(2, Math.floor(Number(lv) || 0)));
+  renderBuildPanel();
+  render();
+}
+function renderBuildPanel() {
+  const panel = document.getElementById('buildPanel');
+  if (!panel) return;
+  const matsEl = document.getElementById('buildMats');
+  const toolsEl = document.getElementById('buildTools');
+  const helpEl = document.getElementById('buildHelp');
+  const countEl = document.getElementById('buildCount');
+  const bag = state.inventory.bag;
+  if (matsEl) {
+    matsEl.innerHTML = ISLAND_MATERIALS.map(m => `<button type="button" class="build-mat${state.buildMat === m.level ? ' active' : ''}" data-build-mat="${m.level}" aria-pressed="${state.buildMat === m.level ? 'true' : 'false'}">${m.icon} ${m.name}</button>`).join('');
+  }
+  if (toolsEl) {
+    toolsEl.innerHTML = ISLAND_TOOLS.map(t => {
+      const cost = buildToolCost(t.id);
+      const afford = t.id === 'demolish' ? true : islandCanPay(bag, cost);
+      const costTxt = t.id === 'demolish' ? '↩ 75%' : buildCostLabel(cost);
+      return `<button type="button" class="build-tool${state.buildTool === t.id ? ' active' : ''}${afford ? '' : ' cant'}" data-build-tool="${t.id}" aria-pressed="${state.buildTool === t.id ? 'true' : 'false'}" title="${t.name}">
+        <span class="build-tool-icon">${t.icon}</span>
+        <span class="build-tool-name">${t.name}</span>
+        <span class="build-tool-cost">${costTxt}</span>
+      </button>`;
+    }).join('');
+  }
+  if (countEl) countEl.textContent = `🪵${getItemCount(bag, 'madera')} 🪨${getItemCount(bag, 'piedra')} ⛓️${getItemCount(bag, 'acero_enano')} 🧵${getItemCount(bag, 'tela_algodon')}`;
+  if (helpEl) helpEl.textContent = BUILD_TOOL_HELP[state.buildTool] || '';
+}
+// Tocar una casilla de la isla en modo construcción: coloca o demuele y cobra de la mochila.
+function tryBuildAt(lx, ly) {
+  if (!state.island || !state.island.visited) return;
+  const tool = state.buildTool || 'floor';
+  const res = tool === 'demolish'
+    ? islandDemolish(state.island, state.inventory.bag, lx, ly)
+    : islandBuild(state.island, state.inventory.bag, lx, ly, tool, state.buildMat);
+  if (res && res.msg) {
+    showToast(res.msg);
+    addLog(res.msg, res.ok ? 'look' : 'warn');
+  }
+  if (res && res.ok) {
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : '🔨 Colocado', '#fde047');
+    persistGameQuietly();
+    renderInventoryUI();
+    renderBuildPanel();
+  }
+  render();
+}
+const buildPanelEl = document.getElementById('buildPanel');
+if (buildPanelEl) {
+  buildPanelEl.addEventListener('click', (e) => {
+    const t = e.target && e.target.closest ? e.target.closest('[data-build-tool],[data-build-mat],#btnCloseBuild') : null;
+    if (!t) return;
+    if (t.id === 'btnCloseBuild') { setBuildMode(false); return; }
+    if (t.dataset.buildTool) { setBuildTool(t.dataset.buildTool); return; }
+    if (t.dataset.buildMat !== undefined) { setBuildMat(t.dataset.buildMat); }
+  });
+}
+document.getElementById('btnBuild')?.addEventListener('click', () => setBuildMode(!state.buildMode));
+function openBaseModal() {
+  const el = document.getElementById('baseModal');
+  if (!el) return;
+  modal.classList.remove('open');
+  el.classList.add('open');
+  renderBaseModal();
+}
+function closeBaseModal() {
+  const el = document.getElementById('baseModal');
+  if (el) el.classList.remove('open');
+}
+function renderBaseModal() {
+  const statusEl = document.getElementById('baseStatus');
+  const actionsEl = document.getElementById('baseActions');
+  if (!statusEl || !actionsEl) return;
+  const inv = state.inventory;
+  const built = isBaseBuilt(state.base);
+  const kitCount = getItemCount(inv.bag, 'kit_campamento');
+  if (!built) {
+    const check = getBasePlaceCheck();
+    const canBuild = !check.reason && kitCount > 0;
+    statusEl.innerHTML = `
+      <div class="base-line"><strong>📍 Todavía no tenés campamento.</strong></div>
+      <div class="base-line">Estás en ${formatCoord(state.player.coord.lat, state.player.coord.lon, 3)}.</div>
+      <div class="base-line ${check.reason ? 'warn' : 'ok'}">${check.reason ? '⛔ ' + check.reason : '✅ Acá se puede armar: carpa al norte, fogata en tu casilla y baúl a la derecha.'}</div>
+      <div class="base-line">🏕️ Kits de campamento en la mochila: <strong>${kitCount}</strong>${kitCount === 0 ? ' · se fabrica en Crafteo → 🏕️ Base (madera, tela, cuero y piedra)' : ''}</div>`;
+    actionsEl.innerHTML = `<button class="btn btn-primary" data-base-act="build" ${canBuild ? '' : 'disabled'}>🏕️ Armar campamento acá</button>`;
+    return;
+  }
+  const charges = getReturnStoneCharges(state.base.stone, state.totalMinutes, islandStoneActive());
+  const left = getReturnStoneRechargeLeft(state.base.stone, state.totalMinutes, islandStoneActive());
+  const leftTxt = left > 0 ? ` · próxima carga en ${Math.floor(left / 60)} h ${left % 60} min` : '';
+  const used = baseChestUsed(state.base);
+  const dChest = getBaseDistanceTo('chest');
+  const nearChest = state.viewMode === 'local' && dChest <= BASE_INTERACT_RANGE;
+  const nearFire = state.viewMode === 'local' && getBaseDistanceTo('fire') <= BASE_INTERACT_RANGE;
+  const atCamp = state.viewMode === 'local' && Math.min(dChest, getBaseDistanceTo('fire')) <= 2.5;
+  const check = getBasePlaceCheck();
+  const canMove = kitCount > 0 && used === 0 && !check.reason && !atCamp;
+  const moveWhy = check.reason || (used > 0 ? 'Vaciá el baúl primero' : kitCount <= 0 ? 'Necesitás otro kit de campamento' : atCamp ? 'Ya estás en el campamento' : 'Mueve el campamento a tu casilla');
+  statusEl.innerHTML = `
+    <div class="base-line"><strong>📍 Campamento armado</strong> en ${formatCoord(state.base.lat, state.base.lon, 3)} · Día ${state.base.day}</div>
+    <div class="base-line">🧰 Baúl: <strong>${used}/${BASE_CHEST_SLOTS}</strong> espacios usados${nearChest ? ' · estás al lado' : ''}</div>
+    <div class="base-line">🧿 Piedra de retorno: <strong>${charges}/${BASE_STONE_MAX_CHARGES}</strong> cargas${leftTxt}${nearFire ? ' · podés recargarla en la fogata' : ''}</div>
+    <div class="base-line">🏕️ Kits de campamento en la mochila: <strong>${kitCount}</strong>${kitCount > 0 && used > 0 ? ' (vaciá el baúl para mover el campamento)' : ''}</div>`;
+  const buttons = [];
+  buttons.push(`<button class="btn btn-primary" data-base-act="open-chest" ${nearChest ? '' : 'disabled'} title="${nearChest ? 'Abre el baúl y la mochila uno al lado del otro' : 'Acercate al baúl del campamento'}">🧰 Abrir baúl</button>`);
+  buttons.push(`<button class="btn" data-base-act="return" ${charges > 0 && !atCamp ? '' : 'disabled'} title="${charges > 0 ? 'Gasta 1 carga de la piedra de retorno' : 'La piedra está descargada'}">🧿 ${state.island && state.island.visited ? 'Volver a la isla' : 'Volver a la base'} (1 carga)</button>`);
+  buttons.push(`<button class="btn" data-base-act="recharge" ${nearFire ? '' : 'disabled'} title="${nearFire ? 'Recarga total de la piedra en la fogata' : 'Tocá la fogata del campamento'}">🔥 Recargar piedra</button>`);
+  buttons.push(`<button class="btn" data-base-act="move" ${canMove ? '' : 'disabled'} title="${moveWhy}">🏕️ Mover campamento acá</button>`);
+  actionsEl.innerHTML = buttons.join('');
+}
+const baseModalEl = document.getElementById('baseModal');
+if (baseModalEl) {
+  baseModalEl.addEventListener('click', (e) => {
+    if (e.target === baseModalEl) { closeBaseModal(); return; }
+    const btn = e.target && e.target.closest ? e.target.closest('[data-base-act]') : null;
+    if (!btn || btn.disabled) return;
+    const act = btn.dataset.baseAct;
+    if (act === 'build' || act === 'move') {
+      tryBuildBaseHere();
+      renderBaseModal();
+      return;
+    }
+    if (act === 'open-chest') { openStorageModal('base'); return; }
+    if (act === 'return') { closeBaseModal(); useReturnStone(); return; }
+    if (act === 'recharge') {
+      const res = rechargeReturnStone(state.base.stone, state.totalMinutes, islandStoneActive(), 'Todavía no tenés campamento');
+      showToast(res.msg);
+      addLog(res.msg, 'info');
+      persistGameQuietly();
+      renderBaseModal();
+    }
+  });
+}
+document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModal);
+document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
+
+/* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫' };
+function mountWhereLabel(m) {
+  if (m.where === 'ridden') return 'Montada';
+  if (m.where === 'out') {
+    const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
+    return d <= 1.9 ? 'Cerca, a tu lado' : `Cerca, a ${Math.round(d)} casillas`;
+  }
+  return 'Guardada';
+}
+function openMountModal() {
+  const el = document.getElementById('mountModal');
+  if (!el) return;
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  el.classList.add('open');
+  renderMountModal();
+}
+function closeMountModal() {
+  const el = document.getElementById('mountModal');
+  if (el) el.classList.remove('open');
+}
+function renderMountModal() {
+  const statusEl = document.getElementById('mountStatusLine');
+  const listEl = document.getElementById('mountList');
+  if (!statusEl || !listEl) return;
+  ensureMountState(state);
+  const owned = state.mounts.owned;
+  const active = getActiveMount(state);
+  const riding = isRidingMount(state);
+  const rc = canRideHere(state, getActiveLayout());
+  const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
+  if (!owned.length) {
+    statusEl.innerHTML = `
+      <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje o un camello con señuelos.</div>`;
+    listEl.innerHTML = '';
+    return;
+  }
+  let head;
+  if (riding) {
+    head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${getMountSpeedFactor(state).toFixed(2)}${rideWarn}</div>`;
+  } else if (active) {
+    head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> ${active.name} te espera ${mountWhereLabel(active).toLowerCase()}.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
+  } else {
+    head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> Todas tus monturas están guardadas: silbá para llamar a una.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
+  }
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${owned.filter(m => m.where === 'stable').length} guardada${owned.filter(m => m.where === 'stable').length === 1 ? '' : 's'}</div>`;
+  listEl.innerHTML = owned.map(m => {
+    const factor = getMountFactorFor(m);
+    const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
+    const where = mountWhereLabel(m);
+    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : 'stored';
+    const btns = [];
+    if (m.where === 'stable') {
+      // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
+      // esa y viene la elegida (callMount se encarga del cambio).
+      const canCall = rc.ok;
+      const swap = Boolean(active);
+      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} con un silbido`);
+      btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
+    }
+    if (m.where === 'out') {
+      const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
+      const canMount = rc.ok && d <= 3.5;
+      const why = !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
+      btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+    }
+    if (m.where === 'ridden') {
+      btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" title="Bajarte de ${m.name}">🦶 Desmontar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+    }
+    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : ''}">
+      <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
+      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>
+      <div class="mount-btns">${btns.join('')}</div>
+    </div>`;
+  }).join('');
+}
+document.getElementById('mountModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) { closeMountModal(); return; }
+  const btn = e.target.closest('[data-mount-act]');
+  if (!btn || btn.disabled) return;
+  const act = btn.dataset.mountAct;
+  const m = getMountById(state, btn.dataset.mountId);
+  if (!m) return;
+  const layout = getActiveLayout();
+  if (act === 'call') {
+    performMountAction({ kind: 'call', mount: m }, layout);
+  } else if (act === 'mount') {
+    performMountAction({ kind: 'mount', mount: m }, layout);
+  } else if (act === 'dismount') {
+    performMountAction({ kind: 'dismount', mount: m }, layout);
+  } else if (act === 'store') {
+    const res = storeActiveMount(state);
+    showToast(res.msg);
+    addLog(res.msg, res.ok ? 'info' : 'warn');
+    if (res.ok) persistGameQuietly();
+    render();
+  }
+  renderMountModal();
+});
+document.getElementById('btnCloseMount')?.addEventListener('click', closeMountModal);
+document.getElementById('btnMountChar')?.addEventListener('click', openMountModal);
+document.getElementById('btnMountBag')?.addEventListener('click', openMountModal);
+
+/* ---------- Cofres y depósito: dos paneles con grilla (contenedor ↔ mochila) ----------
+   Sirve para el baúl del campamento (12 espacios, 99 por ítem) y para el Depósito
+   compartido del banco (sin límite). Tocar un ítem lo pasa al otro lado (según el modo
+   «Todo» o «De a 1»); mantener presionado y arrastrarlo hasta el otro panel lo pasa
+   entero. Los dos paneles entran lado a lado en pantallas de 390 px. */
+const STORAGE_DEFS = {
+  base: {
+    title: '🧰 Baúl del campamento',
+    containerTitle: '🧰 Baúl',
+    bagTitle: '🎒 Mochila',
+    hint: 'Tocá un ítem para pasarlo al otro lado. Mantené presionado y arrastralo hasta el otro panel para pasarlo entero.',
+    foot: 'El baúl tiene 12 espacios y hasta 99 por ítem. Se guarda con la partida y viaja al exportar/importar.'
+  },
+  island: {
+    title: '🧰 Baúl de tu isla',
+    containerTitle: '🧰 Baúl',
+    bagTitle: '🎒 Mochila',
+    hint: 'Tocá un ítem para pasarlo al otro lado. Mantené presionado y arrastralo hasta el otro panel para pasarlo entero.',
+    foot: 'El baúl de tu isla tiene 24 espacios y hasta 99 por ítem. Se guarda con la partida y viaja al exportar/importar.'
+  },
+  depot: {
+    title: '🏦 Depósito compartido',
+    containerTitle: '🏦 Depósito',
+    bagTitle: '🎒 Mochila',
+    hint: 'Tocá un ítem para pasarlo al otro lado. Mantené presionado y arrastralo hasta el otro panel para pasarlo entero.',
+    foot: 'El Depósito del banco es compartido entre tus pueblos y no tiene límite de espacios.'
+  }
+};
+const storageUi = { kind: null, mode: 'all', suppressClickUntil: 0 };
+let storageDrag = null;
+
+function storageItemName(id) {
+  const def = ITEMS[id];
+  return (def && def.name) || id;
+}
+function storageSortEntries(obj) {
+  return Object.entries(obj || {})
+    .filter(([, q]) => q > 0)
+    .sort((a, b) => storageItemName(a[0]).localeCompare(storageItemName(b[0]), 'es'));
+}
+function storageContainerData() {
+  if (storageUi.kind === 'base') {
+    if (!state.base || !state.base.chest || !state.base.chest.items) return { items: {}, slots: BASE_CHEST_SLOTS };
+    return { items: state.base.chest.items, slots: BASE_CHEST_SLOTS };
+  }
+  if (storageUi.kind === 'island') {
+    if (!state.island) state.island = createIslandState();
+    if (!state.island.chest || typeof state.island.chest.items !== 'object' || !state.island.chest.items) state.island.chest = { items: {} };
+    return { items: state.island.chest.items, slots: ISLAND_CHEST_SLOTS };
+  }
+  if (!state.inventory.depot || typeof state.inventory.depot !== 'object') state.inventory.depot = {};
+  return { items: state.inventory.depot, slots: 0 };
+}
+function storageTileHtml(side, id, q) {
+  const def = ITEMS[id] || { icon: '📦', name: id };
+  const name = def.name || id;
+  return `<button type="button" class="storage-tile" data-storage-side="${side}" data-storage-item="${id}" title="${name} ×${q} · tocá para pasarlo al otro lado; mantené y arrastrá hasta el otro panel">
+    <span class="storage-tile-icon">${def.icon || '📦'}</span>
+    <span class="storage-tile-qty">${q}</span>
+    <span class="storage-tile-name">${name}</span>
+  </button>`;
+}
+function openStorageModal(kind) {
+  if (!STORAGE_DEFS[kind]) return;
+  storageUi.kind = kind;
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  const el = document.getElementById('storageModal');
+  if (!el) return;
+  el.classList.add('open');
+  renderStorageModal();
+}
+function closeStorageModal() {
+  const el = document.getElementById('storageModal');
+  if (el) el.classList.remove('open');
+  cleanupStorageDrag();
+  storageUi.kind = null;
+}
+function renderStorageModal() {
+  const el = document.getElementById('storageModal');
+  if (!el || !storageUi.kind) return;
+  const def = STORAGE_DEFS[storageUi.kind];
+  const cont = storageContainerData();
+  const contEntries = storageSortEntries(cont.items);
+  const bagEntries = storageSortEntries(state.inventory.bag);
+  const titleEl = document.getElementById('storageTitle');
+  const hintEl = document.getElementById('storageHint');
+  const footEl = document.getElementById('storageFootHint');
+  const countEl = document.getElementById('storageCount');
+  const cTitleEl = document.getElementById('storageContainerTitle');
+  const bTitleEl = document.getElementById('storageBagTitle');
+  const cGrid = document.getElementById('storageContainerGrid');
+  const bGrid = document.getElementById('storageBagGrid');
+  if (!cGrid || !bGrid) return;
+  if (titleEl) titleEl.textContent = def.title;
+  if (hintEl) hintEl.textContent = def.hint;
+  if (footEl) footEl.textContent = def.foot;
+  if (cTitleEl) cTitleEl.textContent = def.containerTitle;
+  if (bTitleEl) bTitleEl.textContent = def.bagTitle;
+  if (countEl) {
+    countEl.textContent = cont.slots
+      ? `${contEntries.length}/${cont.slots} espacios`
+      : `${contEntries.length} tipo${contEntries.length === 1 ? '' : 's'} guardado${contEntries.length === 1 ? '' : 's'}`;
+  }
+  let cHtml = contEntries.map(([id, q]) => storageTileHtml('container', id, q)).join('');
+  if (cont.slots) {
+    for (let i = contEntries.length; i < cont.slots; i++) cHtml += '<div class="storage-tile is-empty" aria-hidden="true"></div>';
+  } else if (!contEntries.length) {
+    cHtml = '<div class="storage-empty">Vacío</div>';
+  }
+  cGrid.innerHTML = cHtml;
+  bGrid.innerHTML = bagEntries.length
+    ? bagEntries.map(([id, q]) => storageTileHtml('bag', id, q)).join('')
+    : '<div class="storage-empty">Mochila vacía</div>';
+  el.querySelectorAll('[data-storage-mode]').forEach(b => {
+    const on = b.dataset.storageMode === storageUi.mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+/* Pasa un ítem de un panel al otro. side = panel de origen ('bag' o 'container'). */
+function storageMove(side, itemId, all) {
+  const qty = all ? 1e6 : 1;
+  if (storageUi.kind === 'base') {
+    const res = side === 'bag'
+      ? baseChestDeposit(state.base, state.inventory.bag, itemId, qty)
+      : baseChestWithdraw(state.base, state.inventory.bag, itemId, qty);
+    if (res.ok) {
+      const tail = res.msg.includes('(') ? ' ' + res.msg.slice(res.msg.indexOf('(')) : '';
+      res.msg = (side === 'bag'
+        ? `Guardaste ${res.moved}× ${storageItemName(itemId)} en el baúl`
+        : `Sacaste ${res.moved}× ${storageItemName(itemId)} del baúl`) + tail;
+    }
+    return res;
+  }
+  if (storageUi.kind === 'island') {
+    if (!state.island) state.island = createIslandState();
+    const res = side === 'bag'
+      ? islandChestDeposit(state.island, state.inventory.bag, itemId, qty)
+      : islandChestWithdraw(state.island, state.inventory.bag, itemId, qty);
+    if (res.ok) {
+      const tail = res.msg && res.msg.includes('(') ? ' ' + res.msg.slice(res.msg.indexOf('(')) : '';
+      res.msg = (side === 'bag'
+        ? `Guardaste ${res.moved}× ${storageItemName(itemId)} en el baúl de tu isla`
+        : `Sacaste ${res.moved}× ${storageItemName(itemId)} del baúl de tu isla`) + tail;
+    }
+    return res;
+  }
+  const inv = state.inventory;
+  if (!inv.depot || typeof inv.depot !== 'object') inv.depot = {};
+  const name = storageItemName(itemId);
+  if (side === 'bag') {
+    const have = Math.floor(inv.bag[itemId] || 0);
+    if (have <= 0) return { ok: false, moved: 0, msg: 'No tenés ese ítem en la mochila' };
+    const moved = Math.min(all ? have : 1, have);
+    inv.bag[itemId] = have - moved;
+    if (inv.bag[itemId] <= 0) delete inv.bag[itemId];
+    inv.depot[itemId] = Math.floor(inv.depot[itemId] || 0) + moved;
+    const types = storageSortEntries(inv.depot).length;
+    return { ok: true, moved, msg: `Guardaste ${moved}× ${name} en el Depósito (${types} tipo${types === 1 ? '' : 's'})` };
+  }
+  const have = Math.floor(inv.depot[itemId] || 0);
+  if (have <= 0) return { ok: false, moved: 0, msg: 'Ese ítem no está en el Depósito' };
+  const moved = Math.min(all ? have : 1, have);
+  inv.depot[itemId] = have - moved;
+  if (inv.depot[itemId] <= 0) delete inv.depot[itemId];
+  inv.bag[itemId] = Math.floor(inv.bag[itemId] || 0) + moved;
+  return { ok: true, moved, msg: `Retiraste ${moved}× ${name} del Depósito` };
+}
+function storageDoMove(side, itemId, all) {
+  if (!storageUi.kind || !itemId) return;
+  const res = storageMove(side, itemId, all);
+  if (res.ok) {
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+  if (res.msg) showToast(res.msg);
+  renderStorageModal();
+}
+/* --- Arrastre con el dedo o el mouse: fantasma que sigue al puntero y panel resaltado --- */
+function storageTileFromEvent(e) {
+  return e.target && e.target.closest ? e.target.closest('#storageModal .storage-tile[data-storage-item]') : null;
+}
+function cleanupStorageDrag() {
+  if (!storageDrag) return;
+  if (storageDrag.ghost && storageDrag.ghost.parentNode) storageDrag.ghost.parentNode.removeChild(storageDrag.ghost);
+  if (storageDrag.tile) storageDrag.tile.classList.remove('is-source');
+  document.body.classList.remove('storage-dragging');
+  document.querySelectorAll('#storageModal .storage-panel').forEach(p => p.classList.remove('drop-target', 'drop-source'));
+  storageDrag = null;
+}
+function startStorageGhost() {
+  const drag = storageDrag;
+  if (!drag || drag.dragging) return;
+  drag.dragging = true;
+  const tile = drag.tile;
+  const ghost = tile.cloneNode(true);
+  ghost.classList.add('storage-ghost');
+  ghost.removeAttribute('data-storage-item');
+  ghost.removeAttribute('data-storage-side');
+  ghost.removeAttribute('title');
+  ghost.style.width = `${tile.offsetWidth}px`;
+  ghost.style.height = `${tile.offsetHeight}px`;
+  ghost.style.left = `${drag.x}px`;
+  ghost.style.top = `${drag.y}px`;
+  document.body.appendChild(ghost);
+  drag.ghost = ghost;
+  tile.classList.add('is-source');
+  document.body.classList.add('storage-dragging');
+  const src = document.querySelector(`#storageModal .storage-panel[data-storage-panel="${drag.side}"]`);
+  if (src) src.classList.add('drop-source');
+}
+function updateStorageDropTarget(x, y) {
+  if (!storageDrag) return;
+  const under = document.elementFromPoint(x, y);
+  const panel = under && under.closest ? under.closest('#storageModal [data-storage-panel]') : null;
+  const targetSide = panel ? panel.dataset.storagePanel : null;
+  document.querySelectorAll('#storageModal .storage-panel').forEach(p => {
+    p.classList.toggle('drop-target', Boolean(targetSide && p.dataset.storagePanel === targetSide && targetSide !== storageDrag.side));
+  });
+}
+const storageModalEl = document.getElementById('storageModal');
+if (storageModalEl) {
+  storageModalEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const tile = storageTileFromEvent(e);
+    if (!tile) return;
+    storageDrag = {
+      pointerId: e.pointerId,
+      itemId: tile.dataset.storageItem,
+      side: tile.dataset.storageSide,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      tile,
+      dragging: false,
+      ghost: null
+    };
+  });
+  storageModalEl.addEventListener('pointermove', (e) => {
+    if (!storageDrag || e.pointerId !== storageDrag.pointerId) return;
+    storageDrag.x = e.clientX;
+    storageDrag.y = e.clientY;
+    if (!storageDrag.dragging) {
+      if (Math.hypot(e.clientX - storageDrag.startX, e.clientY - storageDrag.startY) < 9) return;
+      startStorageGhost();
+    }
+    if (storageDrag.ghost) {
+      storageDrag.ghost.style.left = `${e.clientX}px`;
+      storageDrag.ghost.style.top = `${e.clientY}px`;
+    }
+    updateStorageDropTarget(e.clientX, e.clientY);
+    if (e.cancelable) e.preventDefault();
+  });
+  storageModalEl.addEventListener('pointerup', (e) => {
+    if (!storageDrag || e.pointerId !== storageDrag.pointerId) return;
+    const drag = storageDrag;
+    if (!drag.dragging) { cleanupStorageDrag(); return; }
+    storageUi.suppressClickUntil = performance.now() + 450;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const panel = under && under.closest ? under.closest('#storageModal [data-storage-panel]') : null;
+    const target = panel ? panel.dataset.storagePanel : null;
+    cleanupStorageDrag();
+    if (target && target !== drag.side) storageDoMove(drag.side, drag.itemId, true);
+  });
+  storageModalEl.addEventListener('pointercancel', (e) => {
+    if (!storageDrag || e.pointerId !== storageDrag.pointerId) return;
+    if (storageDrag.dragging) storageUi.suppressClickUntil = performance.now() + 450;
+    cleanupStorageDrag();
+  });
+  storageModalEl.addEventListener('click', (e) => {
+    if (e.target === storageModalEl) { closeStorageModal(); return; }
+    if (performance.now() < storageUi.suppressClickUntil) return;
+    const modeBtn = e.target && e.target.closest ? e.target.closest('[data-storage-mode]') : null;
+    if (modeBtn) {
+      storageUi.mode = modeBtn.dataset.storageMode === 'one' ? 'one' : 'all';
+      renderStorageModal();
+      return;
+    }
+    const tile = storageTileFromEvent(e);
+    if (tile) storageDoMove(tile.dataset.storageSide, tile.dataset.storageItem, storageUi.mode !== 'one');
+  });
+}
+document.getElementById('btnCloseStorage')?.addEventListener('click', closeStorageModal);
+
 function updateActionFab(currTile) {
   const fab = document.getElementById('actionFab');
   const atkFab = document.getElementById('attackFab');
@@ -3192,6 +4281,24 @@ function updateActionFab(currTile) {
     && Math.hypot(npc.tx - state.player.x, npc.ty - state.player.y) > 1.6;
   if (npc && !npcTooFarToTalk) {
     fab.textContent = '💬';
+    fab.classList.add('npc-ready');
+    fab.classList.remove('ready');
+    return;
+  }
+  const baseAct = getBaseContextAction(townLayout);
+  if (baseAct) {
+    fab.textContent = baseAct.icon;
+    fab.title = baseAct.title;
+    fab.setAttribute('aria-label', baseAct.title);
+    fab.classList.add('npc-ready');
+    fab.classList.remove('ready');
+    return;
+  }
+  const islandAct = getIslandContextAction(townLayout);
+  if (islandAct) {
+    fab.textContent = islandAct.icon;
+    fab.title = islandAct.title;
+    fab.setAttribute('aria-label', islandAct.title);
     fab.classList.add('npc-ready');
     fab.classList.remove('ready');
     return;
@@ -3250,6 +4357,16 @@ function updateZonePill() {
   if (!pill || !txt) return;
   if (state.viewMode !== 'local') {
     pill.classList.add('hidden');
+    return;
+  }
+  if (isOnIsland()) {
+    txt.textContent = `🏝️ Tu isla · refugio seguro${isTestImmune() ? ' · 🛡️ Inmune' : ''}`;
+    updateImmuneBadge();
+    pill.style.borderColor = '#4ade80';
+    pill.style.color = '#bbf7d0';
+    pill.style.background = 'rgba(15,23,42,.86)';
+    pill.classList.remove('hidden');
+    lastZoneKey = 'isla_propia';
     return;
   }
   const zone = getEndgameZoneAt(state.player.coord.lat, state.player.coord.lon) || getZoneAt(state.player.coord.lat, state.player.coord.lon);
@@ -3531,6 +4648,20 @@ function performContextAction() {
     });
     return;
   }
+  // Campamento propio: baúl, fogata o armar campamento. Si hay un NPC al lado, el diálogo manda.
+  const npcNearBase = townLayout ? findNearbyNpc(townLayout) : null;
+  if (!npcNearBase) {
+    const baseAct = getBaseContextAction(townLayout);
+    if (baseAct) {
+      performBaseAction(baseAct);
+      return;
+    }
+    const islandAct = getIslandContextAction(townLayout);
+    if (islandAct) {
+      performIslandAction(islandAct);
+      return;
+    }
+  }
   // Montura o captura: si hay un NPC para hablar al lado, el diálogo tiene prioridad (como en el botón).
   const npcNearMount = townLayout ? findNearbyNpc(townLayout) : null;
   const npcNearTooFar = npcNearMount && fishingAction && getFishingRodId(state.inventory)
@@ -3634,6 +4765,10 @@ function performContextAction() {
       return;
     }
     const currTown = townLayout.tiles.get(`${state.player.x},${state.player.y}`);
+    if (townLayout.island) {
+      showToast('Acercate a Néstor, a la fogata, al baúl o a la cama · tocá 🔨 para construir');
+      return;
+    }
     if (currTown && currTown.floorType !== 'pier' && !fishingAction) {
       showToast('Acercate a un NPC o al Altar del Templo para interactuar');
       return;
@@ -4092,14 +5227,22 @@ function handlePlayerDeath(reason = 'combate') {
   state.player.stamina = state.player.maxStamina;
   state.player.poison = null;
   state.player.weaponPoison = null;
+  const islandRp = Boolean(rp && rp.townId === 'isla_propia');
+  if (islandRp) {
+    // Despertar en la cama de la isla: casilla libre junto a la cama (o el muelle si no hay cama).
+    const spot = findIslandRespawnSpot(state.island);
+    placePlayerOnIsland(spot.lx, spot.ly);
+    state.buildMode = false;
+    state.buildTarget = null;
+  }
   // Al reaparecer en el templo se limpia la fauna de los chunks: los bichos que te
   // perseguían (o que estaban sembrados con las coordenadas viejas del origen) no
   // quedan junto al templo ni con aggro; se vuelven a generar lejos del casco urbano.
   resetFauna();
   resetTowns();
   resetLocalSettlements();
-  const destName = rp ? `el Templo de ${rp.townName}` : 'el punto inicial';
-  spawnFloatingText('⛪ Despertaste en Templo', '#fde047');
+  const destName = rp ? (islandRp ? 'tu isla' : `el Templo de ${rp.townName}`) : 'el punto inicial';
+  spawnFloatingText(islandRp ? '🏝️ Despertaste en tu isla' : '⛪ Despertaste en Templo', '#fde047');
   showToast(reason === 'veneno' ? `El veneno te tumbó — despertaste en ${destName}` : `Caíste en combate — despertaste en ${destName}`);
   addLog(reason === 'veneno'
     ? `☠️ El veneno te tumbó y despertaste recuperado en ${destName}.`
@@ -4631,9 +5774,22 @@ function applySavedData(data) {
     state.localOrigin = { lat: data.localOrigin.lat, lon: data.localOrigin.lon };
   }
   state.anchoredShip = data.anchoredShip ? { ...data.anchoredShip } : null;
+  const mountsRawJson = data.mounts && typeof data.mounts === 'object' ? JSON.stringify(data.mounts) : '';
   state.mounts = data.mounts && typeof data.mounts === 'object' ? JSON.parse(JSON.stringify(data.mounts)) : createMountState();
   ensureMountState(state);
+  // Base propia: los guardados viejos sin `base` arrancan sin campamento.
+  state.base = sanitizeBaseState(data.base);
+  // Isla propia: los guardados viejos sin `island` arrancan sin isla visitada.
+  state.island = sanitizeIslandState(data.island);
+  state.buildMode = false;
+  state.buildTool = 'floor';
+  state.buildMat = 0;
+  state.buildTarget = null;
+  state.buildTargetOk = true;
   state.mounts.riding = false;
+  // Si el guardado viejo traía más de una montura afuera, ensureMountState dejó solo la
+  // activa y se persiste ya normalizado (así no vuelve a aparecer la montura vieja).
+  const mountsNormalized = mountsRawJson !== JSON.stringify(state.mounts);
   const basePlayer = createPlayer(
     data.player?.coord?.lat ?? state.localOrigin.lat,
     data.player?.coord?.lon ?? state.localOrigin.lon
@@ -4683,6 +5839,7 @@ function applySavedData(data) {
     state.centerLon = state.localOrigin.lon;
     enterLocalMode(true);
   }
+  if (mountsNormalized) persistGameQuietly();
 }
 
 document.getElementById('btnSaveGame').addEventListener('click', () => {
@@ -4729,6 +5886,10 @@ document.getElementById('btnResetGame').addEventListener('click', () => {
   state.worldState = createWorldState();
   state.anchoredShip = null;
   state.mounts = createMountState();
+  state.base = createBaseState();
+  state.island = createIslandState();
+  state.buildMode = false;
+  state.buildTarget = null;
   state.campfire = null;
   initFactions();
   bindDefaultPuertoRespawn();
@@ -4739,6 +5900,237 @@ document.getElementById('btnResetGame').addEventListener('click', () => {
   modal.classList.remove('open');
   showToast('Nueva partida iniciada');
   render();
+});
+
+/* ---------- Exportar / Importar partida (llevar el personaje de un tótem a otro) ---------- */
+const transferModal = document.getElementById('transferModal');
+const exportCodeEl = document.getElementById('exportCode');
+const exportMetaEl = document.getElementById('exportMeta');
+const importCodeEl = document.getElementById('importCode');
+const importFeedbackEl = document.getElementById('importFeedback');
+const btnDoExport = document.getElementById('btnDoExport');
+const btnCopyCode = document.getElementById('btnCopyCode');
+const btnShareCode = document.getElementById('btnShareCode');
+const btnDownloadCode = document.getElementById('btnDownloadCode');
+const btnDoImport = document.getElementById('btnDoImport');
+let exportedCode = '';
+let exportedSummary = null;
+let importArmedPayload = null;
+
+function describeTransferSummary(s) {
+  if (!s) return 'partida';
+  return `${s.name} · Nv.${s.level} · Día ${s.day} · ${s.gold} monedas · ${s.bagCount} ítems en la mochila · ${s.mounts} montura(s)`;
+}
+
+function setImportFeedback(kind, text) {
+  importFeedbackEl.className = 'transfer-feedback' + (kind ? ' ' + kind : '') + (text ? '' : ' hidden');
+  importFeedbackEl.textContent = text || '';
+}
+
+function disarmImport() {
+  importArmedPayload = null;
+  btnDoImport.classList.remove('armed');
+  btnDoImport.textContent = 'Importar partida';
+}
+
+function openTransferModal() {
+  modal.classList.remove('open');
+  transferModal.classList.add('open');
+  if (typeof navigator.share !== 'function') btnShareCode.classList.add('hidden');
+}
+
+function closeTransferModal() {
+  transferModal.classList.remove('open');
+  disarmImport();
+  setImportFeedback('', '');
+}
+
+document.getElementById('btnExportGame')?.addEventListener('click', openTransferModal);
+document.getElementById('btnImportGame')?.addEventListener('click', openTransferModal);
+document.getElementById('btnTransferChar')?.addEventListener('click', openTransferModal);
+document.getElementById('btnCloseTransfer').addEventListener('click', closeTransferModal);
+transferModal.addEventListener('click', (e) => { if (e.target === transferModal) closeTransferModal(); });
+
+btnDoExport.addEventListener('click', async () => {
+  if (spritePreviewEnabled) {
+    showToast('Vista de prueba: la partida no se exporta');
+    return;
+  }
+  btnDoExport.disabled = true;
+  btnDoExport.textContent = 'Generando…';
+  try {
+    // 1) Primero guardamos la partida actual en este navegador.
+    const saved = saveGameState(state, factionState);
+    const payload = buildSavePayload(state, factionState);
+    const res = await encodeSaveCode(payload);
+    if (!res.ok) {
+      exportMetaEl.textContent = '❌ ' + res.error;
+      return;
+    }
+    exportedCode = res.code;
+    exportedSummary = summarizeSavePayload(payload);
+    exportCodeEl.value = res.code;
+    btnCopyCode.disabled = false;
+    btnDownloadCode.disabled = false;
+    if (typeof navigator.share === 'function') btnShareCode.disabled = false;
+    const kb = (res.chars / 1024).toFixed(1);
+    exportMetaEl.textContent = `✅ ${describeTransferSummary(exportedSummary)} · código de ${res.chars.toLocaleString('es-AR')} caracteres (${kb} KB, ${res.packed ? 'comprimido' : 'sin comprimir'}). Copialo entero: empieza con ATLASRPG1:.`
+      + (saved.ok ? '' : ' (No se pudo guardar en este navegador, pero el código se generó igual.)');
+  } catch (err) {
+    exportMetaEl.textContent = '❌ No se pudo exportar: ' + String(err && err.message ? err.message : err);
+  } finally {
+    btnDoExport.disabled = false;
+    btnDoExport.textContent = 'Generar código';
+  }
+});
+
+btnCopyCode.addEventListener('click', async () => {
+  if (!exportedCode) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(exportedCode);
+      ok = true;
+    }
+  } catch (err) {
+    ok = false;
+  }
+  if (!ok) {
+    try {
+      exportCodeEl.focus();
+      exportCodeEl.select();
+      exportCodeEl.setSelectionRange(0, exportedCode.length);
+      ok = document.execCommand('copy');
+    } catch (err) {
+      ok = false;
+    }
+  }
+  showToast(ok ? 'Código copiado ✅ Pegalo en el otro tótem' : 'No se pudo copiar solo: mantené apretado el cuadro y tocá «Copiar»');
+});
+
+// Al tocar el cuadro del código exportado, seleccionarlo entero (cómodo en el celular).
+exportCodeEl.addEventListener('click', () => {
+  if (!exportCodeEl.value) return;
+  try { exportCodeEl.select(); } catch (err) { /* nada */ }
+});
+
+btnShareCode.addEventListener('click', async () => {
+  if (!exportedCode || typeof navigator.share !== 'function') return;
+  try {
+    await navigator.share({ title: 'Partida de Atlas RPG', text: exportedCode });
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast('No se pudo compartir; usá «Copiar» o «Archivo».');
+  }
+});
+
+btnDownloadCode.addEventListener('click', () => {
+  if (!exportedCode) return;
+  try {
+    const s = exportedSummary || {};
+    const slug = String(s.name || 'explorador').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'explorador';
+    const blob = new Blob([exportedCode + '\n'], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `atlas-partida-${slug}-nv${s.level || 1}-dia${s.day || 1}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('Archivo de partida descargado ⬇️');
+  } catch (err) {
+    showToast('No se pudo descargar el archivo en este navegador; usá «Copiar».');
+  }
+});
+
+document.getElementById('btnPasteCode').addEventListener('click', async () => {
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('sin portapapeles');
+    const txt = await navigator.clipboard.readText();
+    if (!txt || !txt.trim()) {
+      setImportFeedback('warn', 'El portapapeles está vacío.');
+      return;
+    }
+    importCodeEl.value = txt.trim();
+    disarmImport();
+    setImportFeedback('warn', 'Código pegado. Tocá «Importar partida» para revisarlo.');
+  } catch (err) {
+    setImportFeedback('warn', 'El navegador no dejó leer el portapapeles. Mantené apretado el cuadro de arriba y tocá «Pegar» ahí.');
+  }
+});
+
+document.getElementById('importFile').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const txt = await file.text();
+    importCodeEl.value = String(txt || '').trim();
+    disarmImport();
+    setImportFeedback('warn', `Archivo «${file.name}» cargado. Tocá «Importar partida» para revisarlo.`);
+  } catch (err) {
+    setImportFeedback('err', 'No se pudo leer el archivo.');
+  }
+  e.target.value = '';
+});
+
+importCodeEl.addEventListener('input', () => {
+  if (importArmedPayload) disarmImport();
+  setImportFeedback('', '');
+});
+
+btnDoImport.addEventListener('click', async () => {
+  if (spritePreviewEnabled) {
+    showToast('Vista de prueba: la partida no se importa');
+    return;
+  }
+  if (importArmedPayload) {
+    // Segundo toque: reemplazar la partida de este tótem y recargar con ella.
+    try {
+      // Evita que el autoguardado (beforeunload / visibilitychange) pise la partida importada.
+      saveSuspended = true;
+      const importedPayload = importArmedPayload;
+      const importedSummary = summarizeSavePayload(importedPayload);
+      localStorage.setItem(SAVE_KEY, JSON.stringify(importedPayload));
+      markImportDone(importedSummary);
+      showToast('Partida importada ✅ Recargando…');
+      location.reload();
+      // Respaldo: si el navegador no recarga (por ejemplo si el tótem se abrió como archivo suelto),
+      // se aplica la partida en el lugar con el mismo camino que usa la carga normal.
+      setTimeout(() => {
+        try {
+          consumeImportDone();
+          applySavedData(importedPayload);
+          saveSuspended = false;
+          closeTransferModal();
+          renderInventoryUI();
+          renderFactionsDrawer();
+          renderQuestsDrawer();
+          render();
+          showToast(`Partida importada ✅ ${importedSummary.name} · Nv.${importedSummary.level} · Día ${importedSummary.day}`);
+          addLog(`Partida importada: ${importedSummary.name} Nv.${importedSummary.level}, Día ${importedSummary.day}, ${importedSummary.gold} monedas.`, 'info');
+        } catch (err) {
+          saveSuspended = false;
+        }
+      }, 1500);
+    } catch (err) {
+      saveSuspended = false;
+      setImportFeedback('err', 'No se pudo guardar la partida importada en este navegador: ' + String(err && err.message ? err.message : err));
+    }
+    return;
+  }
+  btnDoImport.disabled = true;
+  const res = await decodeSaveCode(importCodeEl.value);
+  btnDoImport.disabled = false;
+  if (!res.ok) {
+    disarmImport();
+    setImportFeedback('err', '❌ ' + res.error);
+    return;
+  }
+  importArmedPayload = res.payload;
+  btnDoImport.classList.add('armed');
+  btnDoImport.textContent = '⚠️ Reemplazar mi partida con esta';
+  setImportFeedback('warn', `✅ Código válido: ${describeTransferSummary(res.summary)}. Al confirmar se reemplaza la partida actual de este tótem. Tocá «⚠️ Reemplazar mi partida con esta» para cargarla.`);
 });
 
 window.addEventListener('beforeunload', persistGameQuietly);
@@ -4754,6 +6146,11 @@ if (savedInit.ok) {
   addLog(`Partida cargada (Día ${state.dayCount}).`, 'info');
 } else if (savedInit.reason === 'incompatible') {
   showToast('Partida previa incompatible; se inició mundo nuevo');
+}
+const justImported = consumeImportDone();
+if (justImported) {
+  showToast(`Partida importada ✅ ${justImported.name || 'Explorador'} · Nv.${justImported.level || 1} · Día ${justImported.day || 1}`);
+  addLog(`Partida importada: ${justImported.name || 'Explorador'} Nv.${justImported.level || 1}, Día ${justImported.day || 1}, ${justImported.gold || 0} monedas.`, 'info');
 }
 if (spritePreviewEnabled) {
   enterLocalMode();

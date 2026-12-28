@@ -567,6 +567,10 @@ export function ensurePlayerSkills(player) {
   for (const rId of ['lazo_cuero', 'cebo_grano', 'montura_cuero', 'manta_montar', 'herraduras']) {
     if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
   }
+  // Base propia: kit de campamento y piedra de retorno se saben de entrada (también en guardados viejos).
+  for (const rId of ['kit_campamento', 'piedra_retorno']) {
+    if (!player.knownRecipes.includes(rId)) player.knownRecipes.push(rId);
+  }
   if (!Array.isArray(player.knownSpells)) {
     player.knownSpells = [];
   }

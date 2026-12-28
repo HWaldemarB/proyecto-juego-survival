@@ -148,6 +148,9 @@ export const ITEMS = {
   montura_cuero: { id: 'montura_cuero', name: 'Montura de Cuero', icon: '🐴', category: 'material', desc: 'Silla, cinchas y estribos de cuero. Hace falta para domar una criatura salvaje y para montarla.', sellPrice: 36 },
   manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
   herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
+  /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
+  kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
+  piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
 };
 
 export const CRAFT_RECIPES = [
@@ -929,6 +932,28 @@ export const CRAFT_RECIPES = [
     repeatable: true,
     desc: 'Mejora de montura: +8% de velocidad',
     cost: { lingote_hierro: 2 }
+  }
+  ,
+  /* ---------- Base propia: kit de campamento y piedra de retorno (categoría 🏕️ Base) ---------- */
+  {
+    id: 'kit_campamento',
+    name: 'Kit de Campamento',
+    icon: '🏕️',
+    trade: 'leatherwork',
+    craftCat: 'camp',
+    repeatable: false,
+    desc: 'Carpa, fogata y baúl para armar tu base en el campo',
+    cost: { madera: 5, tela_algodon: 2, cuero_curtido: 2, piedra: 2 }
+  },
+  {
+    id: 'piedra_retorno',
+    name: 'Piedra de Retorno',
+    icon: '🧿',
+    trade: 'smithing',
+    craftCat: 'camp',
+    repeatable: false,
+    desc: 'Teletransporte a tu campamento: 3 cargas, recarga 1 cada 6 h de juego',
+    cost: { piedra: 3, mineral_hierro: 2, cuero_curtido: 1 }
   }
 ];
 

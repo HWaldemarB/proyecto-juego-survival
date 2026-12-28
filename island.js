@@ -1,0 +1,663 @@
+/**
+ * Isla propia — Fase 1 (hoja de ruta, sección D).
+ *
+ * Lógica pura, sin dependencias del DOM: la usan main.js (estado, viajes, modo
+ * construcción, cofre), localRenderer.js (dibujo, minimapa) y storage.js (guardado).
+ *
+ * La isla vive en `state.island`:
+ *
+ *   {
+ *     visited: bool,            // ya la visitaste (el barquero te llevó alguna vez)
+ *     rev: number,              // sube con cada cambio de construcción (invalida cachés)
+ *     cells: { "lx,ly": { f, w, wl, m, del } },   // cambios sobre el mapa base
+ *     chest: { items: { id: cantidad } }          // baúl de la isla
+ *   }
+ *
+ * El mapa base (mar, playa, pasto, muelle y la cabaña inicial de madera) es
+ * determinista y no se guarda: se recalcula igual en cualquier tótem. `cells`
+ * guarda solo lo que construye o demuele el jugador. El mar NO está en el
+ * layout: las tiles de agua son el océano real del mundo (animado, con espuma
+ * en la orilla), y la isla se dibuja encima como un pueblo más.
+ */
+import { EARTH_RADIUS_KM, TILE_METERS } from './config.js';
+import { wrapLon } from './coords.js';
+
+/* ---------- Dónde está la isla (mar abierto, ~2,9 km ESE de Puerto Alba) ---------- */
+export const ISLAND_LAT = -35.619460407036456;
+export const ISLAND_LON = -50.51098223871518;
+export const ISLAND_SIZE = 30;
+export const ISLAND_CENTER = { lx: 14.5, ly: 13.5 };
+export const ISLAND_ANCHOR = { lx: 15, ly: 15 };   // centro del mapa 30×30
+export const ISLAND_VISIT_RADIUS_TILES = 20;      // a más de 20 tiles del centro, el layout no aplica
+export const ISLAND_ARRIVAL = { lx: 13, ly: 28 }; // donde te deja el barquero / la piedra
+export const ISLAND_BOATMAN = { lx: 14, ly: 28 }; // Néstor, en el muelle
+export const ISLAND_DOCK = { lx0: 13, lx1: 14, ly0: 24, ly1: 29 };
+export const ISLAND_BUILD_ZONE = { lx0: 9, lx1: 20, ly0: 8, ly1: 19 };
+export const ISLAND_CHEST_SLOTS = 24;
+export const ISLAND_CHEST_STACK = 99;
+export const ISLAND_DEMOLISH_REFUND = 0.75;
+export const ISLAND_REPLACE_REFUND = 0.5;
+
+/* ---------- Materiales y herramientas de construcción ---------- */
+export const ISLAND_MATERIALS = [
+  { level: 0, id: 'madera', name: 'Madera', icon: '🪵', floorType: 'wood', wallStyle: 'palisade' },
+  { level: 1, id: 'piedra', name: 'Piedra', icon: '🪨', floorType: 'cobble', wallStyle: 'stone' },
+  { level: 2, id: 'enana', name: 'Piedra enana', icon: '⛓️', floorType: 'basalt', wallStyle: 'dwarf_stone' }
+];
+export const ISLAND_FLOOR_TYPES = ['wood', 'cobble', 'basalt'];
+export const ISLAND_WALL_STYLES = ['palisade', 'stone', 'dwarf_stone'];
+
+/** Costo de cada pieza según el nivel de material (0 madera, 1 piedra, 2 piedra enana). */
+export const ISLAND_COSTS = {
+  floor: [{ madera: 2 }, { piedra: 3 }, { piedra: 3, acero_enano: 1 }],
+  wall: [{ madera: 2 }, { piedra: 3 }, { piedra: 3, acero_enano: 1 }],
+  door: [{ madera: 2 }, { piedra: 2, madera: 1 }, { piedra: 2, acero_enano: 1 }],
+  window: [{ madera: 1 }, { piedra: 2 }, { piedra: 2, acero_enano: 1 }]
+};
+/** Muebles: no llevan nivel de material. Solo uno de cada uno en toda la isla. */
+export const ISLAND_FURNITURE = {
+  fire: { icon: '🔥', name: 'Fogata', prop: 'island_fire', cost: { piedra: 3, madera: 2 } },
+  chest: { icon: '🧰', name: 'Baúl', prop: 'island_chest', cost: { madera: 4, piedra: 1 } },
+  bed: { icon: '🛏️', name: 'Cama', prop: 'bed', cost: { madera: 3, tela_algodon: 2 } }
+};
+export const ISLAND_TOOLS = [
+  { id: 'floor', name: 'Piso', icon: '🟫' },
+  { id: 'wall', name: 'Pared', icon: '🧱' },
+  { id: 'door', name: 'Puerta', icon: '🚪' },
+  { id: 'window', name: 'Ventana', icon: '🪟' },
+  { id: 'fire', name: 'Fogata', icon: '🔥' },
+  { id: 'chest', name: 'Baúl', icon: '🧰' },
+  { id: 'bed', name: 'Cama', icon: '🛏️' },
+  { id: 'demolish', name: 'Demoler', icon: '⛏️' }
+];
+export const ISLAND_INTERACT_RANGE = 1.9;
+
+/** Costo de una pieza (o null si no existe). */
+export function islandCost(tool, level = 0) {
+  if (tool === 'demolish') return null;
+  const furn = ISLAND_FURNITURE[tool];
+  if (furn) return furn.cost;
+  const table = ISLAND_COSTS[tool];
+  if (!table) return null;
+  const lv = Math.max(0, Math.min(2, Math.floor(Number(level) || 0)));
+  return table[lv];
+}
+
+/** ¿Alcanza la mochila para pagar `cost`? */
+export function islandCanPay(bag, cost) {
+  if (!bag || !cost) return true;
+  for (const [id, qty] of Object.entries(cost)) {
+    if (Math.floor(bag[id] || 0) < qty) return false;
+  }
+  return true;
+}
+function islandPay(bag, cost) {
+  for (const [id, qty] of Object.entries(cost)) {
+    const have = Math.floor(bag[id] || 0) - qty;
+    if (have <= 0) delete bag[id]; else bag[id] = have;
+  }
+}
+function islandRefund(bag, cost, ratio) {
+  if (!bag || !cost || !(ratio > 0)) return {};
+  const back = {};
+  for (const [id, qty] of Object.entries(cost)) {
+    const n = Math.floor(qty * ratio + 1e-6);
+    if (n <= 0) continue;
+    bag[id] = Math.floor(bag[id] || 0) + n;
+    back[id] = n;
+  }
+  return back;
+}
+const ISLAND_COST_LABEL = { madera: '🪵 madera', piedra: '🪨 piedra', acero_enano: '⛓️ acero enano', tela_algodon: '🧵 tela de algodón' };
+function islandCostText(cost) {
+  return Object.entries(cost || {}).map(([id, q]) => `${q}× ${ISLAND_COST_LABEL[id] || id}`).join(' + ');
+}
+
+/* ---------- Estado ---------- */
+export function createIslandState() {
+  return { visited: false, rev: 1, cells: {}, chest: { items: {} } };
+}
+
+const ISLAND_CELL_KEYS = new Set(['f', 'w', 'wl', 'm', 'del']);
+function sanitizeIslandCell(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const cell = {};
+  if (raw.del) return { del: true };
+  if (Number.isFinite(Number(raw.f))) {
+    const f = Math.floor(Number(raw.f));
+    if (f >= 0 && f <= 2) cell.f = f;
+  }
+  if (raw.w === 'wall' || raw.w === 'door' || raw.w === 'window') {
+    if (cell.f === undefined) return null;
+    cell.w = raw.w;
+    const wl = Math.floor(Number(raw.wl));
+    cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
+    if (cell.wl > cell.f) cell.wl = cell.f;
+  } else if (raw.m === 'fire' || raw.m === 'chest' || raw.m === 'bed') {
+    if (cell.f === undefined) return null;
+    cell.m = raw.m;
+  }
+  if (cell.f === undefined) return null;
+  return cell;
+}
+
+/** Normaliza un estado de isla venido de un guardado viejo o corrupto. */
+export function sanitizeIslandState(raw) {
+  const isl = createIslandState();
+  if (!raw || typeof raw !== 'object') return isl;
+  isl.visited = Boolean(raw.visited);
+  isl.rev = Number.isFinite(Number(raw.rev)) && Number(raw.rev) >= 1 ? Math.floor(Number(raw.rev)) : 1;
+  const cells = raw.cells && typeof raw.cells === 'object' ? raw.cells : {};
+  let n = 0;
+  for (const [key, val] of Object.entries(cells)) {
+    const m = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (!m) continue;
+    const lx = Number(m[1]), ly = Number(m[2]);
+    if (lx < 0 || ly < 0 || lx >= ISLAND_SIZE || ly >= ISLAND_SIZE) continue;
+    if (!islandBaseKind(lx, ly)) continue;
+    const cell = sanitizeIslandCell(val);
+    if (!cell) continue;
+    isl.cells[key] = cell;
+    n++;
+  }
+  const items = raw.chest && raw.chest.items && typeof raw.chest.items === 'object' ? raw.chest.items : {};
+  const clean = {};
+  let slots = 0;
+  for (const [id, qty] of Object.entries(items)) {
+    const q = Math.floor(Number(qty) || 0);
+    if (q <= 0 || slots >= ISLAND_CHEST_SLOTS) continue;
+    clean[id] = Math.min(ISLAND_CHEST_STACK, q);
+    slots++;
+  }
+  isl.chest.items = clean;
+  return isl;
+}
+
+/* ---------- Mapa base (determinista) ---------- */
+function islandNoise(a, b) {
+  const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+/**
+ * Qué es cada casilla del mapa base: 'grass', 'sand', 'pier' o null (mar).
+ * La elipse es irregular (ruido + armónicos) para que la costa no sea un óvalo.
+ */
+export function islandBaseKind(lx, ly) {
+  if (lx < 0 || ly < 0 || lx >= ISLAND_SIZE || ly >= ISLAND_SIZE) return null;
+  const D = ISLAND_DOCK;
+  if (lx >= D.lx0 && lx <= D.lx1 && ly >= D.ly0 && ly <= D.ly1) return 'pier';
+  const dx = (lx - ISLAND_CENTER.lx) / 12.0;
+  const dy = (ly - ISLAND_CENTER.ly) / 11.0;
+  let r = Math.sqrt(dx * dx + dy * dy);
+  const ang = Math.atan2(dy, dx);
+  r += 0.045 * Math.sin(ang * 3 + 1.3) + 0.03 * Math.sin(ang * 5 - 0.7);
+  r += (islandNoise(lx * 0.7 + 3.1, ly * 0.7 - 1.7) - 0.5) * 0.07;
+  if (r > 1.0) return null;
+  return r > 0.87 ? 'sand' : 'grass';
+}
+
+/** ¿La casilla está dentro del terreno edificable (todo pasto, sin árboles)? */
+export function isIslandInBuildZone(lx, ly) {
+  const Z = ISLAND_BUILD_ZONE;
+  return lx >= Z.lx0 && lx <= Z.lx1 && ly >= Z.ly0 && ly <= Z.ly1;
+}
+
+/** Decoración fija del mapa base: árboles, palmeras y arbustos (no caminables). */
+export function islandDecor(lx, ly, kind) {
+  const D = ISLAND_DOCK;
+  if (lx >= D.lx0 - 2 && lx <= D.lx1 + 2 && ly >= D.ly0 - 3) return null;
+  if (isIslandInBuildZone(lx, ly)) return null;
+  const h = islandNoise(lx * 1.31 + 5.7, ly * 1.93 - 2.1);
+  if (kind === 'sand') {
+    return h > 0.86 ? 'island_palm' : null;
+  }
+  if (kind !== 'grass') return null;
+  if (ly <= 7) return h > 0.58 ? 'island_tree' : (h > 0.44 ? 'island_bush' : null);
+  if (h > 0.74) return 'island_tree';
+  if (h > 0.58) return 'island_bush';
+  return null;
+}
+
+/* ---------- Cabaña inicial (mapa base) ---------- */
+export const ISLAND_CABIN = { lx0: 11, lx1: 16, ly0: 9, ly1: 13 };
+let islandBaseCellsCache = null;
+/** Celdas base: piso de madera, muros de empalizada, ventana al norte, puerta al sur y muebles. */
+export function getIslandBaseCells() {
+  if (islandBaseCellsCache) return islandBaseCellsCache;
+  const cells = new Map();
+  const C = ISLAND_CABIN;
+  for (let ly = C.ly0; ly <= C.ly1; ly++) {
+    for (let lx = C.lx0; lx <= C.lx1; lx++) {
+      const border = lx === C.lx0 || lx === C.lx1 || ly === C.ly0 || ly === C.ly1;
+      if (!border) { cells.set(`${lx},${ly}`, { f: 0 }); continue; }
+      if (lx === 13 && ly === C.ly1) { cells.set(`${lx},${ly}`, { f: 0, w: 'door', wl: 0 }); continue; }
+      if (lx === 13 && ly === C.ly0) { cells.set(`${lx},${ly}`, { f: 0, w: 'window', wl: 0 }); continue; }
+      cells.set(`${lx},${ly}`, { f: 0, w: 'wall', wl: 0 });
+    }
+  }
+  cells.set('12,10', { f: 0, m: 'bed' });
+  cells.set('15,10', { f: 0, m: 'chest' });
+  cells.set('14,12', { f: 0, m: 'fire' });
+  islandBaseCellsCache = cells;
+  return cells;
+}
+
+/** Celda efectiva (mapa base + cambios del jugador), o null si es pasto/playa/muelle pelado. */
+export function getIslandCell(island, lx, ly) {
+  const key = `${lx},${ly}`;
+  const ov = island && island.cells ? island.cells[key] : undefined;
+  if (ov) return ov.del ? null : ov;
+  return getIslandBaseCells().get(key) || null;
+}
+
+/**
+ * Cuenta los muebles de un tipo armados por el jugador (island.cells).
+ * Los de la cabaña inicial no cuentan: ya vienen puestos y no se pueden duplicar
+ * con las herramientas, pero sí podés armar el tuyo en otra casa.
+ */
+export function islandCountFurniture(island, type) {
+  let n = 0;
+  const cells = (island && island.cells) || {};
+  for (const key of Object.keys(cells)) {
+    const c = cells[key];
+    if (c && !c.del && c.m === type) n++;
+  }
+  return n;
+}
+
+/** ¿Se puede construir en esta casilla? (zona edificable, pasto, sin decoración) */
+export function isIslandBuildable(island, lx, ly) {
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return false;
+  if (!isIslandInBuildZone(lx, ly)) return false;
+  if (kind !== 'grass') return false;
+  return true;
+}
+
+/* ---------- Reglas de construcción ---------- */
+const ISLAND_DIRS4 = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+/**
+ * Toda casilla con piso tiene que poder alcanzarse desde afuera caminando:
+ * las paredes y ventanas cierran, las puertas y los muebles dejan pasar.
+ * Devuelve true si no quedó ninguna habitación sellada.
+ */
+function islandFloorsConnected(island) {
+  const floors = [];
+  const passable = (lx, ly) => {
+    const c = getIslandCell(island, lx, ly);
+    if (!c || typeof c.f !== 'number') return false;
+    if (c.w === 'wall' || c.w === 'window') return false;
+    return true;
+  };
+  // Solo cuentan los pisos por los que se puede caminar (libres, con puerta o
+  // con mueble). Una casilla con muro o ventana es pared, no una habitación.
+  for (let ly = 0; ly < ISLAND_SIZE; ly++) {
+    for (let lx = 0; lx < ISLAND_SIZE; lx++) {
+      if (passable(lx, ly)) floors.push(`${lx},${ly}`);
+    }
+  }
+  if (!floors.length) return true;
+  const outside = (lx, ly) => {
+    for (const [dx, dy] of ISLAND_DIRS4) {
+      const nx = lx + dx, ny = ly + dy;
+      if (!islandBaseKind(nx, ny)) continue;          // mar: no es salida
+      if (typeof (getIslandCell(island, nx, ny) || {}).f === 'number') continue;
+      return true;                                     // pasto, playa o muelle libres
+    }
+    return false;
+  };
+  const seen = new Set();
+  const queue = [];
+  for (const key of floors) {
+    const [lx, ly] = key.split(',').map(Number);
+    if (outside(lx, ly)) { seen.add(key); queue.push([lx, ly]); }
+  }
+  while (queue.length) {
+    const [lx, ly] = queue.pop();
+    for (const [dx, dy] of ISLAND_DIRS4) {
+      const nx = lx + dx, ny = ly + dy;
+      const k = `${nx},${ny}`;
+      if (seen.has(k) || !passable(nx, ny)) continue;
+      seen.add(k);
+      queue.push([nx, ny]);
+    }
+  }
+  return seen.size === floors.length;
+}
+
+function islandSetCell(island, lx, ly, cell) {
+  const key = `${lx},${ly}`;
+  if (!cell) { island.cells[key] = { del: true }; return; }
+  const clean = {};
+  if (typeof cell.f === 'number') clean.f = cell.f;
+  if (cell.w) { clean.w = cell.w; clean.wl = typeof cell.wl === 'number' ? cell.wl : 0; }
+  if (cell.m) clean.m = cell.m;
+  if (clean.f === undefined) { island.cells[key] = { del: true }; return; }
+  island.cells[key] = clean;
+}
+
+const TOOL_LABEL = { floor: 'piso', wall: 'pared', door: 'puerta', window: 'ventana', fire: 'fogata', chest: 'baúl', bed: 'cama' };
+
+/**
+ * Coloca (o mejora) una pieza en la casilla (lx, ly) y cobra de `bag`.
+ * Devuelve { ok, msg, spent?, refunded? }.
+ */
+export function islandBuild(island, bag, lx, ly, tool, level = 0) {
+  if (!island) return { ok: false, msg: 'No tenés isla' };
+  if (tool === 'demolish') return islandDemolish(island, bag, lx, ly);
+  const lv = Math.max(0, Math.min(2, Math.floor(Number(level) || 0)));
+  const mat = ISLAND_MATERIALS[lv];
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: construí sobre la isla' };
+  const furn = ISLAND_FURNITURE[tool];
+  if (!furn && !ISLAND_COSTS[tool]) return { ok: false, msg: 'Esa pieza no existe' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: construí en el pasto de la isla' };
+  if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
+    return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
+  }
+  const cur = getIslandCell(island, lx, ly) || {};
+  const curF = typeof cur.f === 'number' ? cur.f : null;
+
+  /* --- Muebles --- */
+  if (furn) {
+    if (curF === null) return { ok: false, msg: `Primero poné un piso en esa casilla para la ${furn.name.toLowerCase()}` };
+    if (cur.w) return { ok: false, msg: `Ahí hay una ${cur.w === 'wall' ? 'pared' : cur.w === 'door' ? 'puerta' : 'ventana'}: los muebles van sobre piso libre` };
+    if (cur.m === tool) return { ok: false, msg: `Ya hay ${furn.name.toLowerCase()} en esa casilla` };
+    if (cur.m) return { ok: false, msg: `Ahí ya hay ${ISLAND_FURNITURE[cur.m].name.toLowerCase()}: demolelo primero` };
+    if (islandCountFurniture(island, tool) > 0) {
+      return { ok: false, msg: `Ya armaste ${furn.name.toLowerCase()} en la isla: podés tener una sola hecha por vos` };
+    }
+    const cost = furn.cost;
+    if (!islandCanPay(bag, cost)) return { ok: false, msg: `Te falta material: necesitás ${islandCostText(cost)}` };
+    islandPay(bag, cost);
+    islandSetCell(island, lx, ly, { f: curF, m: tool });
+    island.rev = (island.rev || 0) + 1;
+    return { ok: true, msg: `Colocaste ${furn.name.toLowerCase()} (${islandCostText(cost)})`, spent: cost };
+  }
+
+  /* --- Piso --- */
+  if (tool === 'floor') {
+    if (cur.w) return { ok: false, msg: 'Ahí hay una pared, puerta o ventana: demolela antes de cambiar el piso' };
+    if (cur.m) return { ok: false, msg: 'Ahí hay un mueble: demolelo antes de cambiar el piso' };
+    if (curF !== null && curF >= lv) {
+      return { ok: false, msg: curF === lv ? `Ya hay piso de ${mat.name.toLowerCase()} en esa casilla` : 'El piso de esa casilla ya es de mejor material' };
+    }
+    const cost = islandCost('floor', lv);
+    if (!islandCanPay(bag, cost)) return { ok: false, msg: `Te falta material para el piso de ${mat.name.toLowerCase()}: necesitás ${islandCostText(cost)}` };
+    islandPay(bag, cost);
+    islandSetCell(island, lx, ly, { f: lv });
+    if (!islandFloorsConnected(island)) {
+      islandSetCell(island, lx, ly, curF === null ? null : cur);
+      for (const [id, q] of Object.entries(cost)) bag[id] = Math.floor(bag[id] || 0) + q;
+      return { ok: false, msg: 'Una habitación cerrada necesita una puerta al exterior' };
+    }
+    island.rev = (island.rev || 0) + 1;
+    return { ok: true, msg: `Piso de ${mat.name.toLowerCase()} colocado (${islandCostText(cost)})`, spent: cost };
+  }
+
+  /* --- Pared, puerta y ventana --- */
+  if (curF === null) {
+    return { ok: false, msg: `La ${TOOL_LABEL[tool]} va sobre un piso: primero poné piso de ${mat.name.toLowerCase()} en esa casilla` };
+  }
+  if (cur.m) return { ok: false, msg: 'Ahí hay un mueble: demolelo antes de levantar la pared' };
+  if (lv > curF) {
+    return { ok: false, msg: `La ${TOOL_LABEL[tool]} de ${mat.name.toLowerCase()} necesita piso de ${mat.name.toLowerCase()} en esa casilla` };
+  }
+  if (cur.w === tool && (cur.wl || 0) >= lv) {
+    return { ok: false, msg: (cur.wl || 0) === lv ? `Ya hay ${TOOL_LABEL[tool]} de ${mat.name.toLowerCase()} ahí` : `Esa ${TOOL_LABEL[tool]} ya es de mejor material` };
+  }
+  const cost = islandCost(tool, lv);
+  const prevCost = cur.w ? islandCost(cur.w, cur.wl || 0) : null;
+  const refund = prevCost ? {} : null;
+  if (!islandCanPay(bag, cost)) {
+    return { ok: false, msg: `Te falta material para la ${TOOL_LABEL[tool]} de ${mat.name.toLowerCase()}: necesitás ${islandCostText(cost)}` };
+  }
+  const before = { f: curF, w: cur.w, wl: cur.wl };
+  islandPay(bag, cost);
+  if (prevCost) Object.assign(refund, islandRefund(bag, prevCost, ISLAND_REPLACE_REFUND));
+  islandSetCell(island, lx, ly, { f: curF, w: tool, wl: lv });
+  if (!islandFloorsConnected(island)) {
+    islandSetCell(island, lx, ly, before.w ? { f: curF, w: before.w, wl: before.wl } : { f: curF });
+    for (const [id, q] of Object.entries(cost)) bag[id] = Math.floor(bag[id] || 0) + q;
+    if (prevCost && refund) for (const [id, q] of Object.entries(refund)) bag[id] = Math.max(0, Math.floor(bag[id] || 0) - q);
+    return { ok: false, msg: 'Una habitación cerrada necesita una puerta al exterior' };
+  }
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, msg: `${mat.icon} ${TOOL_LABEL[tool][0].toUpperCase() + TOOL_LABEL[tool].slice(1)} de ${mat.name.toLowerCase()} colocada (${islandCostText(cost)})`, spent: cost, refunded: refund };
+}
+
+/** Demuele lo que haya en la casilla (muro → mueble → piso) y devuelve el 75 %. */
+export function islandDemolish(island, bag, lx, ly) {
+  if (!island) return { ok: false, msg: 'No tenés isla' };
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí no hay nada que demoler' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se demuele' };
+  const cur = getIslandCell(island, lx, ly);
+  if (!cur) return { ok: false, msg: 'No hay nada construido en esa casilla' };
+  const curF = typeof cur.f === 'number' ? cur.f : null;
+  let what = null, cost = null;
+  if (cur.w) { what = cur.w; cost = islandCost(cur.w, cur.wl || 0); }
+  else if (cur.m) { what = cur.m; cost = ISLAND_FURNITURE[cur.m].cost; }
+  else if (curF !== null) { what = 'floor'; cost = islandCost('floor', curF); }
+  if (!what) return { ok: false, msg: 'No hay nada que demoler en esa casilla' };
+  const next = { f: curF };
+  if (what === 'floor') { next.f = undefined; }
+  else if (cur.w) { /* queda el piso */ }
+  islandSetCell(island, lx, ly, next.f === undefined ? null : next);
+  island.rev = (island.rev || 0) + 1;
+  const back = islandRefund(bag, cost, ISLAND_DEMOLISH_REFUND);
+  const backTxt = Object.keys(back).length ? ` · recuperaste ${islandCostText(back)}` : '';
+  const label = what === 'floor' ? 'piso' : what === 'wall' ? 'pared' : what === 'door' ? 'puerta' : what === 'window' ? 'ventana' : ISLAND_FURNITURE[what].name.toLowerCase();
+  return { ok: true, msg: `Demoliste ${label}${backTxt}`, refunded: back };
+}
+
+/* ---------- Baúl de la isla ---------- */
+export function islandChestUsed(island) {
+  const items = island && island.chest && island.chest.items ? island.chest.items : {};
+  return Object.keys(items).filter(k => (items[k] || 0) > 0).length;
+}
+export function islandChestDeposit(island, bag, itemId, qty = 1) {
+  if (!island) return { ok: false, moved: 0, msg: 'No tenés isla' };
+  if (!bag || !itemId) return { ok: false, moved: 0, msg: 'No hay nada para guardar' };
+  const have = Math.floor(bag[itemId] || 0);
+  if (have <= 0) return { ok: false, moved: 0, msg: 'No tenés ese ítem en la mochila' };
+  const items = island.chest.items;
+  const cur = Math.floor(items[itemId] || 0);
+  const used = islandChestUsed(island);
+  if (cur <= 0 && used >= ISLAND_CHEST_SLOTS) {
+    return { ok: false, moved: 0, msg: `El baúl está lleno (${ISLAND_CHEST_SLOTS}/${ISLAND_CHEST_SLOTS} espacios)` };
+  }
+  const room = ISLAND_CHEST_STACK - cur;
+  if (room <= 0) return { ok: false, moved: 0, msg: `Ese espacio del baúl ya está completo (${ISLAND_CHEST_STACK})` };
+  const moved = Math.min(Math.floor(qty) || 1, have, room);
+  if (moved <= 0) return { ok: false, moved: 0, msg: 'No se pudo guardar nada' };
+  items[itemId] = cur + moved;
+  bag[itemId] = have - moved;
+  if (bag[itemId] <= 0) delete bag[itemId];
+  return { ok: true, moved, msg: `Guardaste ${moved} en el baúl (${islandChestUsed(island)}/${ISLAND_CHEST_SLOTS})` };
+}
+export function islandChestWithdraw(island, bag, itemId, qty = 1) {
+  if (!island) return { ok: false, moved: 0, msg: 'No tenés isla' };
+  if (!bag || !itemId) return { ok: false, moved: 0, msg: 'No hay nada para sacar' };
+  const items = island.chest.items;
+  const cur = Math.floor(items[itemId] || 0);
+  if (cur <= 0) return { ok: false, moved: 0, msg: 'Ese ítem no está en el baúl' };
+  const moved = Math.min(Math.floor(qty) || 1, cur);
+  items[itemId] = cur - moved;
+  if (items[itemId] <= 0) delete items[itemId];
+  bag[itemId] = Math.floor(bag[itemId] || 0) + moved;
+  return { ok: true, moved, msg: `Sacaste ${moved} del baúl (quedan ${islandChestUsed(island)}/${ISLAND_CHEST_SLOTS})` };
+}
+
+/* ---------- Layout (lo que consumen el render, el movimiento y la fauna) ---------- */
+const islandLayoutCache = new Map();
+const ISLAND_LAYOUT_CACHE_MAX = 8;
+
+function islandTileCoords(anchorTx, anchorTy, lx, ly) {
+  return { tx: anchorTx + lx, ty: anchorTy + ly };
+}
+
+/** Casilla libre junto a la cama para reaparecer; si no hay cama, el muelle. */
+export function findIslandRespawnSpot(island) {
+  let bed = null;
+  for (let ly = 0; ly < ISLAND_SIZE && !bed; ly++) {
+    for (let lx = 0; lx < ISLAND_SIZE && !bed; lx++) {
+      const c = getIslandCell(island, lx, ly);
+      if (c && c.m === 'bed') bed = { lx, ly };
+    }
+  }
+  if (!bed) return { ...ISLAND_ARRIVAL };
+  const order = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (const [dx, dy] of order) {
+    const lx = bed.lx + dx, ly = bed.ly + dy;
+    const c = getIslandCell(island, lx, ly);
+    if (c && typeof c.f === 'number' && !c.w && !c.m) return { lx, ly };
+  }
+  return { ...ISLAND_ARRIVAL };
+}
+
+export function getIslandTileOf(layout, lx, ly) {
+  if (!layout) return null;
+  return islandTileCoords(layout.anchorTx, layout.anchorTy, lx, ly);
+}
+
+/**
+ * Layout de la isla si el jugador está cerca (si no, null). Tiene la misma forma
+ * que el layout de un pueblo para que lo usen sin cambios el render, la fauna,
+ * el movimiento y los diálogos.
+ */
+export function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
+  if (!origin || typeof origin.lat !== 'number' || typeof origin.lon !== 'number') return null;
+  if (typeof lat !== 'number' || typeof lon !== 'number') return null;
+  if ((subFloor || 0) !== 0) return null;
+  const mPerDegLat = (Math.PI * EARTH_RADIUS_KM * 1000) / 180;
+  const dLat = ISLAND_LAT - origin.lat;
+  const dLon = wrapLon(ISLAND_LON - origin.lon);
+  const dTx = (dLon * mPerDegLat * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS;
+  const dTy = -(dLat * mPerDegLat) / TILE_METERS;
+  if (Math.hypot(dTx, dTy) > ISLAND_VISIT_RADIUS_TILES) return null;
+  const anchorTx = Math.round(dTx) - ISLAND_ANCHOR.lx;
+  const anchorTy = Math.round(dTy) - ISLAND_ANCHOR.ly;
+  const rev = Math.floor(Number(island && island.rev) || 0);
+  const key = `${rev}:${anchorTx}:${anchorTy}`;
+  const hit = islandLayoutCache.get(key);
+  if (hit) return hit;
+
+  const tiles = new Map();
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  for (let ly = 0; ly < ISLAND_SIZE; ly++) {
+    for (let lx = 0; lx < ISLAND_SIZE; lx++) {
+      const kind = islandBaseKind(lx, ly);
+      if (!kind) continue;
+      const cell = getIslandCell(island, lx, ly) || {};
+      const f = typeof cell.f === 'number' ? cell.f : null;
+      const w = cell.w || null;
+      const wl = typeof cell.wl === 'number' ? cell.wl : 0;
+      const m = cell.m || null;
+      let floorType;
+      if (f !== null) floorType = ISLAND_FLOOR_TYPES[f] || 'wood';
+      else if (kind === 'sand') floorType = 'island_sand';
+      else if (kind === 'pier') floorType = 'pier';
+      else floorType = 'island_grass';
+      let wall = false, door = false, window = false, prop = null, walkable = true;
+      if (w === 'wall') { wall = true; walkable = false; }
+      else if (w === 'window') { wall = true; window = true; walkable = false; }
+      else if (w === 'door') { door = true; }
+      if (m) { prop = ISLAND_FURNITURE[m].prop; walkable = false; }
+      else if (!w && f === null) {
+        const deco = islandDecor(lx, ly, kind);
+        if (deco) { prop = deco; walkable = false; }
+      }
+      const { tx, ty } = islandTileCoords(anchorTx, anchorTy, lx, ly);
+      tiles.set(`${tx},${ty}`, {
+        tx, ty, lx, ly,
+        townName: 'Tu isla',
+        townType: 'island',
+        floorType,
+        wallStyle: ISLAND_WALL_STYLES[wl] || 'palisade',
+        wall, door, window,
+        prop, walkable,
+        buildingId: null, buildingName: null, roofColor: null,
+        hasRoof: false, isRoofTop: false,
+        npc: null,
+        island: true,
+        islandKind: kind,
+        islandFloor: f,
+        islandWallLevel: wl,
+        islandProp: m || null,
+        islandZone: isIslandInBuildZone(lx, ly),
+        shore: kind !== 'pier' && islandHasSeaAround(lx, ly)
+      });
+    }
+  }
+
+  // Néstor, el barquero: parado en el muelle, mirando al sur.
+  const bt = islandTileCoords(anchorTx, anchorTy, ISLAND_BOATMAN.lx, ISLAND_BOATMAN.ly);
+  const bTile = tiles.get(`${bt.tx},${bt.ty}`);
+  if (bTile) {
+    const walkSeed = ((bt.tx * 197 + bt.ty * 83) & 1023);
+    bTile.npc = {
+      id: 'npc_barquero', name: 'Néstor', role: 'Barquero', buildingId: null,
+      lx: ISLAND_BOATMAN.lx, ly: ISLAND_BOATMAN.ly, color: '#0ea5e9',
+      tx: bt.tx, ty: bt.ty, baseDir: 'S', dir: 'S',
+      walk: false, homeTx: bt.tx, homeTy: bt.ty,
+      visualDx: 0, visualDy: 0,
+      walkPhase: 'rest', walkNextAt: now + 900 + (walkSeed % 2300),
+      walkFrom: 0, walkTo: 0, walkStartAt: 0, walkEndAt: 0,
+      walkFrame: 0, walkBob: 0, walkCount: 0, lastWalkSide: 0, walkSeed
+    };
+    bTile.walkable = false;
+  }
+
+  const entry = islandTileCoords(anchorTx, anchorTy, ISLAND_ARRIVAL.lx, ISLAND_ARRIVAL.ly);
+  const bed = findIslandRespawnSpot(island);
+  const bedT = islandTileCoords(anchorTx, anchorTy, bed.lx, bed.ly);
+  const layout = {
+    town: { id: 'isla_propia', name: 'Tu isla', townType: 'island', isSafeZone: true, lat: ISLAND_LAT, lon: ISLAND_LON },
+    island: true,
+    townType: 'island',
+    isSafeZone: true,
+    isUnderground: false,
+    anchorTx, anchorTy,
+    tiles,
+    buildings: [],
+    shipTiles: [],
+    villagers: [],
+    version: rev,
+    entryTile: { tx: entry.tx, ty: entry.ty },
+    respawnTile: { tx: bedT.tx, ty: bedT.ty },
+    boatmanTile: { tx: bt.tx, ty: bt.ty }
+  };
+  islandLayoutCache.set(key, layout);
+  if (islandLayoutCache.size > ISLAND_LAYOUT_CACHE_MAX) islandLayoutCache.delete(islandLayoutCache.keys().next().value);
+  return layout;
+}
+
+/** ¿La casilla tiene mar en alguno de los 8 vecinos? (para la espuma de la orilla) */
+export function islandHasSeaAround(lx, ly) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      if (!islandBaseKind(lx + dx, ly + dy)) return true;
+    }
+  }
+  return false;
+}
+
+/** Descripción para el registro al examinar una casilla de la isla. */
+export function describeIslandTile(t) {
+  if (!t) return '';
+  if (t.npc) return `Ves a ${t.npc.name} (${t.npc.role}) en el muelle de tu isla. Con ✋ te lleva a Puerto Alba o de vuelta acá.`;
+  if (t.prop === 'island_fire') return 'Ves la fogata de tu isla. Con ✋ recargás la piedra de retorno.';
+  if (t.prop === 'island_chest') return 'Ves el baúl de tu isla. Con ✋ lo abrís junto a tu mochila.';
+  if (t.prop === 'bed') return 'Ves tu cama. Con ✋ dormís y quedás ligado a la isla: si caés, despertás acá.';
+  if (t.wall && t.window) return `Ves una ventana en la pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
+  if (t.wall) return `Ves una pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
+  if (t.door) return 'Ves una puerta abierta de tu casa.';
+  if (t.floorType === 'pier') return 'Ves el muelle de madera de tu isla sobre el mar.';
+  if (t.islandFloor !== null && t.islandFloor !== undefined) return `Estás sobre piso de ${ISLAND_FLOOR_TYPES[t.islandFloor] === 'wood' ? 'madera' : ISLAND_FLOOR_TYPES[t.islandFloor] === 'cobble' ? 'piedra' : 'piedra enana'} de tu casa.`;
+  if (t.islandKind === 'sand') return 'Ves la playa de arena de tu isla.';
+  return 'Ves el pasto de tu isla: tocá 🔨 para construir.';
+}

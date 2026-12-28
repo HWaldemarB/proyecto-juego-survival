@@ -72,6 +72,7 @@
       <div class="hud-right">
         <div class="floating-top-actions">
           <button id="btnLook" class="btn hidden" title="Examinar tile o fauna">👁️ Look</button>
+          <button id="btnBuild" class="btn hidden" title="Modo construcción de tu isla: piso, pared, puerta, ventana y muebles">🔨 Construir</button>
           <button id="btnMeasure" class="btn" title="Medir distancia">📏</button>
           <button id="btnBookmarks" class="btn btn-icon" title="Regiones">🧭</button>
           <button id="btnInfo" class="btn btn-icon" title="Ayuda y Guardado">ℹ️</button>
@@ -191,6 +192,9 @@
             </select>
             <small id="appearanceHint">Solo cambia lo visual; el arma sigue definiendo tus ataques.</small>
           </div>
+          <button class="btn transfer-open-btn" id="btnTransferChar" title="Exportar o importar tu personaje entre tótems">💾 Exportar / Importar partida</button>
+          <button class="btn transfer-open-btn base-open-btn" id="btnBaseChar" title="Tu campamento: carpa, baúl y piedra de retorno">🏕️ Campamento y piedra de retorno</button>
+          <button class="btn transfer-open-btn mount-open-btn" id="btnMountChar" title="Tus monturas: llamar, montar, desmontar o guardar">🐎 Monturas</button>
           <div class="stat-row-mini"><span>Vida (HP)</span><span id="hpText">100/100</span></div>
           <div class="stamina-bar-bg"><div class="hp-bar-fill" id="hpFill" style="width:100%;"></div></div>
           <div class="stat-row-mini"><span>Maná</span><span id="manaText">50/50</span></div>
@@ -219,6 +223,7 @@
           <div class="subtab-pane active" id="subBagGrid">
             <div class="equip-line">Tocá un ítem para usarlo, equiparlo o ver su detalle.</div>
             <div id="invGrid" class="inv-grid-classic"></div>
+            <button class="btn transfer-open-btn mount-open-btn" id="btnMountBag" title="Tus monturas: llamar, montar, desmontar o guardar">🐎 Monturas</button>
           </div>
           <div class="subtab-pane" id="subBagCraft">
             <div class="craft-cat-bar" id="craftCatBar">
@@ -231,6 +236,7 @@
               <button class="craft-cat-btn" data-craft-cat="textil">🧵 Textil</button>
               <button class="craft-cat-btn" data-craft-cat="leatherwork">🥾 Curtiembre</button>
               <button class="craft-cat-btn" data-craft-cat="smithing">⚒️ Herrería</button>
+              <button class="craft-cat-btn" data-craft-cat="camp">🏕️ Base</button>
             </div>
             <div id="craftList" class="craft-list"></div>
           </div>
@@ -309,12 +315,112 @@
       </ul>
       <div class="modal-footer" style="gap:8px;flex-wrap:wrap;">
         <button class="btn" id="btnSaveGame">💾 Guardar Partida</button>
+        <button class="btn" id="btnExportGame">📤 Exportar partida</button>
+        <button class="btn" id="btnImportGame">📥 Importar partida</button>
         <button class="btn" id="btnResetGame" style="color:#fca5a5;">🗑️ Nueva Partida</button>
         <button class="btn active" id="btnCloseModal">Entendido</button>
       </div>
     </div>
   </div>
 
+  <!-- Exportar / Importar partida (llevar el personaje de un tótem a otro) -->
+  <div class="modal-backdrop" id="transferModal">
+    <div class="modal transfer-modal">
+      <h2>💾 Llevar tu personaje a otro tótem</h2>
+      <p class="transfer-hint">El guardado de cada tótem queda en este navegador y no viaja solo. Generá un código acá, copialo y pegalo en el otro tótem para seguir con el mismo personaje, nivel, oro, mochila, recetas, monturas y mundo.</p>
+      <div class="transfer-section">
+        <div class="transfer-title">📤 Exportar partida actual</div>
+        <div class="transfer-row">
+          <button class="btn btn-primary" id="btnDoExport">Generar código</button>
+          <button class="btn" id="btnCopyCode" disabled>📋 Copiar</button>
+          <button class="btn" id="btnShareCode" disabled>📲 Compartir</button>
+          <button class="btn" id="btnDownloadCode" disabled>⬇️ Archivo</button>
+        </div>
+        <textarea id="exportCode" class="transfer-code" readonly placeholder="Tocá «Generar código» y acá aparece el código de tu partida."></textarea>
+        <div id="exportMeta" class="transfer-meta"></div>
+      </div>
+      <div class="transfer-section">
+        <div class="transfer-title">📥 Importar partida</div>
+        <textarea id="importCode" class="transfer-code" placeholder="Pegá acá el código (empieza con ATLASRPG1:)." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div class="transfer-row">
+          <button class="btn" id="btnPasteCode">📋 Pegar</button>
+          <label class="btn transfer-file-btn" for="importFile">📁 Archivo</label>
+          <input type="file" id="importFile" accept=".txt,.json,text/plain,application/json" hidden>
+          <button class="btn btn-primary" id="btnDoImport">Importar partida</button>
+        </div>
+        <div id="importFeedback" class="transfer-feedback hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseTransfer">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modo construcción de la isla: paleta de piezas que flota sobre los controles -->
+  <div class="build-panel hidden" id="buildPanel" role="dialog" aria-label="Modo construcción">
+    <div class="build-head">
+      <span class="build-title">🔨 Construir</span>
+      <span class="build-count" id="buildCount"></span>
+      <button type="button" class="btn build-close" id="btnCloseBuild" title="Salir del modo construcción" aria-label="Cerrar modo construcción">✕</button>
+    </div>
+    <div class="build-mats" id="buildMats" role="group" aria-label="Material"></div>
+    <div class="build-tools" id="buildTools" role="group" aria-label="Piezas"></div>
+    <div class="build-help" id="buildHelp"></div>
+  </div>
+
+  <div class="modal-backdrop" id="baseModal">
+    <div class="modal transfer-modal base-modal">
+      <h2>🏕️ Campamento y piedra de retorno</h2>
+      <p class="transfer-hint">Tu base en el campo: carpa, fogata y un baúl con 12 espacios (hasta 99 por ítem). La piedra de retorno te trae de vuelta a la fogata desde cualquier lugar. El baúl se abre con 🧰 Abrir baúl: la mochila y el baúl aparecen uno al lado del otro.</p>
+      <div id="baseStatus" class="base-status"></div>
+      <div id="baseActions" class="transfer-row base-actions"></div>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseBase">Cerrar</button>
+      </div>
+    </div>
+  </div>
+  <!-- Monturas: pantalla para elegir cuál usar (llamar con silbido, montar, desmontar, guardar) -->
+  <div class="modal-backdrop" id="mountModal">
+    <div class="modal transfer-modal base-modal mount-modal">
+      <h2>🐎 Monturas</h2>
+      <p class="transfer-hint">Todas tus monturas en un solo lugar: silbá para llamar a una, montá, desmontá o guardala. Llamar es un silbido, así que sirve para cualquier criatura montable donde se pueda cabalgar.</p>
+      <div id="mountStatusLine" class="base-status"></div>
+      <div id="mountList" class="mount-list"></div>
+      <small class="base-hint">Se puede cabalgar en el campo y en las calles de los pueblos; en cuevas, subterráneos, edificios, el laberinto y la fortaleza orca no.</small>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseMount">Cerrar</button>
+      </div>
+    </div>
+  </div>
+  <!-- Cofres: baúl del campamento y depósito de los pueblos (dos paneles con grilla de ítems) -->
+  <div class="modal-backdrop" id="storageModal">
+    <div class="modal transfer-modal storage-modal">
+      <h2 id="storageTitle">🧰 Baúl del campamento</h2>
+      <p class="transfer-hint" id="storageHint">Tocá un ítem para pasarlo al otro lado. Mantené presionado y arrastralo hasta el otro panel para pasarlo entero.</p>
+      <div class="storage-top">
+        <span class="storage-count" id="storageCount"></span>
+        <div class="storage-mode" role="group" aria-label="Cuánto pasar al tocar un ítem">
+          <span class="storage-mode-label">Al tocar:</span>
+          <button type="button" class="btn storage-mode-btn" data-storage-mode="one" title="Tocar un ítem pasa 1 unidad">De a 1</button>
+          <button type="button" class="btn storage-mode-btn active" data-storage-mode="all" title="Tocar un ítem pasa la pila entera">Todo</button>
+        </div>
+      </div>
+      <div class="storage-panels">
+        <section class="storage-panel" data-storage-panel="container" aria-label="Cofre">
+          <div class="storage-panel-title" id="storageContainerTitle">🧰 Baúl</div>
+          <div class="storage-grid" id="storageContainerGrid"></div>
+        </section>
+        <section class="storage-panel" data-storage-panel="bag" aria-label="Mochila">
+          <div class="storage-panel-title" id="storageBagTitle">🎒 Mochila</div>
+          <div class="storage-grid" id="storageBagGrid"></div>
+        </section>
+      </div>
+      <small class="base-hint" id="storageFootHint"></small>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseStorage">Cerrar</button>
+      </div>
+    </div>
+  </div>
   <!-- NPC Interaction Modal -->
   <div class="modal-backdrop" id="npcModal">
     <div class="modal npc-modal">

@@ -59,6 +59,9 @@ import {
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { MOUNT_SPECS, getActiveMount, isRidingMount } from './mounts.js';
+import { getBaseTiles, isBaseBuilt } from './base.js';
+import { drawBaseChest, drawBaseFire, drawBaseTent } from './baseArt.js';
+import { getIslandLayout } from './island.js';
 
 const spritePreviewVariant = typeof window !== 'undefined'
   ? new URLSearchParams(window.location.search).get('spritePreview')
@@ -741,10 +744,13 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     : { daylight: 1, twilight: 0 };
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
-  const townLayout = state.showFactions
-    ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
-      || getEndgameLayout(state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0))
-    : null;
+  // Isla propia: mar abierto lejos de los pueblos, tiene precedencia sobre cualquier otro layout.
+  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
+  const townLayout = islandLayout
+    || (state.showFactions
+      ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
+        || getEndgameLayout(state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0))
+      : null);
   const isUnderground = Boolean(townLayout && townLayout.isUnderground);
   const revealedBuildings = getRevealedBuildingIds(townLayout, px, py);
   const pierInfo = state.viewMode === 'local' ? getAnchoredPierTiles(state.anchoredShip, state.localOrigin) : null;
@@ -809,7 +815,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   // 1. Suelo pixel art: buffer estático (se reconstruye solo al cambiar la grilla visible)
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pierKey = pierInfo ? `${pierInfo.shipTx},${pierInfo.shipTy}` : '';
-  const townKey = townLayout ? `${townLayout.tiles.size}:${townLayout.isUnderground ? 1 : 0}:${state.player.subFloor || 0}` : 'wild';
+  const townKey = townLayout ? `${townLayout.tiles.size}:${townLayout.isUnderground ? 1 : 0}:${state.player.subFloor || 0}:${townLayout.version || 0}:${townLayout.island ? 1 : 0}` : 'wild';
   const lorKey = lorienForest ? `${lorienForest.ax},${lorienForest.ay}:${lorienForest.pts.length}:${lorienForest.fx1}` : '';
   const groundKey = `${gridKey}|${w}x${h}|${tileSize}|${townKey}|${pierKey}|${lorKey}|${state.showFactions ? 1 : 0}`;
   const bw = (cols + 2) * tileSize, bh = (rows + 2) * tileSize;
@@ -832,6 +838,11 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         const pTile = pierInfo ? pierInfo.tiles.get(`${tx},${ty}`) : null;
         const tile = grid[row + 1][col + 1];
         let terrainId = tgTerrainId(tile);
+        // Isla propia: las tiles de tierra/muelle cuentan como terreno firme para que
+        // el agua vecina dibuje orilla orgánica y espuma (tgNeighborIds usa esta grilla).
+        if (tTile && tTile.island) {
+          terrainId = (tTile.floorType === 'island_sand' || tTile.floorType === 'pier') ? 'sand' : 'grass';
+        }
         if (lorienForest && !tTile && !(pTile && pTile.isPier)) {
           const ov = lorienForestTerrain(lorienForest, tx, ty, tile);
           if (ov) terrainId = ov;
@@ -902,6 +913,39 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     }
   }
 
+  // 1d. Modo construcción de la isla propia: zona edificable dorada y casilla apuntada
+  if (state.buildMode && townLayout && townLayout.island) {
+    const pulse = reduceMotion ? 0.5 : 0.45 + 0.25 * Math.sin(nowMs / 220);
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let row = 0; row < rows; row++) {
+      const ty = startTy + row;
+      const screenY = Math.floor(offsetY + row * tileSize);
+      for (let col = 0; col < cols; col++) {
+        const tx = startTx + col;
+        const tTile = townLayout.tiles.get(`${tx},${ty}`);
+        if (!tTile || !tTile.island || !tTile.islandZone) continue;
+        const screenX = Math.floor(offsetX + col * tileSize);
+        ctx.fillStyle = 'rgba(250,204,21,0.07)';
+        ctx.fillRect(screenX, screenY, tileSize, tileSize);
+        ctx.strokeStyle = 'rgba(250,204,21,0.22)';
+        ctx.strokeRect(screenX + 0.5, screenY + 0.5, tileSize - 1, tileSize - 1);
+      }
+    }
+    const bt = state.buildTarget;
+    if (bt) {
+      const bx = Math.floor(offsetX + (bt.tx - startTx) * tileSize);
+      const by = Math.floor(offsetY + (bt.ty - startTy) * tileSize);
+      const ok = state.buildTargetOk !== false;
+      ctx.fillStyle = ok ? 'rgba(250,204,21,0.16)' : 'rgba(248,113,113,0.16)';
+      ctx.fillRect(bx, by, tileSize, tileSize);
+      ctx.strokeStyle = ok ? `rgba(253,224,71,${pulse + 0.35})` : `rgba(248,113,113,${pulse + 0.35})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx + 1.5, by + 1.5, tileSize - 3, tileSize - 3);
+    }
+    ctx.restore();
+  }
+
   // 2. Pasada Y-Sorted 2.5D: Paredes de relieve + Fauna + Flora + Personaje
   let playerDrawn = false;
   // Árboles decorativos del bosque de Lórien que quedan delante del techo de un
@@ -916,6 +960,9 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
     drawTownBuildingRoofShadow(ctx, r.bx, r.by, tileSize, r.b);
   }
 
+  // Campamento propio: tiles de carpa/baúl/fogata relativos al sector local actual.
+  const baseTiles = !isUnderground && isBaseBuilt(state.base) ? getBaseTiles(state.base, state.localOrigin) : null;
+  const baseFireFrame = reduceMotion ? 0 : Math.floor(nowMs / 180) % 3;
   for (let row = 0; row < rows; row++) {
     const ty = startTy + row;
     const screenY = Math.floor(offsetY + row * tileSize);
@@ -967,6 +1014,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
+          } else if (tTile.island) {
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty, null, tile.tempC);
           } else {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
           }
@@ -1001,6 +1050,17 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         }
       }
 
+      // Campamento propio (base): carpa, baúl y fogata en su tile, en el orden de la fila.
+      if (baseTiles) {
+        if (tx === baseTiles.tent.tx && ty === baseTiles.tent.ty) {
+          drawBaseTent(ctx, screenX, screenY, tileSize, { night: isNight });
+        } else if (tx === baseTiles.chest.tx && ty === baseTiles.chest.ty) {
+          drawBaseChest(ctx, screenX, screenY, tileSize, { night: isNight });
+        } else if (tx === baseTiles.fire.tx && ty === baseTiles.fire.ty) {
+          drawBaseFire(ctx, screenX, screenY, tileSize, baseFireFrame, { night: isNight });
+        }
+      }
+
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
         const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
         drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance);
@@ -1008,8 +1068,9 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       }
       // Montura que espera afuera (comprada, capturada o llamada): se dibuja en su tile,
       // en el orden de la fila, mirando al sur. Montada, la dibuja drawPlayerSprite.
+      // Solo la montura activa (activeId) que esté afuera: nunca una vieja olvidada.
       if (!isUnderground && state.mounts && Array.isArray(state.mounts.owned)) {
-        const outMount = state.mounts.owned.find(m => m && m.where === 'out');
+        const outMount = state.mounts.owned.find(m => m && m.id === state.mounts.activeId && m.where === 'out');
         if (outMount && outMount.tx === tx && outMount.ty === ty) {
           drawMountAt(ctx, screenX + tileSize * 0.5, screenY + tileSize * 0.86, tileSize, outMount, 'S');
         }
@@ -1490,7 +1551,9 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
   const tx = Math.round(state.player.x);
   const ty = Math.round(state.player.y);
   const subFloor = state.player.subFloor || 0;
-  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}`;
+  const baseKey = isBaseBuilt(state.base) ? `${state.base.lat.toFixed(5)},${state.base.lon.toFixed(5)}` : '-';
+  const layoutKey = townLayout ? `${townLayout.version || 0}:${townLayout.island ? 'i' : (townLayout.townType || 't')}` : '-';
+  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}:${baseKey}:${layoutKey}`;
   if (minimapKey === cachedMinimapKey) return;
   cachedMinimapKey = minimapKey;
 
@@ -1513,12 +1576,29 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
       let r, g, b;
 
       if (tTile) {
-        if (tTile.wall) {
+        if (tTile.npc) {
+          r = 14; g = 165; b = 233;
+        } else if (tTile.prop === 'island_fire') {
+          r = 249; g = 115; b = 22;
+        } else if (tTile.prop === 'island_chest') {
+          r = 250; g = 204; b = 21;
+        } else if (tTile.prop === 'bed') {
+          r = 200; g = 80; b = 80;
+        } else if (tTile.prop === 'island_tree' || tTile.prop === 'island_palm') {
+          r = 38; g = 84; b = 48;
+        } else if (tTile.wall) {
           r = 30; g = 41; b = 59;
         } else if (tTile.buildingId) {
           r = 217; g = 119; b = 6;
         } else if (tTile.floorType === 'pier') {
           r = 146; g = 64; b = 14;
+        } else if (tTile.island) {
+          if (tTile.floorType === 'island_sand') { r = 200; g = 180; b = 130; }
+          else if (tTile.floorType === 'island_grass') { r = 70; g = 110; b = 60; }
+          else if (tTile.floorType === 'wood') { r = 130; g = 90; b = 50; }
+          else if (tTile.floorType === 'cobble') { r = 120; g = 130; b = 140; }
+          else if (tTile.floorType === 'basalt') { r = 60; g = 70; b = 85; }
+          else { r = 70; g = 110; b = 60; }
         } else {
           r = 148; g = 163; b = 184;
         }
@@ -1551,6 +1631,20 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
       if (mx >= 0 && my >= 0 && mx < size && my < size) {
         mCtx.fillStyle = col;
         mCtx.fillRect(mx, my, 1, 1);
+      }
+    }
+  }
+  // Campamento propio: carpa (lona clara), fogata (naranja) y baúl (dorado) en el minimapa.
+  if (isBaseBuilt(state.base)) {
+    const bt = getBaseTiles(state.base, state.localOrigin);
+    if (bt) {
+      const marks = [[bt.tent, '#f5e6c8'], [bt.fire, '#f97316'], [bt.chest, '#facc15']];
+      for (const [t, col] of marks) {
+        const mx = t.tx - (tx - half), my = t.ty - (ty - half);
+        if (mx >= 0 && my >= 0 && mx < size && my < size) {
+          mCtx.fillStyle = col;
+          mCtx.fillRect(mx, my, 1, 1);
+        }
       }
     }
   }

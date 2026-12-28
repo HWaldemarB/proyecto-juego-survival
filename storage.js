@@ -19,6 +19,10 @@ export function buildSavePayload(state, factionState) {
     localOrigin: { ...state.localOrigin },
     anchoredShip: state.anchoredShip ? { ...state.anchoredShip } : null,
     mounts: state.mounts ? JSON.parse(JSON.stringify(state.mounts)) : null,
+    // Base propia (Fase 1): campamento (carpa/fogata/baúl) y piedra de retorno.
+    base: state.base ? JSON.parse(JSON.stringify(state.base)) : null,
+    // Isla propia: celdas construidas (piso, paredes, muebles) y baúl de la casa.
+    island: state.island ? JSON.parse(JSON.stringify(state.island)) : null,
     player: {
       name: state.player.name,
       appearance: state.player.appearance || 'base',
