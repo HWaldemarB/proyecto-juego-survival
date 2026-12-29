@@ -546,3 +546,264 @@ export function drawIslandTannery(ctx, x, y, s, frame = 0) {
 
   ctx.restore();
 }
+
+
+/* ─────────────────────────── HUERTO (fase 4) ───────────────────────────
+ * Plantas del huerto de la isla: brote (0), joven (1) y maduro (2) para algodón, lino,
+ * arbusto de bayas y juncos; retoño (0) y arbolito (1) para el árbol (el árbol maduro usa
+ * el dibujo grande de la vegetación del mundo, ver drawTownProp).
+ * Se pintan sobre una grilla de 32×32 píxeles lógicos (la misma resolución que la
+ * vegetación del mundo), con contorno oscuro automático y luz arriba-izquierda. */
+const IP_SIZE = 32;
+const IP_OUTLINE = '#0c1512';
+const IP_LEAF = ['#12271a', '#1c4026', '#2a6133', '#3f8440', '#63aa55'];
+const IP_LEAF_DRY = ['#26301a', '#3a4a22', '#55682b', '#748737', '#93a34a'];
+
+function ipHash(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+function ipBuf() {
+  return { w: IP_SIZE, h: IP_SIZE, d: new Array(IP_SIZE * IP_SIZE).fill(null) };
+}
+function ipSet(b, x, y, c) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+  b.d[y * b.w + x] = c;
+}
+function ipFill(b, x, y, w, h, c) {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) ipSet(b, x + i, y + j, c);
+}
+function ipEllipse(b, cx, cy, rx, ry, c) {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / Math.max(0.6, rx), dy = (y - cy) / Math.max(0.6, ry);
+      if (dx * dx + dy * dy <= 1) ipSet(b, x, y, c);
+    }
+  }
+}
+function ipLine(b, x0, y0, x1, y1, c, thick = 1) {
+  const steps = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    if (thick <= 1) ipSet(b, x, y, c);
+    else ipFill(b, x - Math.floor((thick - 1) / 2), y, thick, 1, c);
+  }
+}
+/** Ramillete de hojas: elipse con ruido y luz arriba-izquierda. */
+function ipLeafCluster(b, cx, cy, r, ramp = IP_LEAF) {
+  const rx = r * 1.25, ry = r;
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / ry;
+      if (dx * dx + dy * dy > 1) continue;
+      const light = (-dx * 0.35 - dy * 0.6) + (ipHash(x * 1.7 + cx * 3.1, y * 1.3 + cy * 2.7) - 0.5) * 0.55;
+      const idx = Math.max(0, Math.min(ramp.length - 1, Math.round((light + 0.75) * (ramp.length - 1) * 0.58)));
+      ipSet(b, x, y, ramp[idx]);
+    }
+  }
+}
+/** Sombra ovalada en el piso, antes de pintar la planta. */
+function ipGroundShadow(ctx, cx, by, rx, u) {
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.beginPath();
+  ctx.ellipse(cx, by, rx * u, rx * u * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+/** Vuelca la grilla al canvas con contorno oscuro automático y sin costuras. */
+function ipPaint(ctx, b, x, y, s) {
+  const px = s / b.w;
+  const filled = (i, j) => i >= 0 && j >= 0 && i < b.w && j < b.h && b.d[j * b.w + i];
+  for (let j = 0; j < b.h; j++) {
+    for (let i = 0; i < b.w; i++) {
+      let c = b.d[j * b.w + i];
+      if (!c) {
+        if (!(filled(i - 1, j) || filled(i + 1, j) || filled(i, j - 1) || filled(i, j + 1)
+          || filled(i - 1, j - 1) || filled(i + 1, j - 1) || filled(i - 1, j + 1) || filled(i + 1, j + 1))) continue;
+        c = IP_OUTLINE;
+      }
+      const x0 = Math.round(x + i * px), x1 = Math.round(x + (i + 1) * px);
+      const y0 = Math.round(y + j * px), y1 = Math.round(y + (j + 1) * px);
+      if (x1 <= x0 || y1 <= y0) continue;
+      ctx.fillStyle = c;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+  }
+}
+
+/* --- Algodón: mata verde con cápsulas blancas --- */
+function ipCotton(b, stage) {
+  const stem = '#3d5a2b', stemD = '#28401f';
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 26, stemD);
+    ipLine(b, 15, 27, 12, 25, stem);
+    ipLine(b, 17, 27, 20, 25, stem);
+    ipEllipse(b, 12, 25, 1.6, 1.0, IP_LEAF[3]);
+    ipEllipse(b, 20, 25, 1.6, 1.0, IP_LEAF[2]);
+    ipSet(b, 16, 25, IP_LEAF[4]);
+    return;
+  }
+  const big = stage === 2;
+  const top = big ? 12 : 21;
+  ipLine(b, 16, 30, 16, top, stem, 2);
+  if (big) {
+    ipLine(b, 16, 26, 10, 20, stem);
+    ipLine(b, 16, 27, 22, 21, stem);
+    ipLine(b, 16, 22, 12, 16, stemD);
+    ipLine(b, 16, 22, 20, 16, stemD);
+  }
+  const leaves = big
+    ? [[8, 28, 3.2], [24, 28, 3.2], [10, 23, 2.8], [22, 23, 2.8], [13, 19, 2.4], [19, 19, 2.4], [16, 27, 2.6]]
+    : [[11, 28, 2.2], [21, 28, 2.2], [13, 24, 2.0], [19, 24, 2.0], [16, 22, 1.8]];
+  for (const [lx, ly, r] of leaves) ipLeafCluster(b, lx, ly, r, IP_LEAF);
+  const bolls = big ? [[9, 21], [16, 15], [23, 21], [13, 12], [20, 12]] : [];
+  for (const [bx, by] of bolls) {
+    ipEllipse(b, bx, by, 2.3, 2.2, '#cfcbb9');
+    ipEllipse(b, bx - 0.5, by - 0.5, 1.7, 1.6, '#f6f3e6');
+    ipSet(b, bx - 1, by - 1, '#ffffff');
+    ipSet(b, bx + 1, by + 1, '#bdb8a4');
+    ipSet(b, bx - 2, by + 1, '#9aa08f');
+  }
+  if (!big) { ipSet(b, 16, 20, '#8fae74'); ipSet(b, 15, 21, '#6f9358'); }
+}
+
+/* --- Lino: varas altas con flores azul-violeta --- */
+function ipFlax(b, stage) {
+  const stalk = '#4a7a3c', stalkD = '#2f5528';
+  const bloom = ['#2c3878', '#4a5cb0', '#7e92df', '#c0cff8'];
+  const blade = ['#1f4326', '#2d6132', '#3f7d3e', '#5a9b4c'];
+  if (stage === 0) {
+    for (const [x, h] of [[14, 3], [16, 4], [18, 3]]) ipLine(b, x, 30, x + (x - 16) * 0.2, 30 - h, blade[2]);
+    ipSet(b, 16, 26, bloom[2]);
+    return;
+  }
+  const big = stage === 2;
+  const tops = big
+    ? [[10, 13], [13, 9], [16, 7], [19, 9], [22, 13], [12, 17], [20, 17]]
+    : [[13, 21], [16, 19], [19, 21]];
+  for (const [tx, ty] of tops) {
+    ipLine(b, 16 + (tx - 16) * 0.35, 30, tx, ty, stalk, 1);
+    ipLine(b, 16 + (tx - 16) * 0.35 + 1, 29, tx + 1, ty + 1, stalkD, 1);
+    // hojas angostas a media altura
+    const my = Math.round((30 + ty) / 2);
+    const mx = Math.round(16 + (tx - 16) * 0.7);
+    ipLine(b, mx, my, mx - 2, my - 2, blade[2]);
+    ipLine(b, mx + 1, my + 2, mx + 3, my, blade[3]);
+    // flor: penacho azul
+    ipFill(b, tx - 1, ty - 1, 3, 3, bloom[2]);
+    ipSet(b, tx - 1, ty - 1, bloom[3]);
+    ipSet(b, tx + 1, ty + 1, bloom[0]);
+    ipSet(b, tx, ty - 2, bloom[3]);
+    ipSet(b, tx, ty + 1, bloom[1]);
+  }
+  // base de hojas
+  ipLeafCluster(b, 13, 28, big ? 2.4 : 1.9, blade);
+  ipLeafCluster(b, 19, 28, big ? 2.4 : 1.9, blade);
+  ipLeafCluster(b, 16, 29, big ? 2.0 : 1.6, blade);
+}
+
+/* --- Arbusto de bayas --- */
+function ipBerryBush(b, stage) {
+  const berry = ['#6b1519', '#b3241f', '#e4503a', '#ff8a6a'];
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 26, '#3d2a18');
+    ipLeafCluster(b, 13, 26, 1.6, IP_LEAF);
+    ipLeafCluster(b, 19, 26, 1.6, IP_LEAF);
+    ipLeafCluster(b, 16, 24, 1.7, IP_LEAF);
+    return;
+  }
+  const big = stage === 2;
+  ipLine(b, 16, 30, 16, 24, '#3d2a18', 2);
+  if (big) {
+    ipLine(b, 15, 27, 10, 23, '#3d2a18');
+    ipLine(b, 17, 27, 22, 23, '#3d2a18');
+  }
+  const r = big ? 4.4 : 3.0;
+  const blobs = big
+    ? [[16, 20, r], [10, 23, r * 0.8], [22, 23, r * 0.8], [13, 16, r * 0.72], [19, 16, r * 0.72]]
+    : [[16, 24, r], [12, 26, r * 0.7], [20, 26, r * 0.7]];
+  for (const [cx, cy, rr] of blobs) ipLeafCluster(b, cx, cy, rr, IP_LEAF);
+  if (big) {
+    const berries = [[10, 24], [14, 21], [18, 19], [21, 24], [16, 17], [12, 18], [20, 22], [15, 25]];
+    for (const [bx, by] of berries) {
+      ipSet(b, bx, by, berry[2]);
+      ipSet(b, bx + 1, by, berry[1]);
+      ipSet(b, bx, by - 1, berry[3]);
+      ipSet(b, bx + 1, by + 1, berry[0]);
+    }
+  } else {
+    for (const [bx, by] of [[14, 24], [18, 25]]) { ipSet(b, bx, by, '#9fbf7a'); ipSet(b, bx + 1, by, '#7da25e'); }
+  }
+}
+
+/* --- Juncos: manojo de hojas altas con espigas --- */
+function ipReeds(b, stage) {
+  const blade = ['#22381a', '#35521f', '#4d7028', '#6b8a36', '#8aa548'];
+  const cattail = ['#432a16', '#5e3c1f', '#7a502a', '#96663a'];
+  if (stage === 0) {
+    for (const [x, h, c] of [[14, 5, blade[2]], [16, 7, blade[3]], [18, 5, blade[2]]]) ipLine(b, x, 30, x, 30 - h, c);
+    return;
+  }
+  const big = stage === 2;
+  const stalks = big
+    ? [[9, 9, 0.8], [12, 6, 0.6], [15, 8, 0.5], [18, 5, 0.5], [21, 8, 0.7], [23, 12, 0.9], [13, 14, 0.3], [19, 15, 0.4]]
+    : [[12, 19, 0.5], [15, 17, 0.4], [18, 19, 0.5], [20, 22, 0.7]];
+  for (const [tx, ty, lean] of stalks) {
+    ipLine(b, 16, 30, tx, ty, blade[3]);
+    ipLine(b, 16 + 1, 29, tx + lean * 2, ty + 2, blade[1]);
+    ipLine(b, 16 - 1, 29, tx - lean * 2, ty + 3, blade[4]);
+    if (big && ty < 13) {
+      // espiga (cattail) en la punta
+      ipFill(b, tx - 1, ty, 2, 4, cattail[2]);
+      ipSet(b, tx - 1, ty, cattail[3]);
+      ipSet(b, tx, ty + 1, cattail[3]);
+      ipSet(b, tx, ty + 3, cattail[0]);
+    }
+  }
+  ipLeafCluster(b, 16, 29, big ? 2.2 : 1.7, blade);
+}
+
+/* --- Retoño y arbolito (el árbol maduro usa drawBigTree) --- */
+function ipSapling(b, stage) {
+  const bark = ['#2a1a10', '#52331c', '#6a4424', '#84582e'];
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 25, bark[2]);
+    ipLine(b, 15, 26, 12, 24, bark[1]);
+    ipLine(b, 17, 26, 20, 24, bark[1]);
+    ipLeafCluster(b, 12, 23, 1.5, IP_LEAF);
+    ipLeafCluster(b, 20, 23, 1.5, IP_LEAF);
+    ipLeafCluster(b, 16, 23, 1.8, IP_LEAF);
+    return;
+  }
+  ipLine(b, 16, 30, 16, 21, bark[1], 3);
+  ipLine(b, 15, 30, 15, 21, bark[2], 1);
+  ipLine(b, 15, 24, 11, 21, bark[1]);
+  ipLine(b, 17, 24, 21, 21, bark[1]);
+  ipLeafCluster(b, 16, 17, 5.2, IP_LEAF);
+  ipLeafCluster(b, 11, 20, 3.6, IP_LEAF);
+  ipLeafCluster(b, 21, 20, 3.6, IP_LEAF);
+  ipLeafCluster(b, 16, 21, 3.8, IP_LEAF);
+}
+
+/**
+ * Planta del huerto de la isla. `kind`: algodon | lino | bayas | juncos | arbol;
+ * `stage`: 0 brote, 1 joven, 2 maduro.
+ */
+export function drawIslandPlant(ctx, x, y, s, kind, stage = 0) {
+  const st = Math.max(0, Math.min(2, Math.floor(Number(stage) || 0)));
+  const b = ipBuf();
+  if (kind === 'algodon') ipCotton(b, st);
+  else if (kind === 'lino') ipFlax(b, st);
+  else if (kind === 'bayas') ipBerryBush(b, st);
+  else if (kind === 'juncos') ipReeds(b, st);
+  else if (kind === 'arbol') ipSapling(b, Math.min(1, st));
+  else return;
+  const u = iaUnit(s);
+  const cx = x + s * 0.5;
+  const by = y + s * 0.86;
+  const shadowRx = st >= 2 ? (kind === 'arbol' ? 4.4 : 3.6) : (st === 1 ? 2.4 : 1.6);
+  ipGroundShadow(ctx, cx, by, shadowRx, u);
+  ipPaint(ctx, b, x, y, s);
+}

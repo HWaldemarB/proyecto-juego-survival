@@ -5,7 +5,7 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
-import { drawIslandForge, drawIslandLoom, drawIslandTannery } from './islandArt.js';
+import { drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
 import { drawTrophySprite } from './trophyArt.js';
 
 /* ------------------------------------------------------------------ */
@@ -7585,6 +7585,17 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     if (prop === 'island_forge') drawIslandForge(ctx, x, y, s, frame);
     else if (prop === 'island_loom') drawIslandLoom(ctx, x, y, s, frame);
     else drawIslandTannery(ctx, x, y, s, frame);
+    return;
+  }
+  /* Huerto de la isla (fase 4): brote / joven / maduro de cada cultivo.
+     El árbol maduro usa el mismo dibujo que la vegetación del mundo. */
+  if (prop.indexOf('island_plant_') === 0) {
+    const rest = prop.slice('island_plant_'.length);
+    const cut = rest.lastIndexOf('_');
+    const kind = rest.slice(0, cut);
+    const stage = Number(rest.slice(cut + 1)) || 0;
+    if (kind === 'arbol' && stage >= 2) { drawBigTree(ctx, x, y, s, false); return; }
+    drawIslandPlant(ctx, x, y, s, kind, stage);
     return;
   }
   /* Trofeo colgado en la pared de la casa de la isla (fase 3) */

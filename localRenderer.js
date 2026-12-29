@@ -745,7 +745,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
   // Isla propia: mar abierto lejos de los pueblos, tiene precedencia sobre cualquier otro layout.
-  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
+  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes);
   const townLayout = islandLayout
     || (state.showFactions
       ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)

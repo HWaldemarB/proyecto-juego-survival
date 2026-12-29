@@ -2583,6 +2583,19 @@ html, body {
     border-radius: 8px;
   }
 }
+/* Huerto: fila de semillas con desplazamiento horizontal (no agranda la paleta) */
+.build-seeds {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.build-seeds::-webkit-scrollbar { display: none; }
+.build-seeds .build-tool { flex: 1 0 auto; min-width: 60px; padding: 3px 4px 2px; }
+.build-seeds .build-tool-name { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -2953,6 +2966,7 @@ html, body {
     </div>
     <div class="build-mats" id="buildMats" role="group" aria-label="Material"></div>
     <div class="build-tools" id="buildTools" role="group" aria-label="Piezas"></div>
+    <div class="build-seeds hidden" id="buildSeeds" role="group" aria-label="Semillas y retoños"></div>
     <div class="build-help" id="buildHelp"></div>
   </div>
 
@@ -7295,9 +7309,134 @@ const ISLAND_TOOLS = [
   { id: 'forge', name: 'Forja', icon: '⚒️' },
   { id: 'loom', name: 'Telar', icon: '🧵' },
   { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
+  { id: 'plant', name: 'Plantar', icon: '🌱' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
 const ISLAND_INTERACT_RANGE = 1.9;
+
+/* ---------- Huerto: semillas, crecimiento por días y cosecha (fase 4) ----------
+ * Cada planta guarda solo { k: cultivo, t: minuto de juego en que se plantó }. La etapa
+ * (brote → joven → maduro) se calcula con el reloj de juego, así que crece aunque no
+ * estés en la isla y viaja en el guardado sin tocar nada más. */
+const ISLAND_DAY_MINUTES = 1440;
+/**
+ * Catálogo de cultivos: `days` (días de juego hasta madurar), `yield` (lo que da al
+ * cosechar), `seedsBack` ([mín, máx] de semillas que devuelve) y `regrow` (0..1: si
+ * tras cosechar queda en pie y rebrota en esa fracción de días).
+ */
+const ISLAND_CROPS = {
+  algodon: { name: 'Algodón', seed: 'semilla_algodon', icon: '☁️', days: 2, yield: { algodon: 3 }, seedsBack: [1, 2], regrow: 0 },
+  lino: { name: 'Lino', seed: 'semilla_lino', icon: '🌾', days: 2, yield: { lino: 3 }, seedsBack: [1, 2], regrow: 0 },
+  bayas: { name: 'Arbusto de bayas', short: 'Bayas', seed: 'semilla_bayas', icon: '🫐', days: 2, yield: { bayas: 3 }, seedsBack: [0, 1], regrow: 0.5 },
+  juncos: { name: 'Juncos', seed: 'semilla_junco', icon: '🌿', days: 1.5, yield: { junco: 3 }, seedsBack: [1, 2], regrow: 0 },
+  arbol: { name: 'Árbol', seed: 'retono_arbol', icon: '🌳', days: 5, yield: { madera: 4, ramita: 2 }, seedsBack: [0, 1], regrow: 0, tree: true }
+};
+const ISLAND_SEED_TO_CROP = Object.fromEntries(Object.entries(ISLAND_CROPS).map(([k, c]) => [c.seed, k]));
+const ISLAND_CROP_STAGE_NAMES = ['brote', 'joven', 'maduro'];
+
+function islandPlantKey(lx, ly) {
+  return `${lx},${ly}`;
+}
+
+/** Planta que hay en la casilla (o null). */
+function islandPlantAt(island, lx, ly) {
+  if (!island || !island.plants) return null;
+  const p = island.plants[islandPlantKey(lx, ly)];
+  if (!p || !ISLAND_CROPS[p.k]) return null;
+  return p;
+}
+
+/** Etapa de crecimiento: 0 brote, 1 joven, 2 maduro (calculada con los minutos de juego). */
+function islandPlantStageOf(plant, nowMinutes) {
+  const crop = plant && ISLAND_CROPS[plant.k];
+  const days = crop ? crop.days : 2;
+  const elapsedDays = Math.max(0, (Number(nowMinutes) || 0) - (Number(plant && plant.t) || 0)) / ISLAND_DAY_MINUTES;
+  const frac = Math.min(1, elapsedDays / days);
+  const stage = elapsedDays >= days ? 2 : (elapsedDays >= days * 0.34 ? 1 : 0);
+  return { stage, frac, days, daysLeft: Math.max(0, days - elapsedDays), elapsedDays };
+}
+
+/** ¿Se puede plantar acá? Pasto libre: sin piso, muro, mueble, decoración ni otra planta. */
+function isIslandPlantable(island, lx, ly) {
+  if (islandBaseKind(lx, ly) !== 'grass') return false;
+  if (getIslandCell(island, lx, ly)) return false;
+  if (islandDecor(lx, ly, 'grass')) return false;
+  if (islandPlantAt(island, lx, ly)) return false;
+  return true;
+}
+
+/** Planta una semilla o retoño de la mochila en la casilla (lx, ly). */
+function islandPlantSeed(island, bag, lx, ly, seedId, nowMinutes) {
+  if (!island) return { ok: false, msg: 'No tenés isla' };
+  const cropKey = ISLAND_SEED_TO_CROP[seedId];
+  if (!cropKey) return { ok: false, msg: 'Eso no es una semilla' };
+  const crop = ISLAND_CROPS[cropKey];
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: plantá en el pasto de la isla' };
+  if (kind === 'pier') return { ok: false, msg: 'En el muelle no se planta: buscá una casilla de pasto' };
+  if (kind !== 'grass') return { ok: false, msg: 'La arena no sirve para plantar: buscá una casilla de pasto' };
+  if (getIslandCell(island, lx, ly)) return { ok: false, msg: 'Ahí hay piso, pared o mueble: plantá en pasto libre' };
+  if (islandDecor(lx, ly, 'grass')) return { ok: false, msg: 'Ahí hay un árbol o arbusto del lugar: elegí otra casilla de pasto' };
+  if (islandPlantAt(island, lx, ly)) return { ok: false, msg: 'Ahí ya hay una planta: cosechala o arrancala con ⛏️ Demoler' };
+  const have = Math.floor(Number(bag && bag[seedId]) || 0);
+  if (have < 1) {
+    return { ok: false, msg: crop.tree ? 'No te queda ningún retoño de árbol' : `No te queda ninguna semilla de ${crop.name.toLowerCase()}` };
+  }
+  const left = have - 1;
+  if (left <= 0) delete bag[seedId];
+  else bag[seedId] = left;
+  if (!island.plants || typeof island.plants !== 'object') island.plants = {};
+  island.plants[islandPlantKey(lx, ly)] = { k: cropKey, t: Math.max(0, Math.floor(Number(nowMinutes) || 0)) };
+  island.rev = (island.rev || 0) + 1;
+  const dTxt = crop.days === 1 ? '1 día' : `${crop.days} días`;
+  return { ok: true, crop: cropKey, msg: `🌱 Plantaste ${crop.name.toLowerCase()} (madura en ${dTxt})` };
+}
+
+/** Cosecha una planta madura: da su fruto y semillas. Los arbustos de bayas rebrotan. */
+function islandHarvestPlant(island, bag, lx, ly, nowMinutes) {
+  if (!island) return { ok: false, msg: 'No tenés isla' };
+  const plant = islandPlantAt(island, lx, ly);
+  if (!plant) return { ok: false, msg: 'Ahí no hay ninguna planta' };
+  const crop = ISLAND_CROPS[plant.k];
+  const st = islandPlantStageOf(plant, nowMinutes);
+  if (st.stage < 2) {
+    const left = st.daysLeft;
+    const leftTxt = left < 1 ? `${left.toFixed(1)} días` : `${Math.ceil(left)} día${Math.ceil(left) === 1 ? '' : 's'}`;
+    return { ok: false, msg: `${crop.icon} ${crop.name} todavía está ${ISLAND_CROP_STAGE_NAMES[st.stage]}: madura en ${leftTxt}` };
+  }
+  const got = [];
+  for (const [id, q] of Object.entries(crop.yield || {})) {
+    if (q > 0) {
+      bag[id] = Math.floor(Number(bag[id]) || 0) + q;
+      got.push([id, q]);
+    }
+  }
+  const sb = crop.seedsBack || [0, 0];
+  const seeds = sb[0] + Math.floor(Math.random() * (Math.max(0, sb[1] - sb[0]) + 1));
+  if (seeds > 0) {
+    bag[crop.seed] = Math.floor(Number(bag[crop.seed]) || 0) + seeds;
+    got.push([crop.seed, seeds]);
+  }
+  if (crop.regrow > 0) {
+    // Queda en pie como "joven" y vuelve a madurar en regrow × días.
+    plant.t = Math.max(0, Math.floor((Number(nowMinutes) || 0) - crop.regrow * crop.days * ISLAND_DAY_MINUTES));
+  } else {
+    delete island.plants[islandPlantKey(lx, ly)];
+  }
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, crop: plant.k, got, msg: `Cosechaste ${crop.name.toLowerCase()}` };
+}
+
+/** Arranca una planta (sin cosechar): lo usa ⛏️ Demoler para liberar la casilla. */
+function islandRemovePlant(island, lx, ly) {
+  if (!island || !island.plants) return null;
+  const key = islandPlantKey(lx, ly);
+  const p = island.plants[key];
+  if (!p) return null;
+  delete island.plants[key];
+  island.rev = (island.rev || 0) + 1;
+  return p;
+}
 
 /** Costo de una pieza (o null si no existe). */
 function islandCost(tool, level = 0) {
@@ -7345,7 +7484,7 @@ function islandCostText(cost) {
 
 /* ---------- Estado ---------- */
 function createIslandState() {
-  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null) };
+  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null), plants: {} };
 }
 
 const ISLAND_CELL_KEYS = new Set(['f', 'w', 'wl', 'm', 'del']);
@@ -7405,6 +7544,19 @@ function sanitizeIslandState(raw) {
   for (let i = 0; i < ISLAND_TROPHY_SLOTS; i++) {
     const id = trRaw[i];
     isl.trophies[i] = typeof id === 'string' && ISLAND_TROPHY_IDS.includes(id) ? id : null;
+  }
+  // Huerto (fase 4): plantas del jugador. Guardados viejos sin `plants` quedan con el huerto vacío.
+  const plantsRaw = raw.plants && typeof raw.plants === 'object' ? raw.plants : {};
+  for (const [key, val] of Object.entries(plantsRaw)) {
+    const pm = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (!pm) continue;
+    const lx = Number(pm[1]), ly = Number(pm[2]);
+    if (lx < 0 || ly < 0 || lx >= ISLAND_SIZE || ly >= ISLAND_SIZE) continue;
+    if (islandBaseKind(lx, ly) !== 'grass') continue;
+    if (!val || typeof val !== 'object' || !ISLAND_CROPS[val.k]) continue;
+    const t = Number(val.t);
+    if (!Number.isFinite(t)) continue;
+    isl.plants[key] = { k: val.k, t: Math.max(0, Math.floor(t)) };
   }
   return isl;
 }
@@ -7593,6 +7745,9 @@ function islandBuild(island, bag, lx, ly, tool, level = 0) {
   if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
     return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
   }
+  if (islandPlantAt(island, lx, ly)) {
+    return { ok: false, msg: 'Ahí hay una planta del huerto: arrancala con ⛏️ Demoler antes de construir' };
+  }
   const cur = getIslandCell(island, lx, ly) || {};
   const curF = typeof cur.f === 'number' ? cur.f : null;
 
@@ -7671,7 +7826,11 @@ function islandDemolish(island, bag, lx, ly) {
   if (!kind) return { ok: false, msg: 'Ahí no hay nada que demoler' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se demuele' };
   const cur = getIslandCell(island, lx, ly);
-  if (!cur) return { ok: false, msg: 'No hay nada construido en esa casilla' };
+  if (!cur) {
+    const pl = islandRemovePlant(island, lx, ly);
+    if (pl && ISLAND_CROPS[pl.k]) return { ok: true, msg: `Arrancaste ${ISLAND_CROPS[pl.k].name.toLowerCase()} del huerto`, removedPlant: pl.k };
+    return { ok: false, msg: 'No hay nada construido en esa casilla' };
+  }
   const curF = typeof cur.f === 'number' ? cur.f : null;
   let what = null, cost = null;
   if (cur.w) { what = cur.w; cost = islandCost(cur.w, cur.wl || 0); }
@@ -7825,7 +7984,7 @@ function getIslandTileOf(layout, lx, ly) {
  * que el layout de un pueblo para que lo usen sin cambios el render, la fauna,
  * el movimiento y los diálogos.
  */
-function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
+function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0) {
   if (!origin || typeof origin.lat !== 'number' || typeof origin.lon !== 'number') return null;
   if (typeof lat !== 'number' || typeof lon !== 'number') return null;
   if ((subFloor || 0) !== 0) return null;
@@ -7838,7 +7997,11 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
   const anchorTx = Math.round(dTx) - ISLAND_ANCHOR.lx;
   const anchorTy = Math.round(dTy) - ISLAND_ANCHOR.ly;
   const rev = Math.floor(Number(island && island.rev) || 0);
-  const key = `${rev}:${anchorTx}:${anchorTy}`;
+  // Las plantas del huerto cambian de sprite con los días: el reloj entra en la clave de caché
+  // en tramos de 5 minutos de juego (se reconstruye muy de vez en cuando, sin costo real).
+  const nowMin = Number.isFinite(Number(nowMinutes)) ? Number(nowMinutes) : 0;
+  const timeBucket = Math.floor(nowMin / 5);
+  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}`;
   const hit = islandLayoutCache.get(key);
   if (hit) return hit;
 
@@ -7862,10 +8025,20 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
       if (w === 'wall') { wall = true; walkable = false; }
       else if (w === 'window') { wall = true; window = true; walkable = false; }
       else if (w === 'door') { door = true; }
+      let plantInfo = null;
       if (m) { prop = ISLAND_FURNITURE[m].prop; walkable = false; }
       else if (!w && f === null) {
         const deco = islandDecor(lx, ly, kind);
         if (deco) { prop = deco; walkable = false; }
+        else {
+          const pl = island && island.plants ? island.plants[`${lx},${ly}`] : null;
+          if (pl && ISLAND_CROPS[pl.k]) {
+            const st = islandPlantStageOf(pl, nowMin);
+            plantInfo = { k: pl.k, stage: st.stage };
+            prop = `island_plant_${pl.k}_${st.stage}`;
+            walkable = false;
+          }
+        }
       }
       const { tx, ty } = islandTileCoords(anchorTx, anchorTy, lx, ly);
       tiles.set(`${tx},${ty}`, {
@@ -7884,6 +8057,7 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
         islandFloor: f,
         islandWallLevel: wl,
         islandProp: m || null,
+        islandPlant: plantInfo,
         islandZone: isIslandInBuildZone(lx, ly),
         shore: kind !== 'pier' && islandHasSeaAround(lx, ly)
       });
@@ -7967,6 +8141,16 @@ function describeIslandTile(t) {
   if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
   if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
   if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
+  if (t.islandPlant) {
+    const crop = ISLAND_CROPS[t.islandPlant.k];
+    if (crop) {
+      const st = t.islandPlant.stage;
+      const low = crop.name.toLowerCase();
+      if (st >= 2) return `Ves ${low} maduro en tu huerto. Tocá ✋ para cosechar.`;
+      if (st === 1) return `Ves ${low} joven en tu huerto: todavía crece.`;
+      return `Ves un brote de ${low} en tu huerto: recién plantado.`;
+    }
+  }
   if (t.wall && t.window) return `Ves una ventana en la pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.wall) return `Ves una pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.door) return 'Ves una puerta abierta de tu casa.';
@@ -8041,6 +8225,11 @@ const ITEMS = {
   balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 },
   algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
   lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
+  semilla_algodon: { id: 'semilla_algodon', name: 'Semilla de Algodón', icon: '🌱', category: 'material', desc: 'Semilla para plantar algodón en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_lino: { id: 'semilla_lino', name: 'Semilla de Lino', icon: '🌱', category: 'material', desc: 'Semilla para plantar lino en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_bayas: { id: 'semilla_bayas', name: 'Semilla de Bayas', icon: '🌱', category: 'material', desc: 'Semilla de arbusto de bayas para tu huerto. Madura en 2 días y rebrota después de cada cosecha.', sellPrice: 2 },
+  semilla_junco: { id: 'semilla_junco', name: 'Semilla de Junco', icon: '🌱', category: 'material', desc: 'Semilla para plantar juncos en tu isla. Madura en 1,5 días de juego.', sellPrice: 2 },
+  retono_arbol: { id: 'retono_arbol', name: 'Retoño de Árbol', icon: '🌳', category: 'material', desc: 'Retoño para plantar un árbol en tu isla (🔨 → 🌱 Plantar). Tarda 5 días y da madera.', sellPrice: 6 },
   fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
   fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
   tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
@@ -9212,6 +9401,13 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
     const lvl = player.trades[tradeKey]?.level || 1;
     return (lvl > 1 && Math.random() < Math.min(0.45, (lvl - 1) * 0.12)) ? 1 : 0;
   };
+  // Semillas para el huerto de la isla: al recolectar plantas silvestres a veces cae una.
+  const maybeSeedDrop = (bagRef, seedId, chance) => {
+    if (Math.random() >= chance) return '';
+    addItem(bagRef, seedId, 1);
+    const def = ITEMS[seedId];
+    return ` + 1 ${def ? def.icon : '🌱'} ${def ? def.name : seedId}`;
+  };
 
   if (TREE_FEATURES.has(f)) {
     if (hasAxe) {
@@ -9229,9 +9425,10 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
         addItem(inv.bag, 'corteza_tanino', 1);
         barkTxt = ' + 1 🍂 Corteza de Tanino';
       }
+      const sapTxt = maybeSeedDrop(inv.bag, 'retono_arbol', 0.2);
       if (player) grantTradeXp(player, 'logging', 5);
       const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (talado)';
-      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${barkTxt}${leftTxt}` };
+      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${barkTxt}${sapTxt}${leftTxt}` };
     }
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'ramita', qty);
@@ -9297,9 +9494,10 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
   if (f === 'berryBush') {
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'bayas', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_bayas', 0.4);
     if (player) grantTradeXp(player, 'gathering', 3);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (arbusto vacío)';
-    return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${leftTxt}` };
+    return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${seedTxt}${leftTxt}` };
   }
   if (f === 'mushroom') {
     const qty = 1 + tradeBonus('gathering');
@@ -9310,22 +9508,25 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
   if (f === 'reeds') {
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'junco', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_junco', 0.4);
     if (player) grantTradeXp(player, 'gathering', 3);
-    return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
+    return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos${seedTxt}` };
   }
   if (f === 'cotton') {
     const qty = 2 + tradeBonus('gathering');
     addItem(inv.bag, 'algodon', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_algodon', 0.4);
     if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mata deshilachada)';
-    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${leftTxt}` };
+    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${seedTxt}${leftTxt}` };
   }
   if (f === 'flax') {
     const qty = 2 + tradeBonus('gathering');
     addItem(inv.bag, 'lino', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_lino', 0.4);
     if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (tallos cortados)';
-    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${leftTxt}` };
+    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${seedTxt}${leftTxt}` };
   }
 
   return { ok: false, msg: 'No hay nada para recolectar aquí' };
@@ -20654,6 +20855,267 @@ function drawIslandTannery(ctx, x, y, s, frame = 0) {
 }
 
 
+/* ─────────────────────────── HUERTO (fase 4) ───────────────────────────
+ * Plantas del huerto de la isla: brote (0), joven (1) y maduro (2) para algodón, lino,
+ * arbusto de bayas y juncos; retoño (0) y arbolito (1) para el árbol (el árbol maduro usa
+ * el dibujo grande de la vegetación del mundo, ver drawTownProp).
+ * Se pintan sobre una grilla de 32×32 píxeles lógicos (la misma resolución que la
+ * vegetación del mundo), con contorno oscuro automático y luz arriba-izquierda. */
+const IP_SIZE = 32;
+const IP_OUTLINE = '#0c1512';
+const IP_LEAF = ['#12271a', '#1c4026', '#2a6133', '#3f8440', '#63aa55'];
+const IP_LEAF_DRY = ['#26301a', '#3a4a22', '#55682b', '#748737', '#93a34a'];
+
+function ipHash(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+function ipBuf() {
+  return { w: IP_SIZE, h: IP_SIZE, d: new Array(IP_SIZE * IP_SIZE).fill(null) };
+}
+function ipSet(b, x, y, c) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+  b.d[y * b.w + x] = c;
+}
+function ipFill(b, x, y, w, h, c) {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) ipSet(b, x + i, y + j, c);
+}
+function ipEllipse(b, cx, cy, rx, ry, c) {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / Math.max(0.6, rx), dy = (y - cy) / Math.max(0.6, ry);
+      if (dx * dx + dy * dy <= 1) ipSet(b, x, y, c);
+    }
+  }
+}
+function ipLine(b, x0, y0, x1, y1, c, thick = 1) {
+  const steps = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    if (thick <= 1) ipSet(b, x, y, c);
+    else ipFill(b, x - Math.floor((thick - 1) / 2), y, thick, 1, c);
+  }
+}
+/** Ramillete de hojas: elipse con ruido y luz arriba-izquierda. */
+function ipLeafCluster(b, cx, cy, r, ramp = IP_LEAF) {
+  const rx = r * 1.25, ry = r;
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / ry;
+      if (dx * dx + dy * dy > 1) continue;
+      const light = (-dx * 0.35 - dy * 0.6) + (ipHash(x * 1.7 + cx * 3.1, y * 1.3 + cy * 2.7) - 0.5) * 0.55;
+      const idx = Math.max(0, Math.min(ramp.length - 1, Math.round((light + 0.75) * (ramp.length - 1) * 0.58)));
+      ipSet(b, x, y, ramp[idx]);
+    }
+  }
+}
+/** Sombra ovalada en el piso, antes de pintar la planta. */
+function ipGroundShadow(ctx, cx, by, rx, u) {
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.beginPath();
+  ctx.ellipse(cx, by, rx * u, rx * u * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+/** Vuelca la grilla al canvas con contorno oscuro automático y sin costuras. */
+function ipPaint(ctx, b, x, y, s) {
+  const px = s / b.w;
+  const filled = (i, j) => i >= 0 && j >= 0 && i < b.w && j < b.h && b.d[j * b.w + i];
+  for (let j = 0; j < b.h; j++) {
+    for (let i = 0; i < b.w; i++) {
+      let c = b.d[j * b.w + i];
+      if (!c) {
+        if (!(filled(i - 1, j) || filled(i + 1, j) || filled(i, j - 1) || filled(i, j + 1)
+          || filled(i - 1, j - 1) || filled(i + 1, j - 1) || filled(i - 1, j + 1) || filled(i + 1, j + 1))) continue;
+        c = IP_OUTLINE;
+      }
+      const x0 = Math.round(x + i * px), x1 = Math.round(x + (i + 1) * px);
+      const y0 = Math.round(y + j * px), y1 = Math.round(y + (j + 1) * px);
+      if (x1 <= x0 || y1 <= y0) continue;
+      ctx.fillStyle = c;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+  }
+}
+
+/* --- Algodón: mata verde con cápsulas blancas --- */
+function ipCotton(b, stage) {
+  const stem = '#3d5a2b', stemD = '#28401f';
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 26, stemD);
+    ipLine(b, 15, 27, 12, 25, stem);
+    ipLine(b, 17, 27, 20, 25, stem);
+    ipEllipse(b, 12, 25, 1.6, 1.0, IP_LEAF[3]);
+    ipEllipse(b, 20, 25, 1.6, 1.0, IP_LEAF[2]);
+    ipSet(b, 16, 25, IP_LEAF[4]);
+    return;
+  }
+  const big = stage === 2;
+  const top = big ? 12 : 21;
+  ipLine(b, 16, 30, 16, top, stem, 2);
+  if (big) {
+    ipLine(b, 16, 26, 10, 20, stem);
+    ipLine(b, 16, 27, 22, 21, stem);
+    ipLine(b, 16, 22, 12, 16, stemD);
+    ipLine(b, 16, 22, 20, 16, stemD);
+  }
+  const leaves = big
+    ? [[8, 28, 3.2], [24, 28, 3.2], [10, 23, 2.8], [22, 23, 2.8], [13, 19, 2.4], [19, 19, 2.4], [16, 27, 2.6]]
+    : [[11, 28, 2.2], [21, 28, 2.2], [13, 24, 2.0], [19, 24, 2.0], [16, 22, 1.8]];
+  for (const [lx, ly, r] of leaves) ipLeafCluster(b, lx, ly, r, IP_LEAF);
+  const bolls = big ? [[9, 21], [16, 15], [23, 21], [13, 12], [20, 12]] : [];
+  for (const [bx, by] of bolls) {
+    ipEllipse(b, bx, by, 2.3, 2.2, '#cfcbb9');
+    ipEllipse(b, bx - 0.5, by - 0.5, 1.7, 1.6, '#f6f3e6');
+    ipSet(b, bx - 1, by - 1, '#ffffff');
+    ipSet(b, bx + 1, by + 1, '#bdb8a4');
+    ipSet(b, bx - 2, by + 1, '#9aa08f');
+  }
+  if (!big) { ipSet(b, 16, 20, '#8fae74'); ipSet(b, 15, 21, '#6f9358'); }
+}
+
+/* --- Lino: varas altas con flores azul-violeta --- */
+function ipFlax(b, stage) {
+  const stalk = '#4a7a3c', stalkD = '#2f5528';
+  const bloom = ['#2c3878', '#4a5cb0', '#7e92df', '#c0cff8'];
+  const blade = ['#1f4326', '#2d6132', '#3f7d3e', '#5a9b4c'];
+  if (stage === 0) {
+    for (const [x, h] of [[14, 3], [16, 4], [18, 3]]) ipLine(b, x, 30, x + (x - 16) * 0.2, 30 - h, blade[2]);
+    ipSet(b, 16, 26, bloom[2]);
+    return;
+  }
+  const big = stage === 2;
+  const tops = big
+    ? [[10, 13], [13, 9], [16, 7], [19, 9], [22, 13], [12, 17], [20, 17]]
+    : [[13, 21], [16, 19], [19, 21]];
+  for (const [tx, ty] of tops) {
+    ipLine(b, 16 + (tx - 16) * 0.35, 30, tx, ty, stalk, 1);
+    ipLine(b, 16 + (tx - 16) * 0.35 + 1, 29, tx + 1, ty + 1, stalkD, 1);
+    // hojas angostas a media altura
+    const my = Math.round((30 + ty) / 2);
+    const mx = Math.round(16 + (tx - 16) * 0.7);
+    ipLine(b, mx, my, mx - 2, my - 2, blade[2]);
+    ipLine(b, mx + 1, my + 2, mx + 3, my, blade[3]);
+    // flor: penacho azul
+    ipFill(b, tx - 1, ty - 1, 3, 3, bloom[2]);
+    ipSet(b, tx - 1, ty - 1, bloom[3]);
+    ipSet(b, tx + 1, ty + 1, bloom[0]);
+    ipSet(b, tx, ty - 2, bloom[3]);
+    ipSet(b, tx, ty + 1, bloom[1]);
+  }
+  // base de hojas
+  ipLeafCluster(b, 13, 28, big ? 2.4 : 1.9, blade);
+  ipLeafCluster(b, 19, 28, big ? 2.4 : 1.9, blade);
+  ipLeafCluster(b, 16, 29, big ? 2.0 : 1.6, blade);
+}
+
+/* --- Arbusto de bayas --- */
+function ipBerryBush(b, stage) {
+  const berry = ['#6b1519', '#b3241f', '#e4503a', '#ff8a6a'];
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 26, '#3d2a18');
+    ipLeafCluster(b, 13, 26, 1.6, IP_LEAF);
+    ipLeafCluster(b, 19, 26, 1.6, IP_LEAF);
+    ipLeafCluster(b, 16, 24, 1.7, IP_LEAF);
+    return;
+  }
+  const big = stage === 2;
+  ipLine(b, 16, 30, 16, 24, '#3d2a18', 2);
+  if (big) {
+    ipLine(b, 15, 27, 10, 23, '#3d2a18');
+    ipLine(b, 17, 27, 22, 23, '#3d2a18');
+  }
+  const r = big ? 4.4 : 3.0;
+  const blobs = big
+    ? [[16, 20, r], [10, 23, r * 0.8], [22, 23, r * 0.8], [13, 16, r * 0.72], [19, 16, r * 0.72]]
+    : [[16, 24, r], [12, 26, r * 0.7], [20, 26, r * 0.7]];
+  for (const [cx, cy, rr] of blobs) ipLeafCluster(b, cx, cy, rr, IP_LEAF);
+  if (big) {
+    const berries = [[10, 24], [14, 21], [18, 19], [21, 24], [16, 17], [12, 18], [20, 22], [15, 25]];
+    for (const [bx, by] of berries) {
+      ipSet(b, bx, by, berry[2]);
+      ipSet(b, bx + 1, by, berry[1]);
+      ipSet(b, bx, by - 1, berry[3]);
+      ipSet(b, bx + 1, by + 1, berry[0]);
+    }
+  } else {
+    for (const [bx, by] of [[14, 24], [18, 25]]) { ipSet(b, bx, by, '#9fbf7a'); ipSet(b, bx + 1, by, '#7da25e'); }
+  }
+}
+
+/* --- Juncos: manojo de hojas altas con espigas --- */
+function ipReeds(b, stage) {
+  const blade = ['#22381a', '#35521f', '#4d7028', '#6b8a36', '#8aa548'];
+  const cattail = ['#432a16', '#5e3c1f', '#7a502a', '#96663a'];
+  if (stage === 0) {
+    for (const [x, h, c] of [[14, 5, blade[2]], [16, 7, blade[3]], [18, 5, blade[2]]]) ipLine(b, x, 30, x, 30 - h, c);
+    return;
+  }
+  const big = stage === 2;
+  const stalks = big
+    ? [[9, 9, 0.8], [12, 6, 0.6], [15, 8, 0.5], [18, 5, 0.5], [21, 8, 0.7], [23, 12, 0.9], [13, 14, 0.3], [19, 15, 0.4]]
+    : [[12, 19, 0.5], [15, 17, 0.4], [18, 19, 0.5], [20, 22, 0.7]];
+  for (const [tx, ty, lean] of stalks) {
+    ipLine(b, 16, 30, tx, ty, blade[3]);
+    ipLine(b, 16 + 1, 29, tx + lean * 2, ty + 2, blade[1]);
+    ipLine(b, 16 - 1, 29, tx - lean * 2, ty + 3, blade[4]);
+    if (big && ty < 13) {
+      // espiga (cattail) en la punta
+      ipFill(b, tx - 1, ty, 2, 4, cattail[2]);
+      ipSet(b, tx - 1, ty, cattail[3]);
+      ipSet(b, tx, ty + 1, cattail[3]);
+      ipSet(b, tx, ty + 3, cattail[0]);
+    }
+  }
+  ipLeafCluster(b, 16, 29, big ? 2.2 : 1.7, blade);
+}
+
+/* --- Retoño y arbolito (el árbol maduro usa drawBigTree) --- */
+function ipSapling(b, stage) {
+  const bark = ['#2a1a10', '#52331c', '#6a4424', '#84582e'];
+  if (stage === 0) {
+    ipLine(b, 16, 30, 16, 25, bark[2]);
+    ipLine(b, 15, 26, 12, 24, bark[1]);
+    ipLine(b, 17, 26, 20, 24, bark[1]);
+    ipLeafCluster(b, 12, 23, 1.5, IP_LEAF);
+    ipLeafCluster(b, 20, 23, 1.5, IP_LEAF);
+    ipLeafCluster(b, 16, 23, 1.8, IP_LEAF);
+    return;
+  }
+  ipLine(b, 16, 30, 16, 21, bark[1], 3);
+  ipLine(b, 15, 30, 15, 21, bark[2], 1);
+  ipLine(b, 15, 24, 11, 21, bark[1]);
+  ipLine(b, 17, 24, 21, 21, bark[1]);
+  ipLeafCluster(b, 16, 17, 5.2, IP_LEAF);
+  ipLeafCluster(b, 11, 20, 3.6, IP_LEAF);
+  ipLeafCluster(b, 21, 20, 3.6, IP_LEAF);
+  ipLeafCluster(b, 16, 21, 3.8, IP_LEAF);
+}
+
+/**
+ * Planta del huerto de la isla. `kind`: algodon | lino | bayas | juncos | arbol;
+ * `stage`: 0 brote, 1 joven, 2 maduro.
+ */
+function drawIslandPlant(ctx, x, y, s, kind, stage = 0) {
+  const st = Math.max(0, Math.min(2, Math.floor(Number(stage) || 0)));
+  const b = ipBuf();
+  if (kind === 'algodon') ipCotton(b, st);
+  else if (kind === 'lino') ipFlax(b, st);
+  else if (kind === 'bayas') ipBerryBush(b, st);
+  else if (kind === 'juncos') ipReeds(b, st);
+  else if (kind === 'arbol') ipSapling(b, Math.min(1, st));
+  else return;
+  const u = iaUnit(s);
+  const cx = x + s * 0.5;
+  const by = y + s * 0.86;
+  const shadowRx = st >= 2 ? (kind === 'arbol' ? 4.4 : 3.6) : (st === 1 ? 2.4 : 1.6);
+  ipGroundShadow(ctx, cx, by, shadowRx, u);
+  ipPaint(ctx, b, x, y, s);
+}
+
+
 // === trophyArt.js ===
 
 // trophyArt.js — pixel art de la pared de trofeos de la isla (grilla lógica 32×32 por trofeo).
@@ -23851,6 +24313,17 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     if (prop === 'island_forge') drawIslandForge(ctx, x, y, s, frame);
     else if (prop === 'island_loom') drawIslandLoom(ctx, x, y, s, frame);
     else drawIslandTannery(ctx, x, y, s, frame);
+    return;
+  }
+  /* Huerto de la isla (fase 4): brote / joven / maduro de cada cultivo.
+     El árbol maduro usa el mismo dibujo que la vegetación del mundo. */
+  if (prop.indexOf('island_plant_') === 0) {
+    const rest = prop.slice('island_plant_'.length);
+    const cut = rest.lastIndexOf('_');
+    const kind = rest.slice(0, cut);
+    const stage = Number(rest.slice(cut + 1)) || 0;
+    if (kind === 'arbol' && stage >= 2) { drawBigTree(ctx, x, y, s, false); return; }
+    drawIslandPlant(ctx, x, y, s, kind, stage);
     return;
   }
   /* Trofeo colgado en la pared de la casa de la isla (fase 3) */
@@ -30025,7 +30498,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
   // Isla propia: mar abierto lejos de los pueblos, tiene precedencia sobre cualquier otro layout.
-  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0);
+  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes);
   const townLayout = islandLayout
     || (state.showFactions
       ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
@@ -30981,6 +31454,7 @@ const state = {
   // Modo construcción de la isla: qué herramienta y material están elegidos y qué casilla se apunta.
   buildMode: false,
   buildTool: 'floor',
+  buildSeed: null,
   buildMat: 0,
   buildTarget: null,
   buildTargetOk: true,
@@ -30995,7 +31469,7 @@ const state = {
 
 // Plano activo: el pueblo (con sus subterráneos) o una zona exclusiva de nivel alto (laberinto).
 function getActiveLayout(origin = state.localOrigin, lat = state.player.coord.lat, lon = state.player.coord.lon, sub = state.player.subFloor || 0) {
-  return getIslandLayout(state.island, origin, lat, lon, sub)
+  return getIslandLayout(state.island, origin, lat, lon, sub, state.totalMinutes)
     || getTownLayout(factionState.settlements, origin, lat, lon, sub)
     || getEndgameLayout(origin, lat, lon, sub);
 }
@@ -32284,8 +32758,10 @@ canvas.addEventListener('pointerdown', e => {
         state.buildTarget = { tx, ty };
         const bTool = state.buildTool || 'floor';
         state.buildTargetOk = bTool === 'demolish'
-          ? Boolean(getIslandCell(state.island, lx, ly))
-          : (isIslandBuildable(state.island, lx, ly) && islandCanPay(state.inventory.bag, buildToolCost(bTool)));
+          ? Boolean(getIslandCell(state.island, lx, ly) || islandPlantAt(state.island, lx, ly))
+          : bTool === 'plant'
+            ? (isIslandPlantable(state.island, lx, ly) && (Number(state.inventory.bag[buildSeedItem()]) || 0) > 0)
+            : (isIslandBuildable(state.island, lx, ly) && islandCanPay(state.inventory.bag, buildToolCost(bTool)));
         tryBuildAt(lx, ly);
         return;
       }
@@ -33121,9 +33597,14 @@ function openNpcModal(npc, feedback = null) {
 
   if (npc.id === 'npc_barquero') {
     if (isOnIsland()) {
-      descEl.textContent = '¿Ya te volvés? Te cruzo al muelle de Puerto Alba. Cuando quieras estar de nuevo en tu isla, te espero en el muelle o usá tu 🧿 piedra de retorno desde cualquier lugar.';
+      descEl.textContent = '¿Ya te volvés? Te cruzo al muelle de Puerto Alba. Cuando quieras estar de nuevo en tu isla, te espero en el muelle o usá tu 🧿 piedra de retorno desde cualquier lugar. También te traje semillas y retoños del continente para el huerto: plantalos con 🔨 → 🌱 Plantar y crecen con los días de juego.';
       actions = [
-        { label: '⛵ Volver a Puerto Alba', run: () => { travelFromIsland(); return { ok: true, closeModal: true }; } }
+        { label: '⛵ Volver a Puerto Alba', run: () => { travelFromIsland(); return { ok: true, closeModal: true }; } },
+        { label: '🌱 Comprar Semilla de Algodón — 8 💰', run: () => buyFromNpc(state.inventory, 'semilla_algodon', 8) },
+        { label: '🌱 Comprar Semilla de Lino — 8 💰', run: () => buyFromNpc(state.inventory, 'semilla_lino', 8) },
+        { label: '🌱 Comprar Semilla de Bayas — 6 💰', run: () => buyFromNpc(state.inventory, 'semilla_bayas', 6) },
+        { label: '🌱 Comprar Semilla de Junco — 6 💰', run: () => buyFromNpc(state.inventory, 'semilla_junco', 6) },
+        { label: '🌳 Comprar Retoño de Árbol — 16 💰', run: () => buyFromNpc(state.inventory, 'retono_arbol', 16) }
       ];
     } else {
       const visited = Boolean(state.island && state.island.visited);
@@ -34284,7 +34765,7 @@ function useReturnStone() {
 /* ───────────── Isla propia (hoja de ruta, sección D) ───────────── */
 function isOnIsland() {
   if (state.viewMode !== 'local') return false;
-  return Boolean(getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0));
+  return Boolean(getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes));
 }
 // La piedra de retorno sirve si hay campamento o isla (una vez visitada).
 function islandStoneActive() {
@@ -34427,10 +34908,17 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || !t.islandProp) continue;
+      if (!t || (!t.islandProp && !t.islandPlant)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandProp === 'fire') {
+      if (t.islandPlant && !t.islandProp) {
+        const crop = ISLAND_CROPS[t.islandPlant.k];
+        if (!crop) continue;
+        const st = t.islandPlant.stage;
+        best = st >= 2
+          ? { kind: 'island_harvest', lx: t.lx, ly: t.ly, icon: '🌾', title: `Cosechar ${crop.name.toLowerCase()} (maduro)` }
+          : { kind: 'island_plant_info', lx: t.lx, ly: t.ly, icon: crop.icon, title: `${crop.name} ${ISLAND_CROP_STAGE_NAMES[st]}: todavía crece` };
+      } else if (t.islandProp === 'fire') {
         const charges = getReturnStoneCharges(state.base.stone, state.totalMinutes, true);
         best = { kind: 'island_fire', icon: '🔥', title: `Fogata de tu isla: recargar la piedra de retorno (${charges}/${BASE_STONE_MAX_CHARGES})` };
       } else if (t.islandProp === 'chest') {
@@ -34451,6 +34939,32 @@ function getIslandContextAction(townLayout = null) {
 }
 function performIslandAction(act) {
   if (!act) return;
+  if (act.kind === 'island_harvest') {
+    const res = islandHarvestPlant(state.island, state.inventory.bag, act.lx, act.ly, state.totalMinutes);
+    if (res.msg) { showToast(res.msg); addLog(res.msg, res.ok ? 'info' : 'look'); }
+    if (res.ok) {
+      spawnFloatingText('🌾 Cosechado', '#a3e635');
+      const gotTxt = (res.got || []).map(([id, q]) => `+${q} ${(ITEMS[id] && ITEMS[id].icon) || '📦'} ${(ITEMS[id] && ITEMS[id].name) || id}`).join(' · ');
+      if (gotTxt) addLog(`Obtuviste ${gotTxt}.`, 'info');
+      persistGameQuietly();
+      renderInventoryUI();
+      renderBuildPanel();
+    }
+    render();
+    return;
+  }
+  if (act.kind === 'island_plant_info') {
+    const p = islandPlantAt(state.island, act.lx, act.ly);
+    const crop = p ? ISLAND_CROPS[p.k] : null;
+    if (crop) {
+      const st = islandPlantStageOf(p, state.totalMinutes);
+      const leftTxt = st.daysLeft < 1 ? `${st.daysLeft.toFixed(1)} días` : `${Math.ceil(st.daysLeft)} día${Math.ceil(st.daysLeft) === 1 ? '' : 's'}`;
+      const msg = `${crop.icon} ${crop.name}: ${ISLAND_CROP_STAGE_NAMES[st.stage]} · madura en ${leftTxt}`;
+      showToast(msg);
+      addLog(msg + '.', 'look');
+    }
+    return;
+  }
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
   if (act.kind === 'island_fire') {
@@ -34507,8 +35021,19 @@ const BUILD_TOOL_HELP = {
   forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
-  demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó.'
+  plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
+  demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
+// Semillas del huerto: cuántas hay en la mochila y cuál está elegida en la paleta.
+function buildSeedCount(bag) {
+  let n = 0;
+  for (const k of Object.keys(ISLAND_CROPS)) n += Math.floor(Number(bag[ISLAND_CROPS[k].seed]) || 0);
+  return n;
+}
+function buildSeedItem() {
+  const c = ISLAND_CROPS[state.buildSeed];
+  return c ? c.seed : null;
+}
 function buildCostLabel(cost) {
   return Object.entries(cost || {}).map(([id, q]) => `${(ITEMS[id] && ITEMS[id].icon) || '📦'}${q}`).join(' ');
 }
@@ -34551,6 +35076,12 @@ function setBuildMat(lv) {
   renderBuildPanel();
   render();
 }
+function setBuildSeed(k) {
+  if (!ISLAND_CROPS[k]) return;
+  state.buildSeed = k;
+  renderBuildPanel();
+  render();
+}
 function renderBuildPanel() {
   const panel = document.getElementById('buildPanel');
   if (!panel) return;
@@ -34564,15 +35095,40 @@ function renderBuildPanel() {
   }
   if (toolsEl) {
     toolsEl.innerHTML = ISLAND_TOOLS.map(t => {
-      const cost = buildToolCost(t.id);
-      const afford = t.id === 'demolish' ? true : islandCanPay(bag, cost);
-      const costTxt = t.id === 'demolish' ? '↩ 75%' : buildCostLabel(cost);
+      const isPlant = t.id === 'plant';
+      const cost = isPlant ? null : buildToolCost(t.id);
+      const seedTotal = isPlant ? buildSeedCount(bag) : 0;
+      const afford = t.id === 'demolish' ? true : (isPlant ? seedTotal > 0 : islandCanPay(bag, cost));
+      const costTxt = t.id === 'demolish' ? '↩ 75%' : (isPlant ? `${seedTotal} 🌱` : buildCostLabel(cost));
       return `<button type="button" class="build-tool${state.buildTool === t.id ? ' active' : ''}${afford ? '' : ' cant'}" data-build-tool="${t.id}" aria-pressed="${state.buildTool === t.id ? 'true' : 'false'}" title="${t.name}">
         <span class="build-tool-icon">${t.icon}</span>
         <span class="build-tool-name">${t.name}</span>
         <span class="build-tool-cost">${costTxt}</span>
       </button>`;
     }).join('');
+  }
+  const seedsEl = document.getElementById('buildSeeds');
+  if (seedsEl) {
+    const showSeeds = state.buildTool === 'plant';
+    seedsEl.classList.toggle('hidden', !showSeeds);
+    if (showSeeds) {
+      const keys = Object.keys(ISLAND_CROPS);
+      if (!state.buildSeed || !ISLAND_CROPS[state.buildSeed]) {
+        state.buildSeed = keys.find(k => (Number(bag[ISLAND_CROPS[k].seed]) || 0) > 0) || keys[0];
+      }
+      seedsEl.innerHTML = keys.map(k => {
+        const c = ISLAND_CROPS[k];
+        const n = Math.floor(Number(bag[c.seed]) || 0);
+        const sel = state.buildSeed === k;
+        const dTxt = c.days === 1 ? '1 día' : `${c.days} días`;
+        const dShort = `${String(c.days).replace('.', ',')} d`;
+        return `<button type="button" class="build-tool${sel ? ' active' : ''}${n > 0 ? '' : ' cant'}" data-build-seed="${k}" aria-pressed="${sel ? 'true' : 'false'}" title="${c.name} (madura en ${dTxt})">
+          <span class="build-tool-icon">${c.icon}</span>
+          <span class="build-tool-name">${c.short || c.name}</span>
+          <span class="build-tool-cost">${n} · ${dShort}</span>
+        </button>`;
+      }).join('');
+    }
   }
   if (countEl) countEl.textContent = `🪵${getItemCount(bag, 'madera')} 🪨${getItemCount(bag, 'piedra')} ⛓️${getItemCount(bag, 'acero_enano')} 🧵${getItemCount(bag, 'tela_algodon')}`;
   if (helpEl) helpEl.textContent = BUILD_TOOL_HELP[state.buildTool] || '';
@@ -34583,13 +35139,15 @@ function tryBuildAt(lx, ly) {
   const tool = state.buildTool || 'floor';
   const res = tool === 'demolish'
     ? islandDemolish(state.island, state.inventory.bag, lx, ly)
-    : islandBuild(state.island, state.inventory.bag, lx, ly, tool, state.buildMat);
+    : tool === 'plant'
+      ? islandPlantSeed(state.island, state.inventory.bag, lx, ly, buildSeedItem(), state.totalMinutes)
+      : islandBuild(state.island, state.inventory.bag, lx, ly, tool, state.buildMat);
   if (res && res.msg) {
     showToast(res.msg);
     addLog(res.msg, res.ok ? 'look' : 'warn');
   }
   if (res && res.ok) {
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : '🔨 Colocado', '#fde047');
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -34599,10 +35157,11 @@ function tryBuildAt(lx, ly) {
 const buildPanelEl = document.getElementById('buildPanel');
 if (buildPanelEl) {
   buildPanelEl.addEventListener('click', (e) => {
-    const t = e.target && e.target.closest ? e.target.closest('[data-build-tool],[data-build-mat],#btnCloseBuild') : null;
+    const t = e.target && e.target.closest ? e.target.closest('[data-build-tool],[data-build-mat],[data-build-seed],#btnCloseBuild') : null;
     if (!t) return;
     if (t.id === 'btnCloseBuild') { setBuildMode(false); return; }
     if (t.dataset.buildTool) { setBuildTool(t.dataset.buildTool); return; }
+    if (t.dataset.buildSeed) { setBuildSeed(t.dataset.buildSeed); return; }
     if (t.dataset.buildMat !== undefined) { setBuildMat(t.dataset.buildMat); }
   });
 }
@@ -36749,6 +37308,7 @@ function applySavedData(data) {
   state.island = sanitizeIslandState(data.island);
   state.buildMode = false;
   state.buildTool = 'floor';
+  state.buildSeed = null;
   state.buildMat = 0;
   state.buildTarget = null;
   state.buildTargetOk = true;

@@ -72,6 +72,8 @@ import {
   ISLAND_ANCHOR,
   ISLAND_CENTER,
   ISLAND_CHEST_SLOTS,
+  ISLAND_CROPS,
+  ISLAND_CROP_STAGE_NAMES,
   ISLAND_FURNITURE,
   ISLAND_INTERACT_RANGE,
   ISLAND_LAT,
@@ -89,6 +91,7 @@ import {
   getIslandLayout,
   getIslandTileOf,
   isIslandBuildable,
+  isIslandPlantable,
   islandBuild,
   islandCanPay,
   islandChestDeposit,
@@ -97,6 +100,10 @@ import {
   islandCost,
   islandDemolish,
   islandHangTrophy,
+  islandHarvestPlant,
+  islandPlantAt,
+  islandPlantSeed,
+  islandPlantStageOf,
   islandTrophyCount,
   islandUnhangTrophy,
   sanitizeIslandState
@@ -225,6 +232,7 @@ const state = {
   // Modo construcción de la isla: qué herramienta y material están elegidos y qué casilla se apunta.
   buildMode: false,
   buildTool: 'floor',
+  buildSeed: null,
   buildMat: 0,
   buildTarget: null,
   buildTargetOk: true,
@@ -239,7 +247,7 @@ const state = {
 
 // Plano activo: el pueblo (con sus subterráneos) o una zona exclusiva de nivel alto (laberinto).
 function getActiveLayout(origin = state.localOrigin, lat = state.player.coord.lat, lon = state.player.coord.lon, sub = state.player.subFloor || 0) {
-  return getIslandLayout(state.island, origin, lat, lon, sub)
+  return getIslandLayout(state.island, origin, lat, lon, sub, state.totalMinutes)
     || getTownLayout(factionState.settlements, origin, lat, lon, sub)
     || getEndgameLayout(origin, lat, lon, sub);
 }
@@ -1528,8 +1536,10 @@ canvas.addEventListener('pointerdown', e => {
         state.buildTarget = { tx, ty };
         const bTool = state.buildTool || 'floor';
         state.buildTargetOk = bTool === 'demolish'
-          ? Boolean(getIslandCell(state.island, lx, ly))
-          : (isIslandBuildable(state.island, lx, ly) && islandCanPay(state.inventory.bag, buildToolCost(bTool)));
+          ? Boolean(getIslandCell(state.island, lx, ly) || islandPlantAt(state.island, lx, ly))
+          : bTool === 'plant'
+            ? (isIslandPlantable(state.island, lx, ly) && (Number(state.inventory.bag[buildSeedItem()]) || 0) > 0)
+            : (isIslandBuildable(state.island, lx, ly) && islandCanPay(state.inventory.bag, buildToolCost(bTool)));
         tryBuildAt(lx, ly);
         return;
       }
@@ -2365,9 +2375,14 @@ function openNpcModal(npc, feedback = null) {
 
   if (npc.id === 'npc_barquero') {
     if (isOnIsland()) {
-      descEl.textContent = '¿Ya te volvés? Te cruzo al muelle de Puerto Alba. Cuando quieras estar de nuevo en tu isla, te espero en el muelle o usá tu 🧿 piedra de retorno desde cualquier lugar.';
+      descEl.textContent = '¿Ya te volvés? Te cruzo al muelle de Puerto Alba. Cuando quieras estar de nuevo en tu isla, te espero en el muelle o usá tu 🧿 piedra de retorno desde cualquier lugar. También te traje semillas y retoños del continente para el huerto: plantalos con 🔨 → 🌱 Plantar y crecen con los días de juego.';
       actions = [
-        { label: '⛵ Volver a Puerto Alba', run: () => { travelFromIsland(); return { ok: true, closeModal: true }; } }
+        { label: '⛵ Volver a Puerto Alba', run: () => { travelFromIsland(); return { ok: true, closeModal: true }; } },
+        { label: '🌱 Comprar Semilla de Algodón — 8 💰', run: () => buyFromNpc(state.inventory, 'semilla_algodon', 8) },
+        { label: '🌱 Comprar Semilla de Lino — 8 💰', run: () => buyFromNpc(state.inventory, 'semilla_lino', 8) },
+        { label: '🌱 Comprar Semilla de Bayas — 6 💰', run: () => buyFromNpc(state.inventory, 'semilla_bayas', 6) },
+        { label: '🌱 Comprar Semilla de Junco — 6 💰', run: () => buyFromNpc(state.inventory, 'semilla_junco', 6) },
+        { label: '🌳 Comprar Retoño de Árbol — 16 💰', run: () => buyFromNpc(state.inventory, 'retono_arbol', 16) }
       ];
     } else {
       const visited = Boolean(state.island && state.island.visited);
@@ -3528,7 +3543,7 @@ function useReturnStone() {
 /* ───────────── Isla propia (hoja de ruta, sección D) ───────────── */
 function isOnIsland() {
   if (state.viewMode !== 'local') return false;
-  return Boolean(getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0));
+  return Boolean(getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes));
 }
 // La piedra de retorno sirve si hay campamento o isla (una vez visitada).
 function islandStoneActive() {
@@ -3671,10 +3686,17 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || !t.islandProp) continue;
+      if (!t || (!t.islandProp && !t.islandPlant)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandProp === 'fire') {
+      if (t.islandPlant && !t.islandProp) {
+        const crop = ISLAND_CROPS[t.islandPlant.k];
+        if (!crop) continue;
+        const st = t.islandPlant.stage;
+        best = st >= 2
+          ? { kind: 'island_harvest', lx: t.lx, ly: t.ly, icon: '🌾', title: `Cosechar ${crop.name.toLowerCase()} (maduro)` }
+          : { kind: 'island_plant_info', lx: t.lx, ly: t.ly, icon: crop.icon, title: `${crop.name} ${ISLAND_CROP_STAGE_NAMES[st]}: todavía crece` };
+      } else if (t.islandProp === 'fire') {
         const charges = getReturnStoneCharges(state.base.stone, state.totalMinutes, true);
         best = { kind: 'island_fire', icon: '🔥', title: `Fogata de tu isla: recargar la piedra de retorno (${charges}/${BASE_STONE_MAX_CHARGES})` };
       } else if (t.islandProp === 'chest') {
@@ -3695,6 +3717,32 @@ function getIslandContextAction(townLayout = null) {
 }
 function performIslandAction(act) {
   if (!act) return;
+  if (act.kind === 'island_harvest') {
+    const res = islandHarvestPlant(state.island, state.inventory.bag, act.lx, act.ly, state.totalMinutes);
+    if (res.msg) { showToast(res.msg); addLog(res.msg, res.ok ? 'info' : 'look'); }
+    if (res.ok) {
+      spawnFloatingText('🌾 Cosechado', '#a3e635');
+      const gotTxt = (res.got || []).map(([id, q]) => `+${q} ${(ITEMS[id] && ITEMS[id].icon) || '📦'} ${(ITEMS[id] && ITEMS[id].name) || id}`).join(' · ');
+      if (gotTxt) addLog(`Obtuviste ${gotTxt}.`, 'info');
+      persistGameQuietly();
+      renderInventoryUI();
+      renderBuildPanel();
+    }
+    render();
+    return;
+  }
+  if (act.kind === 'island_plant_info') {
+    const p = islandPlantAt(state.island, act.lx, act.ly);
+    const crop = p ? ISLAND_CROPS[p.k] : null;
+    if (crop) {
+      const st = islandPlantStageOf(p, state.totalMinutes);
+      const leftTxt = st.daysLeft < 1 ? `${st.daysLeft.toFixed(1)} días` : `${Math.ceil(st.daysLeft)} día${Math.ceil(st.daysLeft) === 1 ? '' : 's'}`;
+      const msg = `${crop.icon} ${crop.name}: ${ISLAND_CROP_STAGE_NAMES[st.stage]} · madura en ${leftTxt}`;
+      showToast(msg);
+      addLog(msg + '.', 'look');
+    }
+    return;
+  }
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
   if (act.kind === 'island_fire') {
@@ -3751,8 +3799,19 @@ const BUILD_TOOL_HELP = {
   forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
-  demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó.'
+  plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
+  demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
+// Semillas del huerto: cuántas hay en la mochila y cuál está elegida en la paleta.
+function buildSeedCount(bag) {
+  let n = 0;
+  for (const k of Object.keys(ISLAND_CROPS)) n += Math.floor(Number(bag[ISLAND_CROPS[k].seed]) || 0);
+  return n;
+}
+function buildSeedItem() {
+  const c = ISLAND_CROPS[state.buildSeed];
+  return c ? c.seed : null;
+}
 function buildCostLabel(cost) {
   return Object.entries(cost || {}).map(([id, q]) => `${(ITEMS[id] && ITEMS[id].icon) || '📦'}${q}`).join(' ');
 }
@@ -3795,6 +3854,12 @@ function setBuildMat(lv) {
   renderBuildPanel();
   render();
 }
+function setBuildSeed(k) {
+  if (!ISLAND_CROPS[k]) return;
+  state.buildSeed = k;
+  renderBuildPanel();
+  render();
+}
 function renderBuildPanel() {
   const panel = document.getElementById('buildPanel');
   if (!panel) return;
@@ -3808,15 +3873,40 @@ function renderBuildPanel() {
   }
   if (toolsEl) {
     toolsEl.innerHTML = ISLAND_TOOLS.map(t => {
-      const cost = buildToolCost(t.id);
-      const afford = t.id === 'demolish' ? true : islandCanPay(bag, cost);
-      const costTxt = t.id === 'demolish' ? '↩ 75%' : buildCostLabel(cost);
+      const isPlant = t.id === 'plant';
+      const cost = isPlant ? null : buildToolCost(t.id);
+      const seedTotal = isPlant ? buildSeedCount(bag) : 0;
+      const afford = t.id === 'demolish' ? true : (isPlant ? seedTotal > 0 : islandCanPay(bag, cost));
+      const costTxt = t.id === 'demolish' ? '↩ 75%' : (isPlant ? `${seedTotal} 🌱` : buildCostLabel(cost));
       return `<button type="button" class="build-tool${state.buildTool === t.id ? ' active' : ''}${afford ? '' : ' cant'}" data-build-tool="${t.id}" aria-pressed="${state.buildTool === t.id ? 'true' : 'false'}" title="${t.name}">
         <span class="build-tool-icon">${t.icon}</span>
         <span class="build-tool-name">${t.name}</span>
         <span class="build-tool-cost">${costTxt}</span>
       </button>`;
     }).join('');
+  }
+  const seedsEl = document.getElementById('buildSeeds');
+  if (seedsEl) {
+    const showSeeds = state.buildTool === 'plant';
+    seedsEl.classList.toggle('hidden', !showSeeds);
+    if (showSeeds) {
+      const keys = Object.keys(ISLAND_CROPS);
+      if (!state.buildSeed || !ISLAND_CROPS[state.buildSeed]) {
+        state.buildSeed = keys.find(k => (Number(bag[ISLAND_CROPS[k].seed]) || 0) > 0) || keys[0];
+      }
+      seedsEl.innerHTML = keys.map(k => {
+        const c = ISLAND_CROPS[k];
+        const n = Math.floor(Number(bag[c.seed]) || 0);
+        const sel = state.buildSeed === k;
+        const dTxt = c.days === 1 ? '1 día' : `${c.days} días`;
+        const dShort = `${String(c.days).replace('.', ',')} d`;
+        return `<button type="button" class="build-tool${sel ? ' active' : ''}${n > 0 ? '' : ' cant'}" data-build-seed="${k}" aria-pressed="${sel ? 'true' : 'false'}" title="${c.name} (madura en ${dTxt})">
+          <span class="build-tool-icon">${c.icon}</span>
+          <span class="build-tool-name">${c.short || c.name}</span>
+          <span class="build-tool-cost">${n} · ${dShort}</span>
+        </button>`;
+      }).join('');
+    }
   }
   if (countEl) countEl.textContent = `🪵${getItemCount(bag, 'madera')} 🪨${getItemCount(bag, 'piedra')} ⛓️${getItemCount(bag, 'acero_enano')} 🧵${getItemCount(bag, 'tela_algodon')}`;
   if (helpEl) helpEl.textContent = BUILD_TOOL_HELP[state.buildTool] || '';
@@ -3827,13 +3917,15 @@ function tryBuildAt(lx, ly) {
   const tool = state.buildTool || 'floor';
   const res = tool === 'demolish'
     ? islandDemolish(state.island, state.inventory.bag, lx, ly)
-    : islandBuild(state.island, state.inventory.bag, lx, ly, tool, state.buildMat);
+    : tool === 'plant'
+      ? islandPlantSeed(state.island, state.inventory.bag, lx, ly, buildSeedItem(), state.totalMinutes)
+      : islandBuild(state.island, state.inventory.bag, lx, ly, tool, state.buildMat);
   if (res && res.msg) {
     showToast(res.msg);
     addLog(res.msg, res.ok ? 'look' : 'warn');
   }
   if (res && res.ok) {
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : '🔨 Colocado', '#fde047');
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -3843,10 +3935,11 @@ function tryBuildAt(lx, ly) {
 const buildPanelEl = document.getElementById('buildPanel');
 if (buildPanelEl) {
   buildPanelEl.addEventListener('click', (e) => {
-    const t = e.target && e.target.closest ? e.target.closest('[data-build-tool],[data-build-mat],#btnCloseBuild') : null;
+    const t = e.target && e.target.closest ? e.target.closest('[data-build-tool],[data-build-mat],[data-build-seed],#btnCloseBuild') : null;
     if (!t) return;
     if (t.id === 'btnCloseBuild') { setBuildMode(false); return; }
     if (t.dataset.buildTool) { setBuildTool(t.dataset.buildTool); return; }
+    if (t.dataset.buildSeed) { setBuildSeed(t.dataset.buildSeed); return; }
     if (t.dataset.buildMat !== undefined) { setBuildMat(t.dataset.buildMat); }
   });
 }
@@ -5993,6 +6086,7 @@ function applySavedData(data) {
   state.island = sanitizeIslandState(data.island);
   state.buildMode = false;
   state.buildTool = 'floor';
+  state.buildSeed = null;
   state.buildMat = 0;
   state.buildTarget = null;
   state.buildTargetOk = true;

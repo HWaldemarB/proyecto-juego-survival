@@ -148,10 +148,28 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
   - 🚩 **Estandarte de Grommash** (`estandarte_grommash`): Grommash (1.0).
 - **Arte**: `trophyArt.js` dibuja la pared de tablones, el gancho de hierro, la sombra y los 4 trofeos (32×32 lógicos, paleta del juego): ídolo de piedra con toro y musgo, cabeza de dragón roja con placa de roble, cuernos cruzados con corona dorada y cinta roja, y estandarte rojo con calavera orca.
 - **Persistencia**: `state.island.trophies` (arreglo de 8: id o `null`) viaja en el guardado y en exportar/importar; los guardados viejos sin `trophies` cargan con los 8 huecos vacíos. El tótem `atlas_completo.html` quedó sincronizado.
+**Hecho — ISLA PROPIA, fase 4: huerto, semillas y trasplante** (2026-12-29, `island.js` + `inventory.js` + `islandArt.js` + `spriteArt.js` + `main.js` + `localRenderer.js` + `index.html` + `css/styles.css`):
+- **Semillas y retoños** (`ITEMS`, categoría material): 🌱 Semilla de Algodón, Semilla de Lino, Semilla de Bayas, Semilla de Junco y 🌳 Retoño de Árbol. Salen del campo: al recolectar algodón, lino, arbustos de bayas o juncos hay 40 % de soltar 1 semilla de esa planta; al talar un árbol con hacha, 20 % de soltar 1 retoño.
+- **Néstor vende semillas** en el muelle de la isla (además del pasaje): Algodón 8, Lino 8, Bayas 6, Junco 6 y Retoño de Árbol 16 de oro. Se compran desde su diálogo como cualquier ítem.
+- **Plantar**: en la isla, la paleta 🔨 Construir suma la herramienta 🌱 **Plantar** y, debajo, una fila deslizable con las semillas que tenés en la mochila (ícono, nombre, cantidad y días que tarda). Se elige la semilla (auto-elige la primera con stock) y se toca una casilla de **pasto libre** del claro: tiene que ser pasto natural, sin piso, muro, mueble, planta ni agua. Cobra 1 semilla, avisa «🌱 Plantaste algodón (madura en 2 días)» y bloquea el paso (se cosecha o se arranca con ⛏️ Demoler).
+- **Crecimiento por días de juego** (etapas brote → joven → maduro): el estado de la planta guarda el día/minuto en que se plantó y la etapa se calcula con el reloj del juego: joven al 34 % de los días y madura al 100 %. No hace falta tener el juego abierto. Cada planta tiene 3 sprites pixel art propios por etapa (`islandArt.js`, 32×32) y el árbol maduro usa el árbol grande del juego.
+- **Tabla de cultivos**:
+
+| Cultivo | Semilla | Días | Cosecha (✋) | Semillas que devuelve | Extra |
+|---|---|---|---|---|---|
+| ☁️ Algodón | Semilla de Algodón | 2 | 3 algodón | 1–2 | — |
+| 🌾 Lino | Semilla de Lino | 2 | 3 lino | 1–2 | — |
+| 🫐 Arbusto de bayas | Semilla de Bayas | 2 | 3 bayas | 0–1 | rebrota a los 0,5 días (vuelve a joven, no hay que replantar) |
+| 🌿 Juncos | Semilla de Junco | 1,5 | 3 junco | 1–2 | — |
+| 🌳 Árbol | Retoño de Árbol | 5 | 4 madera + 2 ramitas | 0–1 retoño | tarda más y da madera |
+
+- **Cosechar**: junto a una planta madura aparece la acción ✋ «Cosechar … (maduro)»; da el botín, el registro («Obtuviste +3 ☁️ Algodón · +1 🌱 Semilla de Algodón»), un texto flotante «🌾 Cosechado» y borra la planta (salvo las bayas, que rebrotan). Si todavía crece, ✋ dice cuántos días le faltan.
+- **Arrancar**: ⛏️ Demoler arranca una planta del huerto y la saca (no devuelve la semilla). 🔨 Construir sobre una planta avisa «Ahí hay una planta del huerto: arrancala con ⛏️ Demoler antes de construir».
+- **Persistencia**: `state.island.plants` (clave `x,y` → `{k, t}` con la especie y el día/minuto de plantado) viaja en el guardado y en exportar/importar; los guardados viejos sin `plants` cargan sin errores y los datos corruptos se descartan uno por uno. El tótem `atlas_completo.html` quedó sincronizado.
 **Queda pendiente (fases siguientes):**
 1. ~~Forja, telar y curtiembre propias en la carpa~~ → reemplazado por la casa construible de la isla propia (ver «Idea nueva» abajo).
-    En la isla falta todavía **afuera**: el huerto (semillas/trasplante) y el corral/pasto para monturas.
-2. **Semillas y trasplante:** juntar semillas o plantas silvestres y trasplantarlas alrededor de la base (bosque, huerto de algodón/lino, hierbas), creciendo con los días de juego.
+    En la isla falta todavía **afuera**: el corral/pasto para monturas.
+2. ~~Semillas y trasplante~~ → **hecho** (fase 4 de la isla: huerto, semillas y trasplante, ver arriba). Queda como idea ampliarlo al campo abierto (plantar fuera de la isla) si hace falta.
 3. ~~Trofeos en la pared de la base~~ → **hecho** (fase 3 de la isla, ver arriba).
 4. **Hábitats de montura y cría en la base** (idea del usuario, 2026-12-27; ampliada 2026-12-28 con lo que sacamos de la guía de farming de Albion Online): poder construir hábitats o establos por tipo de montura (establo para caballos, corral, y a futuro una laguna artificial para monturas acuáticas), y que tener el hábitat correspondiente sea requisito para guardar o tener ciertas monturas. Lo que sumamos de Albion Online:
    - **Herbívoras vs. no herbívoras:** el corral de pasto sirve solo para monturas herbívoras (caballo, camello, etc.); las monturas que no son herbívoras (por ejemplo una araña gigante) necesitan un criadero aparte.
@@ -213,6 +231,6 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 ---
 
 ## 5. Idea de sesión siguiente
-Ya quedaron la nivelación por zonas, el envenenamiento y las **zonas exclusivas de nivel alto** (sección H: Montaña de Dragones, Laberinto de Minotauros y modo de prueba inmune). Seguimos por **capacidad y peso** (sistema tipo Tibia), después **más transporte y monturas**, y **base propia con trasplante de plantas**.
+Ya quedaron la nivelación por zonas, el envenenamiento, las **zonas exclusivas de nivel alto** (sección H: Montaña de Dragones, Laberinto de Minotauros y modo de prueba inmune) y la **isla propia** con sus cuatro fases (casa construible, estaciones de oficio, pared de trofeos y huerto con semillas y trasplante). Quedan como ideas: **capacidad y peso** (sistema tipo Tibia), **más transporte y monturas** (con doma compleja y compasión en la captura) y el **corral/hábitats de monturas y cría** en la isla.
 
 Cuando vuelvas, decime por cuál arrancamos.

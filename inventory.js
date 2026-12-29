@@ -60,6 +60,11 @@ export const ITEMS = {
   balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 },
   algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
   lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
+  semilla_algodon: { id: 'semilla_algodon', name: 'Semilla de Algodón', icon: '🌱', category: 'material', desc: 'Semilla para plantar algodón en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_lino: { id: 'semilla_lino', name: 'Semilla de Lino', icon: '🌱', category: 'material', desc: 'Semilla para plantar lino en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_bayas: { id: 'semilla_bayas', name: 'Semilla de Bayas', icon: '🌱', category: 'material', desc: 'Semilla de arbusto de bayas para tu huerto. Madura en 2 días y rebrota después de cada cosecha.', sellPrice: 2 },
+  semilla_junco: { id: 'semilla_junco', name: 'Semilla de Junco', icon: '🌱', category: 'material', desc: 'Semilla para plantar juncos en tu isla. Madura en 1,5 días de juego.', sellPrice: 2 },
+  retono_arbol: { id: 'retono_arbol', name: 'Retoño de Árbol', icon: '🌳', category: 'material', desc: 'Retoño para plantar un árbol en tu isla (🔨 → 🌱 Plantar). Tarda 5 días y da madera.', sellPrice: 6 },
   fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
   fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
   tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
@@ -1231,6 +1236,13 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     const lvl = player.trades[tradeKey]?.level || 1;
     return (lvl > 1 && Math.random() < Math.min(0.45, (lvl - 1) * 0.12)) ? 1 : 0;
   };
+  // Semillas para el huerto de la isla: al recolectar plantas silvestres a veces cae una.
+  const maybeSeedDrop = (bagRef, seedId, chance) => {
+    if (Math.random() >= chance) return '';
+    addItem(bagRef, seedId, 1);
+    const def = ITEMS[seedId];
+    return ` + 1 ${def ? def.icon : '🌱'} ${def ? def.name : seedId}`;
+  };
 
   if (TREE_FEATURES.has(f)) {
     if (hasAxe) {
@@ -1248,9 +1260,10 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
         addItem(inv.bag, 'corteza_tanino', 1);
         barkTxt = ' + 1 🍂 Corteza de Tanino';
       }
+      const sapTxt = maybeSeedDrop(inv.bag, 'retono_arbol', 0.2);
       if (player) grantTradeXp(player, 'logging', 5);
       const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (talado)';
-      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${barkTxt}${leftTxt}` };
+      return { ok: true, itemId: 'madera', qty, msg: `+${qty} 🪵 Madera${barkTxt}${sapTxt}${leftTxt}` };
     }
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'ramita', qty);
@@ -1316,9 +1329,10 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
   if (f === 'berryBush') {
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'bayas', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_bayas', 0.4);
     if (player) grantTradeXp(player, 'gathering', 3);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (arbusto vacío)';
-    return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${leftTxt}` };
+    return { ok: true, itemId: 'bayas', qty, msg: `+${qty} 🫐 Bayas${seedTxt}${leftTxt}` };
   }
   if (f === 'mushroom') {
     const qty = 1 + tradeBonus('gathering');
@@ -1329,22 +1343,25 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
   if (f === 'reeds') {
     const qty = 1 + tradeBonus('gathering');
     addItem(inv.bag, 'junco', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_junco', 0.4);
     if (player) grantTradeXp(player, 'gathering', 3);
-    return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos` };
+    return { ok: true, itemId: 'junco', qty, msg: `+${qty} 🌾 Juncos${seedTxt}` };
   }
   if (f === 'cotton') {
     const qty = 2 + tradeBonus('gathering');
     addItem(inv.bag, 'algodon', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_algodon', 0.4);
     if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (mata deshilachada)';
-    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${leftTxt}` };
+    return { ok: true, itemId: 'algodon', qty, msg: `+${qty} ☁️ Algodón${seedTxt}${leftTxt}` };
   }
   if (f === 'flax') {
     const qty = 2 + tradeBonus('gathering');
     addItem(inv.bag, 'lino', qty);
+    const seedTxt = maybeSeedDrop(inv.bag, 'semilla_lino', 0.4);
     if (player) grantTradeXp(player, 'gathering', 4);
     const leftTxt = nextUses > 0 ? ` (${nextUses} rest.)` : ' (tallos cortados)';
-    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${leftTxt}` };
+    return { ok: true, itemId: 'lino', qty, msg: `+${qty} 🌾 Lino${seedTxt}${leftTxt}` };
   }
 
   return { ok: false, msg: 'No hay nada para recolectar aquí' };
