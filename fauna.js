@@ -476,6 +476,27 @@ export const FAUNA_SPECIES = {
  *  still: no deambula (serpiente en emboscada, guardias orcos en su puesto)
  *  flee / fleeRadius / steps / stepMs / hideMs: huida de la fauna pasiva
  */
+/* Compasión en la captura con señuelos: cada intento fallido sobre la MISMA criatura
+   (mientras siga viva) suma CAPTURE_COMPASSION al siguiente intento, con el tope de 95 %.
+   Se guarda en el propio bicho (captureFails): si muere o es otra criatura, arranca de cero.
+   El porcentaje se desglosa para mostrarlo antes de gastar el señuelo y en el mensaje. */
+export const CAPTURE_COMPASSION = 0.1;
+export const CAPTURE_CHANCE_CAP = 0.95;
+export function captureChanceInfo(animal, def) {
+  if (!animal || !def) return { chance: 0, base: 0, hp: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, compPct: 0 };
+  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
+  const base = def.baseChance || 0.4;
+  const hp = (def.hpBonus || 0) * (1 - ratio);
+  const fails = Math.max(0, Math.floor(animal.captureFails || 0));
+  const comp = (def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * fails;
+  const raw = base + hp + comp;
+  const chance = Math.max(0.1, Math.min(CAPTURE_CHANCE_CAP, raw));
+  return {
+    chance, base, hp, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
+    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100), compPct: Math.round(comp * 100)
+  };
+}
+
 export const FAUNA_AI = {
   wild_horse: { kind: 'prey', flee: 'run', fleeRadius: 3.4, stepMs: 520, steps: 4 },
   deer: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
@@ -1574,7 +1595,7 @@ function thinkPreyFauna(a, ai, now, ctx, dist) {
   if (exhausted && a.aiState !== 'flee') {
     if (!a.exhaustedAt) {
       a.exhaustedAt = now;
-      setFaunaAlert(a, '😮‍💨 Agotado · usá el señuelo', '#fde68a', 1800, now);
+      setFaunaAlert(a, `😮‍💨 Agotado · 🪢 ${captureChanceInfo(a, capDef).pct}%`, '#fde68a', 2200, now);
     }
     a.nextMoveAt = Math.max(a.nextMoveAt || 0, now + 900);
     return;
@@ -1654,8 +1675,8 @@ function thinkFauna(state, a, now, ctx) {
       a.aggro = false;
       a.chargeUntil = 0;
       a.aiState = 'idle';
-      setFaunaAlert(a, '😮‍💨 Agotada · usá el señuelo', '#fde68a', 1800, now);
-      ctx.res.events.push({ type: 'exhausted', species: a.species, id: a.id, log: `😮‍💨 ${faunaName(a)} quedó agotada: es el momento de usar el señuelo.` });
+      setFaunaAlert(a, `😮‍💨 Agotada · 🪢 ${captureChanceInfo(a, capDef).pct}%`, '#fde68a', 2200, now);
+      ctx.res.events.push({ type: 'exhausted', species: a.species, id: a.id, log: `😮‍💨 ${faunaName(a)} quedó agotada: es el momento de usar el señuelo (${captureChanceInfo(a, capDef).pct}% de captura).` });
     }
     a.aggro = false;
     a.aiState = 'idle';

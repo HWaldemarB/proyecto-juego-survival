@@ -3037,7 +3037,7 @@ html, body {
       <p class="transfer-hint">Todas tus monturas en un solo lugar: silbá para llamar a una, montá, desmontá o guardala. Llamar es un silbido, así que sirve para cualquier criatura montable donde se pueda cabalgar.</p>
       <div id="mountStatusLine" class="base-status"></div>
       <div id="mountList" class="mount-list"></div>
-      <small class="base-hint">Se puede cabalgar en el campo y en las calles de los pueblos; en cuevas, subterráneos, edificios, el laberinto y la fortaleza orca no.</small>
+      <small class="base-hint">Se puede cabalgar en el campo y en las calles de los pueblos; en cuevas, subterráneos, edificios, el laberinto y la fortaleza orca no. Captura con señuelos: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</small>
       <div class="modal-footer">
         <button class="btn active" id="btnCloseMount">Cerrar</button>
       </div>
@@ -7077,12 +7077,19 @@ function getCaptureDef(speciesKey) {
   return sp && sp.capturable ? sp.capturable : null;
 }
 
-/* Chance de captura: base + bonus por lo herido que esté (hasta el 95%). */
+/* Chance de captura: base + bonus por lo herido que esté + compasión por intentos
+   fallidos previos sobre la misma criatura (tope 95 %). El desglose vive en fauna.js. */
 function captureChance(animal, def) {
-  if (!animal || !def) return 0;
-  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
-  const bonus = (def.hpBonus || 0) * (1 - ratio);
-  return Math.max(0.1, Math.min(0.95, (def.baseChance || 0.4) + bonus));
+  return captureChanceInfo(animal, def).chance;
+}
+
+/* Texto del desglose: «65% (base 40% + 15% por herida + 10% por intentos previos)». */
+function describeCaptureChance(info) {
+  if (!info || !info.pct) return '0%';
+  const parts = [`base ${info.basePct}%`, `${info.hpPct}% por herida`];
+  if (info.fails > 0) parts.push(`${info.compPct}% por intentos previos`);
+  const s = `${info.pct}% (${parts.join(' + ')}${info.capped ? ' · tope 95%' : ''})`;
+  return info.fails > 0 ? `${s} · ${info.fails} fallo${info.fails === 1 ? '' : 's'} previo${info.fails === 1 ? '' : 's'}` : s;
 }
 
 /* Intenta capturar: consume el señuelo siempre y la montura de cuero si sale bien. */
@@ -7098,14 +7105,22 @@ function attemptCapture(state, animal, def, roll = Math.random()) {
     const md = ITEMS[mountItem];
     return { ok: false, msg: `Necesitás ${md ? md.name : mountItem} para ensillar a la criatura si se deja domar.` };
   }
-  const chance = captureChance(animal, def);
+  const info = captureChanceInfo(animal, def);
+  const chance = info.chance;
   removeItem(state.inventory.bag, lureId, 1);
   if (roll < chance) {
     if (mountItem) removeItem(state.inventory.bag, mountItem, 1);
     const res = addCapturedMount(state, def.mount, state.player.x, state.player.y);
-    return { ok: true, captured: true, chance, mount: res.mount, msg: `🪢 ${lureDef.name} hizo efecto (${Math.round(chance * 100)}%): ${res.msg}` };
+    return { ok: true, captured: true, chance, info, pct: info.pct, mount: res.mount, msg: `🪢 ${lureDef.name} hizo efecto — ${describeCaptureChance(info)}: ${res.msg}` };
   }
-  return { ok: false, captured: false, chance, msg: `El ${lureDef.name} se rompió/esquivó (${Math.round(chance * 100)}% de chance). La criatura huye: curála de nuevo y probá otra vez.` };
+  // Falló: la compasión sube para el próximo intento sobre esta misma criatura.
+  animal.captureFails = (animal.captureFails || 0) + 1;
+  const next = captureChanceInfo(animal, def);
+  const compPct = Math.round((def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * 100);
+  return {
+    ok: false, captured: false, chance, info, pct: info.pct, fails: animal.captureFails, nextChance: next.chance, nextInfo: next,
+    msg: `El ${lureDef.name} se rompió/esquivó — ${describeCaptureChance(info)}. La criatura huye, pero con cada fallo se deja domar un poco más: el próximo intento sobre ella suma +${compPct}% (${animal.captureFails} fallo${animal.captureFails === 1 ? '' : 's'}; ahora ${next.pct}%).`
+  };
 }
 
 /* Instala una mejora en la montura activa. */
@@ -11953,6 +11968,27 @@ const FAUNA_SPECIES = {
  *  still: no deambula (serpiente en emboscada, guardias orcos en su puesto)
  *  flee / fleeRadius / steps / stepMs / hideMs: huida de la fauna pasiva
  */
+/* Compasión en la captura con señuelos: cada intento fallido sobre la MISMA criatura
+   (mientras siga viva) suma CAPTURE_COMPASSION al siguiente intento, con el tope de 95 %.
+   Se guarda en el propio bicho (captureFails): si muere o es otra criatura, arranca de cero.
+   El porcentaje se desglosa para mostrarlo antes de gastar el señuelo y en el mensaje. */
+const CAPTURE_COMPASSION = 0.1;
+const CAPTURE_CHANCE_CAP = 0.95;
+function captureChanceInfo(animal, def) {
+  if (!animal || !def) return { chance: 0, base: 0, hp: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, compPct: 0 };
+  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
+  const base = def.baseChance || 0.4;
+  const hp = (def.hpBonus || 0) * (1 - ratio);
+  const fails = Math.max(0, Math.floor(animal.captureFails || 0));
+  const comp = (def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * fails;
+  const raw = base + hp + comp;
+  const chance = Math.max(0.1, Math.min(CAPTURE_CHANCE_CAP, raw));
+  return {
+    chance, base, hp, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
+    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100), compPct: Math.round(comp * 100)
+  };
+}
+
 const FAUNA_AI = {
   wild_horse: { kind: 'prey', flee: 'run', fleeRadius: 3.4, stepMs: 520, steps: 4 },
   deer: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
@@ -13051,7 +13087,7 @@ function thinkPreyFauna(a, ai, now, ctx, dist) {
   if (exhausted && a.aiState !== 'flee') {
     if (!a.exhaustedAt) {
       a.exhaustedAt = now;
-      setFaunaAlert(a, '😮‍💨 Agotado · usá el señuelo', '#fde68a', 1800, now);
+      setFaunaAlert(a, `😮‍💨 Agotado · 🪢 ${captureChanceInfo(a, capDef).pct}%`, '#fde68a', 2200, now);
     }
     a.nextMoveAt = Math.max(a.nextMoveAt || 0, now + 900);
     return;
@@ -13131,8 +13167,8 @@ function thinkFauna(state, a, now, ctx) {
       a.aggro = false;
       a.chargeUntil = 0;
       a.aiState = 'idle';
-      setFaunaAlert(a, '😮‍💨 Agotada · usá el señuelo', '#fde68a', 1800, now);
-      ctx.res.events.push({ type: 'exhausted', species: a.species, id: a.id, log: `😮‍💨 ${faunaName(a)} quedó agotada: es el momento de usar el señuelo.` });
+      setFaunaAlert(a, `😮‍💨 Agotada · 🪢 ${captureChanceInfo(a, capDef).pct}%`, '#fde68a', 2200, now);
+      ctx.res.events.push({ type: 'exhausted', species: a.species, id: a.id, log: `😮‍💨 ${faunaName(a)} quedó agotada: es el momento de usar el señuelo (${captureChanceInfo(a, capDef).pct}% de captura).` });
     }
     a.aggro = false;
     a.aiState = 'idle';
@@ -35707,7 +35743,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba) o a un camello (sabana/desierto) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. Si el señuelo falla, la criatura se zafa y recupera fuerzas.'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto) o a una araña gigante (bosques oscuros y cuevas) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -35977,8 +36013,8 @@ function getMountContextAction(townLayout = null) {
   }
   if (best) {
     const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
-    const pct = Math.round(captureChance(best.animal, best.def) * 100);
-    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} (${pct}% de captura)` };
+    const info = captureChanceInfo(best.animal, best.def);
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`, pct: info.pct };
   }
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
@@ -36049,13 +36085,14 @@ function performMountAction(act, townLayout = null) {
         res.mount.tx = spot.tx;
         res.mount.ty = spot.ty;
       }
-      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'} domado!`, '#fde047');
+      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'}!`, '#fde047');
       addLog(res.msg, 'look');
       showToast(`¡Capturaste ${res.mount ? res.mount.name : 'la criatura'}!`);
     } else {
       // Falló el señuelo: la criatura se recompone (recupera vida) y sale disparada.
       a.hp = Math.min(a.maxHp, a.hp + Math.max(1, Math.round(a.maxHp * 0.3)));
       a.exhaustedAt = 0;
+      a.exhausted = false;
       if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) {
         const nowF = performance.now();
         a.aiState = 'flee';
@@ -36067,7 +36104,7 @@ function performMountAction(act, townLayout = null) {
       }
       spawnFloatingText('💨 Se zafó', '#fbbf24');
       addLog(res.msg, 'warn');
-      showToast('El señuelo falló: la criatura se zafó y recuperó fuerzas');
+      showToast(`El señuelo falló (${res.pct}%): se zafó, pero el próximo intento tiene más chance (${res.nextInfo ? res.nextInfo.pct : res.pct}%)`);
     }
     persistGameQuietly();
     renderInventoryUI();
@@ -36892,7 +36929,8 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>`;
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>
+      <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
   }
@@ -36911,7 +36949,7 @@ function renderMountModal() {
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
     const factor = getMountFactorFor(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
@@ -37529,7 +37567,13 @@ function updateTargetPill() {
     pill.classList.add('hidden');
     return;
   }
-  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
+  let capTxt = '';
+  const capDef = getCaptureDef(target.species);
+  if (capDef && target.hp > 0 && target.hp <= target.maxHp * (capDef.hpMaxRatio || 0.35)) {
+    const ci = captureChanceInfo(target, capDef);
+    capTxt = ` · 🪢 ${ci.pct}%${ci.fails > 0 ? ` (+${ci.compPct}%)` : ''}`;
+  }
+  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${capTxt}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
   pill.classList.remove('hidden');
 }
 

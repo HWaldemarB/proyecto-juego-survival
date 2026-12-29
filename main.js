@@ -14,7 +14,7 @@ import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
 import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
-import { FAUNA_SPECIES, captureFaunaAnimal, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, getVisibleFauna, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, spawnFaunaNear, updateFauna } from './fauna.js';
+import { FAUNA_SPECIES, captureChanceInfo, captureFaunaAnimal, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, getVisibleFauna, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, spawnFaunaNear, updateFauna } from './fauna.js';
 import {
   MOUNT_SPECS,
   MOUNT_UPGRADES,
@@ -23,7 +23,7 @@ import {
   buyStableHorse,
   callMount,
   canRideHere,
-  captureChance,
+  describeCaptureChance,
   createMountState,
   describeMountUpgrades,
   ensureMountState,
@@ -2990,7 +2990,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba) o a un camello (sabana/desierto) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. Si el señuelo falla, la criatura se zafa y recupera fuerzas.'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto) o a una araña gigante (bosques oscuros y cuevas) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -3260,8 +3260,8 @@ function getMountContextAction(townLayout = null) {
   }
   if (best) {
     const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
-    const pct = Math.round(captureChance(best.animal, best.def) * 100);
-    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} (${pct}% de captura)` };
+    const info = captureChanceInfo(best.animal, best.def);
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`, pct: info.pct };
   }
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
@@ -3332,13 +3332,14 @@ function performMountAction(act, townLayout = null) {
         res.mount.tx = spot.tx;
         res.mount.ty = spot.ty;
       }
-      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'} domado!`, '#fde047');
+      spawnFloatingText(`🪢 ¡${res.mount ? res.mount.name : 'Montura'}!`, '#fde047');
       addLog(res.msg, 'look');
       showToast(`¡Capturaste ${res.mount ? res.mount.name : 'la criatura'}!`);
     } else {
       // Falló el señuelo: la criatura se recompone (recupera vida) y sale disparada.
       a.hp = Math.min(a.maxHp, a.hp + Math.max(1, Math.round(a.maxHp * 0.3)));
       a.exhaustedAt = 0;
+      a.exhausted = false;
       if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) {
         const nowF = performance.now();
         a.aiState = 'flee';
@@ -3350,7 +3351,7 @@ function performMountAction(act, townLayout = null) {
       }
       spawnFloatingText('💨 Se zafó', '#fbbf24');
       addLog(res.msg, 'warn');
-      showToast('El señuelo falló: la criatura se zafó y recuperó fuerzas');
+      showToast(`El señuelo falló (${res.pct}%): se zafó, pero el próximo intento tiene más chance (${res.nextInfo ? res.nextInfo.pct : res.pct}%)`);
     }
     persistGameQuietly();
     renderInventoryUI();
@@ -4175,7 +4176,8 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>`;
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>
+      <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
   }
@@ -4194,7 +4196,7 @@ function renderMountModal() {
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
     const factor = getMountFactorFor(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
@@ -4812,7 +4814,13 @@ function updateTargetPill() {
     pill.classList.add('hidden');
     return;
   }
-  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
+  let capTxt = '';
+  const capDef = getCaptureDef(target.species);
+  if (capDef && target.hp > 0 && target.hp <= target.maxHp * (capDef.hpMaxRatio || 0.35)) {
+    const ci = captureChanceInfo(target, capDef);
+    capTxt = ` · 🪢 ${ci.pct}%${ci.fails > 0 ? ` (+${ci.compPct}%)` : ''}`;
+  }
+  txt.textContent = `🎯 ${faunaName(target)} · ❤️ ${target.hp}/${target.maxHp}${capTxt}${state.player.autoAttack ? ' · ⚔️ Auto' : ''}${state.player.chaseMode ? ' · 🔗' : ''}`;
   pill.classList.remove('hidden');
 }
 

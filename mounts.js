@@ -1,4 +1,4 @@
-import { FAUNA_SPECIES } from './fauna.js';
+import { FAUNA_SPECIES, CAPTURE_COMPASSION, captureChanceInfo } from './fauna.js';
 import { ITEMS, getItemCount, removeItem } from './inventory.js';
 import {
   islandCorralOf, islandDenOf, ISLAND_CORRAL_CAPACITY, ISLAND_DEN_CAPACITY, ISLAND_HABITAT_CAPACITY,
@@ -445,12 +445,19 @@ export function getCaptureDef(speciesKey) {
   return sp && sp.capturable ? sp.capturable : null;
 }
 
-/* Chance de captura: base + bonus por lo herido que esté (hasta el 95%). */
+/* Chance de captura: base + bonus por lo herido que esté + compasión por intentos
+   fallidos previos sobre la misma criatura (tope 95 %). El desglose vive en fauna.js. */
 export function captureChance(animal, def) {
-  if (!animal || !def) return 0;
-  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
-  const bonus = (def.hpBonus || 0) * (1 - ratio);
-  return Math.max(0.1, Math.min(0.95, (def.baseChance || 0.4) + bonus));
+  return captureChanceInfo(animal, def).chance;
+}
+
+/* Texto del desglose: «65% (base 40% + 15% por herida + 10% por intentos previos)». */
+export function describeCaptureChance(info) {
+  if (!info || !info.pct) return '0%';
+  const parts = [`base ${info.basePct}%`, `${info.hpPct}% por herida`];
+  if (info.fails > 0) parts.push(`${info.compPct}% por intentos previos`);
+  const s = `${info.pct}% (${parts.join(' + ')}${info.capped ? ' · tope 95%' : ''})`;
+  return info.fails > 0 ? `${s} · ${info.fails} fallo${info.fails === 1 ? '' : 's'} previo${info.fails === 1 ? '' : 's'}` : s;
 }
 
 /* Intenta capturar: consume el señuelo siempre y la montura de cuero si sale bien. */
@@ -466,14 +473,22 @@ export function attemptCapture(state, animal, def, roll = Math.random()) {
     const md = ITEMS[mountItem];
     return { ok: false, msg: `Necesitás ${md ? md.name : mountItem} para ensillar a la criatura si se deja domar.` };
   }
-  const chance = captureChance(animal, def);
+  const info = captureChanceInfo(animal, def);
+  const chance = info.chance;
   removeItem(state.inventory.bag, lureId, 1);
   if (roll < chance) {
     if (mountItem) removeItem(state.inventory.bag, mountItem, 1);
     const res = addCapturedMount(state, def.mount, state.player.x, state.player.y);
-    return { ok: true, captured: true, chance, mount: res.mount, msg: `🪢 ${lureDef.name} hizo efecto (${Math.round(chance * 100)}%): ${res.msg}` };
+    return { ok: true, captured: true, chance, info, pct: info.pct, mount: res.mount, msg: `🪢 ${lureDef.name} hizo efecto — ${describeCaptureChance(info)}: ${res.msg}` };
   }
-  return { ok: false, captured: false, chance, msg: `El ${lureDef.name} se rompió/esquivó (${Math.round(chance * 100)}% de chance). La criatura huye: curála de nuevo y probá otra vez.` };
+  // Falló: la compasión sube para el próximo intento sobre esta misma criatura.
+  animal.captureFails = (animal.captureFails || 0) + 1;
+  const next = captureChanceInfo(animal, def);
+  const compPct = Math.round((def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * 100);
+  return {
+    ok: false, captured: false, chance, info, pct: info.pct, fails: animal.captureFails, nextChance: next.chance, nextInfo: next,
+    msg: `El ${lureDef.name} se rompió/esquivó — ${describeCaptureChance(info)}. La criatura huye, pero con cada fallo se deja domar un poco más: el próximo intento sobre ella suma +${compPct}% (${animal.captureFails} fallo${animal.captureFails === 1 ? '' : 's'}; ahora ${next.pct}%).`
+  };
 }
 
 /* Instala una mejora en la montura activa. */
