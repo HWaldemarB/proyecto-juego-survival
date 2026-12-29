@@ -807,3 +807,222 @@ export function drawIslandPlant(ctx, x, y, s, kind, stage = 0) {
   ipGroundShadow(ctx, cx, by, shadowRx, u);
   ipPaint(ctx, b, x, y, s);
 }
+
+/* ─────────────────────── CORRAL DE PASTO (fase 5) ───────────────────────
+ * Cercado de madera de 3×3 con el centro en la casilla donde se armó:
+ *     tl  t  tr
+ *      l  c   r
+ *     bl  b  br
+ * Las 8 de borde dibujan el cerco (mismo estilo que el corral decorativo de Ramón:
+ * postes con remate, dos rieles, clavos de hierro) y se enganchan con los rieles de
+ * las vecinas (`nb` = [N, S, E, W] con el prop de cada una). La parte 'b' es el
+ * portón CERRADO (tablas, travesaños, bisagras y aldaba) para que se lea que no se
+ * entra; la 'c' es el interior: tierra pisoteada, comedero de agua y heno.
+ */
+function islCorralFence(part) {
+  return typeof part === 'string' && part.indexOf('island_corral_') === 0 && part !== 'island_corral_c';
+}
+
+/** Interior del corral (casilla central): pasto pisoteado, comedero de agua y heno. */
+function drawIslandCorralYard(ctx, x, y, s, u) {
+  const cx = x + s * 0.5;
+  ctx.save();
+  // Tierra pisoteada en el centro del patio
+  ctx.fillStyle = 'rgba(122, 86, 44, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(cx, y + s * 0.98, s * 0.36, s * 0.30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(122, 86, 44, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(cx - s * 0.14, y + s * 0.74, s * 0.16, s * 0.10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(176, 122, 66, 0.20)';
+  for (const [dx, dy] of [[-0.18, 1.04], [0.12, 0.92], [0.22, 1.16], [-0.06, 1.24], [0.02, 0.78]]) {
+    ctx.fillRect(Math.round(cx + dx * s), Math.round(y + dy * s), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.5)));
+  }
+  // Matas de pasto más verde
+  const tufts = [[-0.26, 0.58], [0.30, 0.62], [-0.24, 1.34], [0.28, 1.40], [0.02, 1.10]];
+  for (const [dx, dy] of tufts) {
+    const tx = cx + dx * s, ty = y + dy * s;
+    ctx.fillStyle = '#3f6b32';
+    ctx.fillRect(Math.round(tx - u * 0.7), Math.round(ty), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 1.1)));
+    ctx.fillRect(Math.round(tx + u * 0.2), Math.round(ty - u * 0.4), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 1.5)));
+    ctx.fillStyle = '#5d8a44';
+    ctx.fillRect(Math.round(tx - u * 0.2), Math.round(ty + u * 0.1), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 0.9)));
+  }
+
+  /* --- Comedero de agua (arriba a la izquierda del patio) --- */
+  const tw = 6.4 * u, th = 2.5 * u;
+  const tx0 = x + 0.9 * u, ty0 = y + 0.4 * u;
+  // Sombra y patas
+  ctx.fillStyle = 'rgba(10,8,6,.30)';
+  ctx.fillRect(Math.round(tx0 + u * 0.3), Math.round(ty0 + th - u * 0.2), Math.round(tw), Math.max(1, Math.round(u * 0.9)));
+  ctx.fillStyle = '#3f2713';
+  ctx.fillRect(Math.round(tx0 + u * 0.8), Math.round(ty0 + th - u * 0.6), Math.round(u * 1.1), Math.max(1, Math.round(u * 1.5)));
+  ctx.fillRect(Math.round(tx0 + tw - u * 1.9), Math.round(ty0 + th - u * 0.6), Math.round(u * 1.1), Math.max(1, Math.round(u * 1.5)));
+  // Cuerpo de duelas
+  ctx.fillStyle = '#3f2713';
+  ctx.fillRect(Math.round(tx0 - u * 0.4), Math.round(ty0 - u * 0.4), Math.round(tw + u * 0.8), Math.round(th + u * 0.8));
+  ctx.fillStyle = '#8b5a2b';
+  ctx.fillRect(Math.round(tx0), Math.round(ty0), Math.round(tw), Math.round(th));
+  ctx.fillStyle = '#b07a42';
+  ctx.fillRect(Math.round(tx0), Math.round(ty0), Math.round(tw), Math.max(1, Math.round(u * 0.45)));
+  ctx.fillStyle = '#5b3a1c';
+  for (const fx of [0.3, 0.7]) ctx.fillRect(Math.round(tx0 + tw * fx), Math.round(ty0 + u * 0.3), Math.max(1, Math.round(u * 0.35)), Math.round(th - u * 0.3));
+  // Agua adentro
+  ctx.fillStyle = '#2f6f8f';
+  ctx.fillRect(Math.round(tx0 + u * 0.5), Math.round(ty0 + u * 0.55), Math.round(tw - u * 1.0), Math.max(1, Math.round(u * 1.1)));
+  ctx.fillStyle = '#5fa8c4';
+  ctx.fillRect(Math.round(tx0 + u * 0.9), Math.round(ty0 + u * 0.7), Math.round(tw * 0.34), Math.max(1, Math.round(u * 0.35)));
+  ctx.fillStyle = '#bfe3ef';
+  ctx.fillRect(Math.round(tx0 + u * 1.2), Math.round(ty0 + u * 0.72), Math.max(1, Math.round(u * 0.9)), Math.max(1, Math.round(u * 0.3)));
+
+  /* --- Pila de heno (arriba a la derecha del patio) --- */
+  const hx = x + s - 6.6 * u, hy = y + 2.9 * u;
+  ctx.fillStyle = 'rgba(10,8,6,.28)';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.9 * u, hy + 0.1 * u, 3.2 * u, 0.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8a6320';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.8 * u, hy - 0.2 * u, 2.9 * u, 1.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#b8892e';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.6 * u, hy - 0.5 * u, 2.5 * u, 1.5 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d9a441';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.2 * u, hy - 0.9 * u, 1.7 * u, 0.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f0c96a';
+  ctx.fillRect(Math.round(hx + 1.1 * u), Math.round(hy - 1.35 * u), Math.round(1.8 * u), Math.max(1, Math.round(u * 0.4)));
+  // Briznas sueltas
+  ctx.fillStyle = '#d9a441';
+  ctx.fillRect(Math.round(hx + 0.4 * u), Math.round(hy - 0.2 * u), Math.max(1, Math.round(u * 1.4)), Math.max(1, Math.round(u * 0.3)));
+  ctx.fillRect(Math.round(hx + 4.9 * u), Math.round(hy + 0.1 * u), Math.max(1, Math.round(u * 1.2)), Math.max(1, Math.round(u * 0.3)));
+  ctx.restore();
+}
+
+/** Portón cerrado del corral (parte 'b'): postes, tablas verticales, travesaños, bisagras y aldaba. */
+function drawIslandCorralGate(ctx, x, y, s, u) {
+  const cx = x + s * 0.5;
+  const wood = '#8b5a2b', woodL = '#b07a42', woodD = '#5b3a1c', woodDD = '#3f2713';
+  const baseY = y + s * 0.82;
+  // Sombra al pie
+  ctx.fillStyle = 'rgba(10,8,6,.28)';
+  ctx.fillRect(Math.round(x + u * 0.6), Math.round(baseY - u * 0.4), Math.round(s - u * 1.2), Math.max(1, Math.round(u * 1.0)));
+
+  // Postes a los costados (más altos que el portón)
+  for (const px of [x + u * 0.15, x + s - u * 2.05]) {
+    ctx.fillStyle = woodDD; ctx.fillRect(Math.round(px), Math.round(baseY - u * 8.6), Math.round(u * 1.9), Math.round(u * 8.6));
+    ctx.fillStyle = wood; ctx.fillRect(Math.round(px + u * 0.3), Math.round(baseY - u * 8.3), Math.round(u * 1.2), Math.round(u * 8.3));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(px + u * 0.4), Math.round(baseY - u * 8.1), Math.round(u * 0.42), Math.round(u * 7.6));
+    ctx.fillStyle = woodD; ctx.fillRect(Math.round(px - u * 0.3), Math.round(baseY - u * 9.1), Math.round(u * 2.5), Math.max(1, Math.round(u * 0.7)));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(px - u * 0.1), Math.round(baseY - u * 8.95), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.3)));
+  }
+
+  // Hoja del portón: tablas verticales entre los postes
+  const gx0 = x + u * 2.0, gx1 = x + s - u * 2.1;
+  const gw = gx1 - gx0;
+  const topY = baseY - u * 6.9, gh = u * 6.6;
+  ctx.fillStyle = woodDD;
+  ctx.fillRect(Math.round(gx0 - u * 0.35), Math.round(topY - u * 0.35), Math.round(gw + u * 0.7), Math.round(gh + u * 0.7));
+  const planks = 5;
+  const pw = gw / planks;
+  for (let i = 0; i < planks; i++) {
+    const px = gx0 + i * pw;
+    ctx.fillStyle = i % 2 ? wood : '#96602c';
+    ctx.fillRect(Math.round(px + u * 0.12), Math.round(topY + u * 0.1), Math.round(pw - u * 0.24), Math.round(gh - u * 0.2));
+    ctx.fillStyle = woodL;
+    ctx.fillRect(Math.round(px + u * 0.22), Math.round(topY + u * 0.2), Math.max(1, Math.round(u * 0.34)), Math.round(gh - u * 0.6));
+    ctx.fillStyle = woodD;
+    ctx.fillRect(Math.round(px + pw - u * 0.5), Math.round(topY + u * 0.2), Math.max(1, Math.round(u * 0.26)), Math.round(gh - u * 0.5));
+  }
+  // Travesaños horizontales por delante de las tablas
+  for (const hy of [baseY - u * 5.7, baseY - u * 2.1]) {
+    ctx.fillStyle = woodDD; ctx.fillRect(Math.round(gx0 - u * 0.2), Math.round(hy - u * 0.1), Math.round(gw + u * 0.4), Math.round(u * 1.25));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(gx0), Math.round(hy), Math.round(gw), Math.max(1, Math.round(u * 0.75)));
+    ctx.fillStyle = '#d39a61'; ctx.fillRect(Math.round(gx0 + u * 0.2), Math.round(hy + u * 0.05), Math.round(gw - u * 0.4), Math.max(1, Math.round(u * 0.28)));
+  }
+  // Bisagras de hierro del lado izquierdo
+  for (const hy of [baseY - u * 5.4, baseY - u * 1.8]) {
+    ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(gx0 - u * 0.5), Math.round(hy), Math.round(u * 2.4), Math.round(u * 0.9));
+    ctx.fillStyle = '#94a3b8'; ctx.fillRect(Math.round(gx0 - u * 0.4), Math.round(hy + u * 0.1), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.32)));
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(Math.round(gx0 - u * 0.3), Math.round(hy + u * 0.14), Math.max(1, Math.round(u * 0.55)), Math.max(1, Math.round(u * 0.28)));
+  }
+  // Aldaba (cerrojo) del lado derecho: claro que está cerrado
+  const lx = gx1 - u * 1.5, ly = baseY - u * 4.1;
+  ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(lx - u * 0.6), Math.round(ly - u * 0.5), Math.round(u * 2.0), Math.round(u * 2.0));
+  ctx.fillStyle = '#94a3b8'; ctx.fillRect(Math.round(lx - u * 0.45), Math.round(ly - u * 0.35), Math.round(u * 1.7), Math.round(u * 1.7));
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(Math.round(lx - u * 0.3), Math.round(ly - u * 0.25), Math.round(u * 0.6), Math.round(u * 0.6));
+  ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(lx + u * 0.25), Math.round(ly + u * 0.05), Math.round(u * 0.75), Math.round(u * 0.75));
+  // Argolla colgando de la aldaba
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(Math.round(lx + u * 0.4), Math.round(ly + u * 0.8), Math.max(1, Math.round(u * 0.5)), Math.round(u * 1.2));
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(Math.round(lx + u * 0.55), Math.round(ly + u * 1.0), Math.max(1, Math.round(u * 0.2)), Math.round(u * 0.8));
+  // Remache en el centro del portón
+  ctx.fillStyle = '#9aa5b1';
+  ctx.fillRect(Math.round(cx - u * 0.4), Math.round(baseY - u * 3.3), Math.max(1, Math.round(u * 0.7)), Math.max(1, Math.round(u * 0.6)));
+}
+
+/**
+ * Corral de pasto de la isla (fase 5). `part`: tl t tr l c r bl b br.
+ * `nb`: [N, S, E, W] con el prop de cada casilla vecina (para los rieles del cerco).
+ */
+export function drawIslandCorral(ctx, x, y, s, part = 'c', nb = null) {
+  const u = iaUnit(s);
+  const cx = x + s * 0.5;
+  const wood = '#8b5a2b', woodL = '#b07a42', woodD = '#5b3a1c', woodDD = '#3f2713';
+  ctx.save();
+  if (part === 'c') { drawIslandCorralYard(ctx, x, y, s, u); ctx.restore(); return; }
+  if (part === 'b') { drawIslandCorralGate(ctx, x, y, s, u); ctx.restore(); return; }
+
+  const nN = islCorralFence(nb && nb[0]), nS = islCorralFence(nb && nb[1]);
+  const nE = islCorralFence(nb && nb[2]), nW = islCorralFence(nb && nb[3]);
+  const baseY = y + s * 0.82;
+
+  // Sombra al pie del cerco
+  ctx.fillStyle = 'rgba(10,8,6,.26)';
+  ctx.fillRect(Math.round(cx - u * 1.6), Math.round(baseY - u * 0.5), Math.round(u * 3.2), Math.max(1, Math.round(u * 0.9)));
+
+  // Rieles horizontales hacia las vecinas E/O
+  const railH = (x1, x2) => {
+    for (const h of [5.7, 3.1]) {
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h), Math.round(x2 - x1), Math.round(u * 1.45));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h + u * 0.15), Math.round(x2 - x1), Math.round(u * 1.0));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h + u * 0.2), Math.round(x2 - x1), Math.max(1, Math.round(u * 0.4)));
+    }
+  };
+  if (nE) railH(cx, x + s + u * 0.1);
+  if (nW) railH(x - u * 0.1, cx);
+
+  // Tramos verticales hacia las vecinas N/S (el cerco sigue en la fila de al lado)
+  for (const h of [5.7, 3.1]) {
+    if (nN) {
+      const hN = baseY - u * h - y;
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(y), Math.round(u * 2.1), Math.round(hN));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.8), Math.round(y), Math.round(u * 1.25), Math.round(hN));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.7), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.round(hN));
+    }
+    if (nS) {
+      const hS = y + s - (baseY - u * h);
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(baseY - u * h), Math.round(u * 2.1), Math.round(hS));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.8), Math.round(baseY - u * h), Math.round(u * 1.25), Math.round(hS));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.7), Math.round(baseY - u * h), Math.max(1, Math.round(u * 0.45)), Math.round(hS));
+    }
+  }
+
+  // Poste principal con remate
+  ctx.fillStyle = woodDD; ctx.fillRect(Math.round(cx - u * 1.25), Math.round(baseY - u * 8.4), Math.round(u * 2.5), Math.round(u * 8.4));
+  ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.9), Math.round(baseY - u * 8.2), Math.round(u * 1.55), Math.round(u * 8.2));
+  ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.75), Math.round(baseY - u * 8.0), Math.max(1, Math.round(u * 0.55)), Math.round(u * 7.4));
+  ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.6), Math.round(baseY - u * 8.9), Math.round(u * 3.2), Math.round(u * 0.75));
+  ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 1.4), Math.round(baseY - u * 8.75), Math.round(u * 2.8), Math.max(1, Math.round(u * 0.3)));
+  // Clavos de hierro
+  ctx.fillStyle = '#9aa5b1';
+  ctx.fillRect(Math.round(cx - u * 0.45), Math.round(baseY - u * 5.35), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.6)));
+  ctx.fillRect(Math.round(cx - u * 0.45), Math.round(baseY - u * 2.75), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.6)));
+  ctx.restore();
+}

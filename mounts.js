@@ -1,5 +1,6 @@
 import { FAUNA_SPECIES } from './fauna.js';
 import { ITEMS, getItemCount, removeItem } from './inventory.js';
+import { islandCorralOf, ISLAND_CORRAL_CAPACITY } from './island.js';
 
 /* ───────────────────────────────────────────────────────────────────────────
    MONTURAS (v1) — hoja de ruta, sección C
@@ -12,6 +13,10 @@ import { ITEMS, getItemCount, removeItem } from './inventory.js';
    - Cabalgando se avanza bastante más rápido (multiplicador de cadencia).
    - No se puede cabalgar en cuevas/subterráneos, laberintos, interiores de
      edificios ni en fortalezas cerradas.
+   - Corral de pasto (isla, fase 5): las monturas herbívoras se guardan en el
+     corral de la isla (`where: 'corral'`) si está armado y tiene lugar; si no,
+     vuelven a la caballeriza de Ramón. Las no herbívoras (a futuro, la araña
+     gigante) van a pedir un criadero: por ahora quedan en la caballeriza.
    ─────────────────────────────────────────────────────────────────────────── */
 
 export const MOUNT_SPECS = {
@@ -21,6 +26,7 @@ export const MOUNT_SPECS = {
     sprite: 'mount_horse',
     speedMult: 0.62,
     price: 120,
+    herbivore: true,
     desc: 'Caballo ensillado de la caballeriza de Puerto Alba. Paso firme y confiable (×1.61 de velocidad).'
   },
   wildhorse: {
@@ -29,6 +35,7 @@ export const MOUNT_SPECS = {
     sprite: 'mount_wildhorse',
     speedMult: 0.58,
     price: 0,
+    herbivore: true,
     desc: 'Caballo salvaje de la pradera, domado con lazo de cuero. Más liviano y rápido que el zaino (×1.72).'
   },
   camel: {
@@ -37,6 +44,7 @@ export const MOUNT_SPECS = {
     sprite: 'mount_camel',
     speedMult: 0.66,
     price: 0,
+    herbivore: true,
     desc: 'Camello errante del desierto, domado con cebo de grano. Aguanta el paso largo (×1.52).'
   }
 };
@@ -69,22 +77,23 @@ export function ensureMountState(state) {
   for (const m of ms.owned) {
     if (typeof m.id !== 'string') m.id = `m${ms.nextId++}`;
     if (!m.upgrades || typeof m.upgrades !== 'object') m.upgrades = {};
-    if (m.where !== 'stable' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
+    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
     if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
   }
   if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
-  // Solo puede haber UNA montura fuera de la caballeriza: la activa. Cualquier otra
-  // que haya quedado 'out'/'ridden' (por compras, capturas o guardados viejos) vuelve
-  // a la caballeriza, así no queda una montura vieja dibujada en el mapa.
+  // Solo puede haber UNA montura fuera: la activa. Cualquier otra que haya quedado
+  // 'out'/'ridden' (por compras, capturas o guardados viejos) vuelve a la caballeriza,
+  // así no queda una montura vieja dibujada en el mapa. Las que están en el corral
+  // ('corral') son guardadas, no activas: se quedan pastando.
   for (const m of ms.owned) {
-    if (m.id !== ms.activeId && m.where !== 'stable') {
+    if (m.id !== ms.activeId && (m.where === 'out' || m.where === 'ridden')) {
       m.where = 'stable';
       m.tx = null;
       m.ty = null;
     }
   }
   const active = ms.owned.find(m => m.id === ms.activeId);
-  if (!active || active.where === 'stable') {
+  if (!active || active.where === 'stable' || active.where === 'corral') {
     ms.activeId = null;
     ms.riding = false;
   } else if (active.where === 'ridden' && !ms.riding) {
@@ -93,13 +102,75 @@ export function ensureMountState(state) {
   if (ms.riding && !active) ms.riding = false;
   return ms;
 }
-/* Guarda la montura que está afuera (y desmonta si estaba montada). Devuelve la montura o null. */
+/* ---------- Corral de pasto (isla, fase 5) ---------- */
+/** ¿La montura es herbívora? (caballo zaino, caballo salvaje, camello: van al corral de pasto) */
+export function isHerbivoreMount(m) {
+  const spec = m && MOUNT_SPECS[m.kind];
+  return Boolean(spec && spec.herbivore);
+}
+/** Monturas guardadas pastando en el corral de la isla. */
+export function getCorralMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'corral');
+}
+/** Monturas que se pueden llamar con el silbido: caballeriza + corral. */
+export function getCallableMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral');
+}
+/**
+ * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'stable', reason }.
+ * `reason`: '' (va al corral), 'no-corral' (no hay corral en la isla), 'full' (corral lleno),
+ * 'no-herbivore' (necesita criadero: por ahora va a la caballeriza).
+ */
+export function getMountStoreDest(state, m) {
+  ensureMountState(state);
+  const herb = isHerbivoreMount(m);
+  const corral = islandCorralOf(state.island);
+  if (!herb) return { dest: 'stable', reason: corral ? 'no-herbivore' : 'no-corral-no-herb' };
+  if (!corral) return { dest: 'stable', reason: 'no-corral' };
+  const inCorral = state.mounts.owned.filter(o => o.where === 'corral' && (!m || o.id !== m.id)).length;
+  if (inCorral >= ISLAND_CORRAL_CAPACITY) return { dest: 'stable', reason: 'full' };
+  return { dest: 'corral', reason: '' };
+}
+/** Guardados viejos o corral demolido: las monturas en el corral vuelven a la caballeriza. */
+export function normalizeCorralMounts(state) {
+  if (!state) return 0;
+  ensureMountState(state);
+  const corral = islandCorralOf(state.island);
+  let moved = 0;
+  let n = 0;
+  for (const m of state.mounts.owned) {
+    if (m.where !== 'corral') continue;
+    if (!corral || !isHerbivoreMount(m) || n >= ISLAND_CORRAL_CAPACITY) {
+      m.where = 'stable';
+      moved++;
+    } else {
+      n++;
+    }
+  }
+  return moved;
+}
+/** Al demoler el corral: todas las monturas guardadas ahí vuelven a la caballeriza. */
+export function sendCorralMountsToStable(state) {
+  if (!state) return { moved: 0, names: [] };
+  ensureMountState(state);
+  const names = [];
+  for (const m of state.mounts.owned) {
+    if (m.where === 'corral') { m.where = 'stable'; names.push(m.name); }
+  }
+  return { moved: names.length, names };
+}
+
+/* Guarda la montura que está afuera (y desmonta si estaba montada). Va al corral de
+   pasto si es herbívora y hay lugar; si no, a la caballeriza. Devuelve la montura o null. */
 export function parkActiveMount(state) {
   ensureMountState(state);
   const cur = getActiveMount(state);
   if (!cur) return null;
+  const { dest } = getMountStoreDest(state, cur);
   state.mounts.riding = false;
-  cur.where = 'stable';
+  cur.where = dest;
   cur.tx = null;
   cur.ty = null;
   state.mounts.activeId = null;
@@ -226,12 +297,26 @@ export function buyStableHorse(state, layout = null) {
   return { ok: true, msg: `Compraste el ${m.name} por ${spec.price} 💰. Quedó ensillado al lado tuyo: tocá «🐎 Montar a ${m.name} ahora» acá abajo, o la píldora 🐎 de arriba, para subirte.`, mount: m };
 }
 
-/* Guarda la montura activa en la caballeriza. */
+/* Guarda la montura activa: al corral de pasto de la isla si corresponde, o a la caballeriza. */
 export function storeActiveMount(state) {
   ensureMountState(state);
-  const m = parkActiveMount(state);
-  if (!m) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
-  return { ok: true, msg: `Silbás y ${m.name} vuelve a la caballeriza. Podés llamarlo cuando lo necesites.` };
+  const cur = getActiveMount(state);
+  if (!cur) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
+  const { dest, reason } = getMountStoreDest(state, cur);
+  parkActiveMount(state);
+  if (dest === 'corral') {
+    return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu corral de pasto en la isla: se queda pastando con los tuyos.` };
+  }
+  if (reason === 'full') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas.` };
+  }
+  if (reason === 'no-herbivore' || reason === 'no-corral-no-herb') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: no es herbívora y va a necesitar un criadero (próximamente).` };
+  }
+  if (reason === 'no-corral') {
+    return { ok: true, dest, reason, msg: `Necesitás un corral en tu isla para guardar a ${cur.name} ahí (🔨 → 🐴 Corral). Por ahora vuelve a la caballeriza de Ramón.` };
+  }
+  return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón. Podés llamarlo cuando lo necesites.` };
 }
 
 /* Llama a una montura guardada: sale al lado del jugador. Si había otra afuera
@@ -239,12 +324,17 @@ export function storeActiveMount(state) {
    es un solo toque. Devuelve { ok, msg, mount, prev }. */
 export function callMount(state, id = null, layout = null) {
   ensureMountState(state);
-  const stored = getStoredMounts(state);
+  const stored = getCallableMounts(state);
   const m = id ? stored.find(o => o.id === id) : stored[0];
-  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza.' };
+  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza ni en tu corral.' };
   const cur = getActiveMount(state);
   if (cur && cur.id === m.id) return { ok: false, msg: `${m.name} ya está afuera, a tu lado.` };
-  const prev = cur ? parkActiveMount(state) : null;
+  const fromCorral = m.where === 'corral';
+  let prev = null, prevDest = null;
+  if (cur) {
+    prevDest = getMountStoreDest(state, cur).dest;
+    prev = parkActiveMount(state);
+  }
   const spot = findMountSpotNear(state, layout);
   m.where = 'out';
   m.tx = spot.tx;
@@ -252,10 +342,12 @@ export function callMount(state, id = null, layout = null) {
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
   const hint = `Tocá la píldora 🐎 de arriba (o 🐎 Monturas) para subirte.`;
+  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : 'viene al galope';
   if (prev) {
-    return { ok: true, msg: `Silbás: ${prev.name} vuelve a la caballeriza y ${m.name} viene al galope. ${hint}`, mount: m, prev };
+    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : 'vuelve a la caballeriza';
+    return { ok: true, msg: `Silbás: ${prev.name} ${prevTxt} y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev };
   }
-  return { ok: true, msg: `Silbás y ${m.name} viene al galope hasta tu lado. ${hint}`, mount: m, prev: null };
+  return { ok: true, msg: `Silbás y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev: null };
 }
 
 /* Registra una criatura capturada como montura nueva, ya ensillada. */
@@ -335,7 +427,8 @@ export function stableMountOnTravel(state) {
   state.mounts.riding = false;
   const active = getActiveMount(state);
   if (!active) return null;
-  active.where = 'stable';
+  const { dest } = getMountStoreDest(state, active);
+  active.where = dest;
   active.tx = null;
   active.ty = null;
   state.mounts.activeId = null;
@@ -345,8 +438,12 @@ export function mountStatusText(state) {
   ensureMountState(state);
   const active = getActiveMount(state);
   if (!active) {
-    const stored = getStoredMounts(state);
-    if (stored.length) return { state: 'stored', mount: stored[0], text: `🏠 ${stored[0].name} en caballeriza · tocá para llamar` };
+    const stored = getCallableMounts(state);
+    if (stored.length) {
+      const m = stored[0];
+      if (m.where === 'corral') return { state: 'stored', mount: m, text: `🏝️ ${m.name} en tu corral · tocá para llamar` };
+      return { state: 'stored', mount: m, text: `🏠 ${m.name} en caballeriza · tocá para llamar` };
+    }
     return null;
   }
   if (state.mounts.riding) {

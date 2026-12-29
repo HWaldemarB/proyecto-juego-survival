@@ -62,7 +62,10 @@ export const ISLAND_FURNITURE = {
   /* Estaciones de oficio (fase 2): cada una abre el Crafteo filtrado a su oficio. */
   forge: { icon: '⚒️', name: 'Forja', prop: 'island_forge', trade: 'smithing', tradeName: 'Herrería', cost: { piedra: 6, madera: 4, lingote_hierro: 2 } },
   loom: { icon: '🧵', name: 'Telar', prop: 'island_loom', trade: 'textil', tradeName: 'Textil', cost: { madera: 6, tela_algodon: 3, piedra: 1 } },
-  tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } }
+  tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } },
+  /* Corral de pasto (fase 5): cercado de 3×3 donde pastan las monturas herbívoras guardadas.
+     No necesita piso (`ground: true`): va directo sobre el pasto del claro. */
+  corral: { icon: '🐴', name: 'Corral de pasto', prop: 'island_corral', ground: true, cost: { madera: 8, piedra: 2, cuero_curtido: 2 } }
 };
 /** Oficio que atiende cada estación (por id de mueble). */
 export const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
@@ -77,6 +80,11 @@ export const ISLAND_TROPHY_NAMES = {
   cuernos_rey_minotauro: 'Cuernos del Rey Minotauro',
   estandarte_grommash: 'Estandarte de Grommash',
 };
+/* Corral de pasto (fase 5): ocupa 3×3 casillas con centro en la casilla donde se arma.
+   `ISLAND_CORRAL_PARTS` es la planta: tl t tr / l c r / bl b br ('b' es el portón, cerrado). */
+export const ISLAND_CORRAL_SIZE = 3;
+export const ISLAND_CORRAL_CAPACITY = 3;
+export const ISLAND_CORRAL_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 export const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -88,6 +96,7 @@ export const ISLAND_TOOLS = [
   { id: 'forge', name: 'Forja', icon: '⚒️' },
   { id: 'loom', name: 'Telar', icon: '🧵' },
   { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
+  { id: 'corral', name: 'Corral', icon: '🐴' },
   { id: 'plant', name: 'Plantar', icon: '🌱' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
@@ -141,6 +150,7 @@ export function isIslandPlantable(island, lx, ly) {
   if (getIslandCell(island, lx, ly)) return false;
   if (islandDecor(lx, ly, 'grass')) return false;
   if (islandPlantAt(island, lx, ly)) return false;
+  if (islandCorralPartAt(island, lx, ly)) return false;
   return true;
 }
 
@@ -157,6 +167,7 @@ export function islandPlantSeed(island, bag, lx, ly, seedId, nowMinutes) {
   if (getIslandCell(island, lx, ly)) return { ok: false, msg: 'Ahí hay piso, pared o mueble: plantá en pasto libre' };
   if (islandDecor(lx, ly, 'grass')) return { ok: false, msg: 'Ahí hay un árbol o arbusto del lugar: elegí otra casilla de pasto' };
   if (islandPlantAt(island, lx, ly)) return { ok: false, msg: 'Ahí ya hay una planta: cosechala o arrancala con ⛏️ Demoler' };
+  if (islandCorralPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu corral de pasto: plantá en otra casilla de pasto' };
   const have = Math.floor(Number(bag && bag[seedId]) || 0);
   if (have < 1) {
     return { ok: false, msg: crop.tree ? 'No te queda ningún retoño de árbol' : `No te queda ninguna semilla de ${crop.name.toLowerCase()}` };
@@ -282,10 +293,10 @@ function sanitizeIslandCell(raw) {
     cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
     if (cell.wl > cell.f) cell.wl = cell.f;
   } else if (typeof raw.m === 'string' && Object.prototype.hasOwnProperty.call(ISLAND_FURNITURE, raw.m)) {
-    if (cell.f === undefined) return null;
+    if (cell.f === undefined && raw.m !== 'corral') return null;
     cell.m = raw.m;
   }
-  if (cell.f === undefined) return null;
+  if (cell.f === undefined && cell.m === undefined) return null;
   return cell;
 }
 
@@ -323,6 +334,16 @@ export function sanitizeIslandState(raw) {
   for (let i = 0; i < ISLAND_TROPHY_SLOTS; i++) {
     const id = trRaw[i];
     isl.trophies[i] = typeof id === 'string' && ISLAND_TROPHY_IDS.includes(id) ? id : null;
+  }
+  // Corral de pasto (fase 5): tiene que ser uno solo, con el 3×3 de pasto dentro del claro.
+  let corralVisto = false;
+  for (const key of Object.keys(isl.cells)) {
+    const c = isl.cells[key];
+    if (!c || c.m !== 'corral') continue;
+    const cm = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    const lx = cm ? Number(cm[1]) : -1, ly = cm ? Number(cm[2]) : -1;
+    if (corralVisto || !cm || !islandCorralAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
+    corralVisto = true;
   }
   // Huerto (fase 4): plantas del jugador. Guardados viejos sin `plants` quedan con el huerto vacío.
   const plantsRaw = raw.plants && typeof raw.plants === 'object' ? raw.plants : {};
@@ -433,6 +454,68 @@ export function islandCountFurniture(island, type) {
   return n;
 }
 
+/* ---------- Corral de pasto (fase 5) ---------- */
+/** Busca el corral construido. Devuelve { lx, ly } (casilla central) o null. */
+export function islandCorralOf(island) {
+  const cells = (island && island.cells) || {};
+  for (const key of Object.keys(cells)) {
+    const c = cells[key];
+    if (!c || c.del || c.m !== 'corral') continue;
+    const m = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (m) return { lx: Number(m[1]), ly: Number(m[2]) };
+  }
+  return null;
+}
+/** ¿La casilla es parte del corral? Devuelve la parte (tl, t, tr, l, c, r, bl, b, br) o null. */
+export function islandCorralPartAt(island, lx, ly) {
+  const c = islandCorralOf(island);
+  if (!c) return null;
+  const dx = lx - c.lx, dy = ly - c.ly;
+  if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return null;
+  return ISLAND_CORRAL_PARTS[(dy + 1) * 3 + (dx + 1)];
+}
+/** El 3×3 con centro en (lx, ly) es todo pasto del claro edificable. */
+function islandCorralAreaValid(lx, ly) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (islandBaseKind(lx + dx, ly + dy) !== 'grass') return false;
+      if (!isIslandInBuildZone(lx + dx, ly + dy)) return false;
+    }
+  }
+  return true;
+}
+/** Motivo por el que el corral no se puede armar centrado en (lx, ly), o null si se puede. */
+function islandCorralBlockReason(island, lx, ly) {
+  if (!islandCorralAreaValid(lx, ly)) return 'El corral ocupa 3×3 casillas de pasto dentro del claro: ahí no entra';
+  let planta = false, celda = false, deco = false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = lx + dx, y = ly + dy;
+      if (getIslandCell(island, x, y)) celda = true;
+      if (islandPlantAt(island, x, y)) planta = true;
+      if (islandDecor(x, y, 'grass')) deco = true;
+    }
+  }
+  if (celda) return 'El corral necesita 3×3 de pasto libre: hay algo construido en esas casillas';
+  if (planta) return 'El corral necesita 3×3 de pasto libre: hay plantas del huerto ahí (arrancalas con ⛏️ Demoler)';
+  if (deco) return 'El corral necesita 3×3 de pasto libre: hay árboles o arbustos del lugar';
+  return null;
+}
+function islandBuildCorral(island, bag, lx, ly) {
+  const furn = ISLAND_FURNITURE.corral;
+  if (islandCorralOf(island)) return { ok: false, msg: 'Ya tenés un corral de pasto en la isla: podés tener uno solo' };
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: el corral va en el pasto de la isla' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: el corral va en el pasto del claro' };
+  const why = islandCorralBlockReason(island, lx, ly);
+  if (why) return { ok: false, msg: why };
+  if (!islandCanPay(bag, furn.cost)) return { ok: false, msg: `Te falta material para el corral: necesitás ${islandCostText(furn.cost)}` };
+  islandPay(bag, furn.cost);
+  islandSetCell(island, lx, ly, { m: 'corral' });
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, msg: `🐴 Armaste el corral de pasto (${islandCostText(furn.cost)}): 3×3 en el claro, ahí pastan tus monturas herbívoras`, spent: furn.cost, corral: true };
+}
+
 /** ¿Se puede construir en esta casilla? (zona edificable, pasto, sin decoración) */
 export function isIslandBuildable(island, lx, ly) {
   const kind = islandBaseKind(lx, ly);
@@ -501,7 +584,7 @@ function islandSetCell(island, lx, ly, cell) {
   if (typeof cell.f === 'number') clean.f = cell.f;
   if (cell.w) { clean.w = cell.w; clean.wl = typeof cell.wl === 'number' ? cell.wl : 0; }
   if (cell.m) clean.m = cell.m;
-  if (clean.f === undefined) { island.cells[key] = { del: true }; return; }
+  if (clean.f === undefined && !clean.m) { island.cells[key] = { del: true }; return; }
   island.cells[key] = clean;
 }
 
@@ -521,6 +604,10 @@ export function islandBuild(island, bag, lx, ly, tool, level = 0) {
   const furn = ISLAND_FURNITURE[tool];
   if (!furn && !ISLAND_COSTS[tool]) return { ok: false, msg: 'Esa pieza no existe' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: construí en el pasto de la isla' };
+  if (tool === 'corral') return islandBuildCorral(island, bag, lx, ly);
+  if (islandCorralPartAt(island, lx, ly)) {
+    return { ok: false, msg: 'Ahí está tu corral de pasto: demolelo con ⛏️ Demoler antes de construir' };
+  }
   if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
     return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
   }
@@ -604,6 +691,18 @@ export function islandDemolish(island, bag, lx, ly) {
   const kind = islandBaseKind(lx, ly);
   if (!kind) return { ok: false, msg: 'Ahí no hay nada que demoler' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se demuele' };
+  // Corral de pasto: demoler cualquier casilla del 3×3 lo saca entero.
+  const corralPart = islandCorralPartAt(island, lx, ly);
+  if (corralPart && corralPart !== 'c') {
+    const c = islandCorralOf(island);
+    if (c) {
+      islandSetCell(island, c.lx, c.ly, null);
+      island.rev = (island.rev || 0) + 1;
+      const backC = islandRefund(bag, ISLAND_FURNITURE.corral.cost, ISLAND_DEMOLISH_REFUND);
+      const backTxtC = Object.keys(backC).length ? ` · recuperaste ${islandCostText(backC)}` : '';
+      return { ok: true, msg: `Demoliste el corral de pasto${backTxtC} · las monturas guardadas vuelven a la caballeriza`, refunded: backC, removedCorral: true };
+    }
+  }
   const cur = getIslandCell(island, lx, ly);
   if (!cur) {
     const pl = islandRemovePlant(island, lx, ly);
@@ -624,7 +723,7 @@ export function islandDemolish(island, bag, lx, ly) {
   const back = islandRefund(bag, cost, ISLAND_DEMOLISH_REFUND);
   const backTxt = Object.keys(back).length ? ` · recuperaste ${islandCostText(back)}` : '';
   const label = what === 'floor' ? 'piso' : what === 'wall' ? 'pared' : what === 'door' ? 'puerta' : what === 'window' ? 'ventana' : ISLAND_FURNITURE[what].name.toLowerCase();
-  return { ok: true, msg: `Demoliste ${label}${backTxt}`, refunded: back };
+  return { ok: true, msg: `Demoliste ${label}${backTxt}`, refunded: back, removedCorral: what === 'corral' };
 }
 
 /* ---------- Baúl de la isla ---------- */
@@ -763,7 +862,7 @@ export function getIslandTileOf(layout, lx, ly) {
  * que el layout de un pueblo para que lo usen sin cambios el render, la fauna,
  * el movimiento y los diálogos.
  */
-export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0) {
+export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0, mounts = null) {
   if (!origin || typeof origin.lat !== 'number' || typeof origin.lon !== 'number') return null;
   if (typeof lat !== 'number' || typeof lon !== 'number') return null;
   if ((subFloor || 0) !== 0) return null;
@@ -780,7 +879,17 @@ export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinut
   // en tramos de 5 minutos de juego (se reconstruye muy de vez en cuando, sin costo real).
   const nowMin = Number.isFinite(Number(nowMinutes)) ? Number(nowMinutes) : 0;
   const timeBucket = Math.floor(nowMin / 5);
-  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}`;
+  // Corral de pasto (fase 5): qué monturas están guardadas adentro se dibuja en el layout,
+  // así que entra en la clave de caché (no cambia `rev` cuando guardás o llamás una montura).
+  const corral = islandCorralOf(island);
+  const corralKinds = [];
+  if (corral && mounts && Array.isArray(mounts.owned)) {
+    for (const m of mounts.owned) {
+      if (m && m.where === 'corral' && corralKinds.length < ISLAND_CORRAL_CAPACITY) corralKinds.push(m.kind);
+    }
+  }
+  const corralSig = corral ? `${corral.lx},${corral.ly}:${corralKinds.join('+')}` : '-';
+  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}`;
   const hit = islandLayoutCache.get(key);
   if (hit) return hit;
 
@@ -840,6 +949,24 @@ export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinut
         islandZone: isIslandInBuildZone(lx, ly),
         shore: kind !== 'pier' && islandHasSeaAround(lx, ly)
       });
+    }
+  }
+
+  // Corral de pasto (fase 5): las 9 casillas del 3×3 se dibujan como cerco (8) e interior (1).
+  if (corral) {
+    for (let i = 0; i < ISLAND_CORRAL_PARTS.length; i++) {
+      const dx = (i % 3) - 1, dy = Math.floor(i / 3) - 1;
+      const part = ISLAND_CORRAL_PARTS[i];
+      const p = islandTileCoords(anchorTx, anchorTy, corral.lx + dx, corral.ly + dy);
+      const ct = tiles.get(`${p.tx},${p.ty}`);
+      if (!ct) continue;
+      ct.prop = 'island_corral_' + part;
+      ct.islandCorral = part;
+      ct.walkable = false;
+      if (part === 'c') {
+        ct.islandProp = 'corral';
+        ct.islandCorralMounts = corralKinds.slice();
+      }
     }
   }
 
@@ -919,6 +1046,17 @@ export function describeIslandTile(t) {
   if (t.prop === 'island_forge') return 'Ves tu forja. Con ✋ abrís el Crafteo de Herrería (en tu estación sale material extra).';
   if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
   if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
+  if (t.islandCorral) {
+    const n = Array.isArray(t.islandCorralMounts) ? t.islandCorralMounts.length : 0;
+    if (t.islandCorral === 'c') {
+      if (!n) return 'Ves tu corral de pasto vacío. Con ✋ abrís Monturas para guardar acá tus caballos o el camello.';
+      const nombres = t.islandCorralMounts.map(k => (k === 'camel' ? 'un camello' : 'un caballo')).join(', ');
+      return `Ves tu corral de pasto con ${n} montura${n === 1 ? '' : 's'} pastando (${nombres}). Con ✋ abrís Monturas.`;
+    }
+    return t.islandCorral === 'b'
+      ? 'Ves el portón cerrado con aldaba de tu corral de pasto. Las monturas guardadas pastan adentro.'
+      : 'Ves el cerco de madera de tu corral de pasto.';
+  }
   if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
   if (t.islandPlant) {
     const crop = ISLAND_CROPS[t.islandPlant.k];

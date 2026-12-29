@@ -5,7 +5,7 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
-import { drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
+import { drawIslandCorral, drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
 import { drawTrophySprite } from './trophyArt.js';
 
 /* ------------------------------------------------------------------ */
@@ -7596,6 +7596,11 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     const stage = Number(rest.slice(cut + 1)) || 0;
     if (kind === 'arbol' && stage >= 2) { drawBigTree(ctx, x, y, s, false); return; }
     drawIslandPlant(ctx, x, y, s, kind, stage);
+    return;
+  }
+  /* Corral de pasto de la isla (fase 5): cerco 3×3 (8 partes), portón cerrado y patio. */
+  if (prop.indexOf('island_corral_') === 0) {
+    drawIslandCorral(ctx, x, y, s, prop.slice('island_corral_'.length), nb);
     return;
   }
   /* Trofeo colgado en la pared de la casa de la isla (fase 3) */

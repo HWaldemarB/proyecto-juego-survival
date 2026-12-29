@@ -77,6 +77,36 @@ function drawMountAt(ctx, baseX, baseY, tileSize, mount, dir = 'S') {
   ctx.restore();
 }
 
+// Monturas pastando en el corral de pasto de la isla (fase 5): hasta 3, en tres
+// posiciones fijas del patio (izquierda, derecha y al frente, detrás del portón).
+// De vez en cuando dan un pasito en el lugar (fotograma 1 y un saltito mínimo),
+// igual que los caballos decorativos del corral de Ramón.
+const CORRAL_MOUNT_SPOTS = [
+  { x: 0.27, y: 0.74, dir: 'E' },
+  { x: 0.74, y: 0.96, dir: 'W' },
+  { x: 0.50, y: 1.36, dir: 'S' }
+];
+function drawCorralMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
+  if (!Array.isArray(kinds) || !kinds.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < kinds.length && i < CORRAL_MOUNT_SPOTS.length; i++) {
+    const spec = MOUNT_SPECS[kinds[i]];
+    if (!spec) continue;
+    const sp = CORRAL_MOUNT_SPOTS[i];
+    const seed = ((i * 37 + 13) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!reduceMotion) {
+      const period = 7.5 + seed * 3.5;
+      if ((now + seed * 13) % period < 0.55) { frame = 1; bob = -tileSize * 0.022; }
+    }
+    const sz = tileSize * (kinds[i] === 'camel' ? 0.68 : 0.64);
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+    ctx.restore();
+  }
+}
+
 /**
  * Jugador en el mapa: a pie (drawCharacterAppearance) o cabalgando (montura + jinete).
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
@@ -745,7 +775,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
   // Isla propia: mar abierto lejos de los pueblos, tiene precedencia sobre cualquier otro layout.
-  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes);
+  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes, state.mounts);
   const townLayout = islandLayout
     || (state.showFactions
       ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
@@ -1014,11 +1044,23 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
+          } else if (tTile.prop.indexOf('island_corral_') === 0) {
+            const qProp = (nx, ny) => {
+              const z = townLayout.tiles.get(`${nx},${ny}`);
+              return z ? z.prop : null;
+            };
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
+              [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
+              tile.tempC);
           } else if (tTile.island) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty, null, tile.tempC);
           } else {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
           }
+        }
+        // Corral de pasto (fase 5): las monturas guardadas pastan en el patio (celda central).
+        if (tTile.islandCorralMounts && tTile.islandCorralMounts.length) {
+          drawCorralMountsAt(ctx, screenX, screenY, tileSize, tTile.islandCorralMounts, reduceMotion);
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -1578,6 +1620,9 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
       if (tTile) {
         if (tTile.npc) {
           r = 14; g = 165; b = 233;
+        } else if (tTile.islandCorral) {
+          if (tTile.islandCorral === 'c') { r = 122; g = 134; b = 70; }
+          else { r = 150; g = 105; b = 60; }
         } else if (tTile.prop === 'island_fire') {
           r = 249; g = 115; b = 22;
         } else if (tTile.prop === 'island_chest') {

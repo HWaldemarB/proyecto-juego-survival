@@ -2596,6 +2596,25 @@ html, body {
 .build-seeds::-webkit-scrollbar { display: none; }
 .build-seeds .build-tool { flex: 1 0 auto; min-width: 60px; padding: 3px 4px 2px; }
 .build-seeds .build-tool-name { white-space: nowrap; }
+/* Monturas en el corral de pasto de la isla (fase 5) */
+.mount-badge.corral {
+  border-color: #65a30d;
+  color: #bef264;
+  background: rgba(63, 98, 18, 0.35);
+}
+.mount-item.is-corral {
+  border-color: #4d7c0f;
+}
+/* Paleta de construcción con 13 piezas: en el celular entra en 3 filas más bajas */
+@media (max-width: 480px) {
+  .build-tools { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .build-tool { min-height: 44px; padding: 3px 1px 2px; }
+  .build-tool-icon { font-size: 13px; }
+  .build-tool-name { font-size: 9px; }
+  .build-tool-cost { font-size: 8px; }
+  .build-panel { bottom: 106px; gap: 5px; padding: 7px 8px 6px; }
+  .build-help { font-size: 9.5px; }
+}
 </style>
 </head>
 <body>
@@ -6599,6 +6618,10 @@ function getFishingSpeciesForWater(water) {
    - Cabalgando se avanza bastante más rápido (multiplicador de cadencia).
    - No se puede cabalgar en cuevas/subterráneos, laberintos, interiores de
      edificios ni en fortalezas cerradas.
+   - Corral de pasto (isla, fase 5): las monturas herbívoras se guardan en el
+     corral de la isla (`where: 'corral'`) si está armado y tiene lugar; si no,
+     vuelven a la caballeriza de Ramón. Las no herbívoras (a futuro, la araña
+     gigante) van a pedir un criadero: por ahora quedan en la caballeriza.
    ─────────────────────────────────────────────────────────────────────────── */
 
 const MOUNT_SPECS = {
@@ -6608,6 +6631,7 @@ const MOUNT_SPECS = {
     sprite: 'mount_horse',
     speedMult: 0.62,
     price: 120,
+    herbivore: true,
     desc: 'Caballo ensillado de la caballeriza de Puerto Alba. Paso firme y confiable (×1.61 de velocidad).'
   },
   wildhorse: {
@@ -6616,6 +6640,7 @@ const MOUNT_SPECS = {
     sprite: 'mount_wildhorse',
     speedMult: 0.58,
     price: 0,
+    herbivore: true,
     desc: 'Caballo salvaje de la pradera, domado con lazo de cuero. Más liviano y rápido que el zaino (×1.72).'
   },
   camel: {
@@ -6624,6 +6649,7 @@ const MOUNT_SPECS = {
     sprite: 'mount_camel',
     speedMult: 0.66,
     price: 0,
+    herbivore: true,
     desc: 'Camello errante del desierto, domado con cebo de grano. Aguanta el paso largo (×1.52).'
   }
 };
@@ -6656,22 +6682,23 @@ function ensureMountState(state) {
   for (const m of ms.owned) {
     if (typeof m.id !== 'string') m.id = `m${ms.nextId++}`;
     if (!m.upgrades || typeof m.upgrades !== 'object') m.upgrades = {};
-    if (m.where !== 'stable' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
+    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
     if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
   }
   if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
-  // Solo puede haber UNA montura fuera de la caballeriza: la activa. Cualquier otra
-  // que haya quedado 'out'/'ridden' (por compras, capturas o guardados viejos) vuelve
-  // a la caballeriza, así no queda una montura vieja dibujada en el mapa.
+  // Solo puede haber UNA montura fuera: la activa. Cualquier otra que haya quedado
+  // 'out'/'ridden' (por compras, capturas o guardados viejos) vuelve a la caballeriza,
+  // así no queda una montura vieja dibujada en el mapa. Las que están en el corral
+  // ('corral') son guardadas, no activas: se quedan pastando.
   for (const m of ms.owned) {
-    if (m.id !== ms.activeId && m.where !== 'stable') {
+    if (m.id !== ms.activeId && (m.where === 'out' || m.where === 'ridden')) {
       m.where = 'stable';
       m.tx = null;
       m.ty = null;
     }
   }
   const active = ms.owned.find(m => m.id === ms.activeId);
-  if (!active || active.where === 'stable') {
+  if (!active || active.where === 'stable' || active.where === 'corral') {
     ms.activeId = null;
     ms.riding = false;
   } else if (active.where === 'ridden' && !ms.riding) {
@@ -6680,13 +6707,75 @@ function ensureMountState(state) {
   if (ms.riding && !active) ms.riding = false;
   return ms;
 }
-/* Guarda la montura que está afuera (y desmonta si estaba montada). Devuelve la montura o null. */
+/* ---------- Corral de pasto (isla, fase 5) ---------- */
+/** ¿La montura es herbívora? (caballo zaino, caballo salvaje, camello: van al corral de pasto) */
+function isHerbivoreMount(m) {
+  const spec = m && MOUNT_SPECS[m.kind];
+  return Boolean(spec && spec.herbivore);
+}
+/** Monturas guardadas pastando en el corral de la isla. */
+function getCorralMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'corral');
+}
+/** Monturas que se pueden llamar con el silbido: caballeriza + corral. */
+function getCallableMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral');
+}
+/**
+ * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'stable', reason }.
+ * `reason`: '' (va al corral), 'no-corral' (no hay corral en la isla), 'full' (corral lleno),
+ * 'no-herbivore' (necesita criadero: por ahora va a la caballeriza).
+ */
+function getMountStoreDest(state, m) {
+  ensureMountState(state);
+  const herb = isHerbivoreMount(m);
+  const corral = islandCorralOf(state.island);
+  if (!herb) return { dest: 'stable', reason: corral ? 'no-herbivore' : 'no-corral-no-herb' };
+  if (!corral) return { dest: 'stable', reason: 'no-corral' };
+  const inCorral = state.mounts.owned.filter(o => o.where === 'corral' && (!m || o.id !== m.id)).length;
+  if (inCorral >= ISLAND_CORRAL_CAPACITY) return { dest: 'stable', reason: 'full' };
+  return { dest: 'corral', reason: '' };
+}
+/** Guardados viejos o corral demolido: las monturas en el corral vuelven a la caballeriza. */
+function normalizeCorralMounts(state) {
+  if (!state) return 0;
+  ensureMountState(state);
+  const corral = islandCorralOf(state.island);
+  let moved = 0;
+  let n = 0;
+  for (const m of state.mounts.owned) {
+    if (m.where !== 'corral') continue;
+    if (!corral || !isHerbivoreMount(m) || n >= ISLAND_CORRAL_CAPACITY) {
+      m.where = 'stable';
+      moved++;
+    } else {
+      n++;
+    }
+  }
+  return moved;
+}
+/** Al demoler el corral: todas las monturas guardadas ahí vuelven a la caballeriza. */
+function sendCorralMountsToStable(state) {
+  if (!state) return { moved: 0, names: [] };
+  ensureMountState(state);
+  const names = [];
+  for (const m of state.mounts.owned) {
+    if (m.where === 'corral') { m.where = 'stable'; names.push(m.name); }
+  }
+  return { moved: names.length, names };
+}
+
+/* Guarda la montura que está afuera (y desmonta si estaba montada). Va al corral de
+   pasto si es herbívora y hay lugar; si no, a la caballeriza. Devuelve la montura o null. */
 function parkActiveMount(state) {
   ensureMountState(state);
   const cur = getActiveMount(state);
   if (!cur) return null;
+  const { dest } = getMountStoreDest(state, cur);
   state.mounts.riding = false;
-  cur.where = 'stable';
+  cur.where = dest;
   cur.tx = null;
   cur.ty = null;
   state.mounts.activeId = null;
@@ -6813,12 +6902,26 @@ function buyStableHorse(state, layout = null) {
   return { ok: true, msg: `Compraste el ${m.name} por ${spec.price} 💰. Quedó ensillado al lado tuyo: tocá «🐎 Montar a ${m.name} ahora» acá abajo, o la píldora 🐎 de arriba, para subirte.`, mount: m };
 }
 
-/* Guarda la montura activa en la caballeriza. */
+/* Guarda la montura activa: al corral de pasto de la isla si corresponde, o a la caballeriza. */
 function storeActiveMount(state) {
   ensureMountState(state);
-  const m = parkActiveMount(state);
-  if (!m) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
-  return { ok: true, msg: `Silbás y ${m.name} vuelve a la caballeriza. Podés llamarlo cuando lo necesites.` };
+  const cur = getActiveMount(state);
+  if (!cur) return { ok: false, msg: 'No tenés ninguna montura afuera.' };
+  const { dest, reason } = getMountStoreDest(state, cur);
+  parkActiveMount(state);
+  if (dest === 'corral') {
+    return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu corral de pasto en la isla: se queda pastando con los tuyos.` };
+  }
+  if (reason === 'full') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas.` };
+  }
+  if (reason === 'no-herbivore' || reason === 'no-corral-no-herb') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: no es herbívora y va a necesitar un criadero (próximamente).` };
+  }
+  if (reason === 'no-corral') {
+    return { ok: true, dest, reason, msg: `Necesitás un corral en tu isla para guardar a ${cur.name} ahí (🔨 → 🐴 Corral). Por ahora vuelve a la caballeriza de Ramón.` };
+  }
+  return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón. Podés llamarlo cuando lo necesites.` };
 }
 
 /* Llama a una montura guardada: sale al lado del jugador. Si había otra afuera
@@ -6826,12 +6929,17 @@ function storeActiveMount(state) {
    es un solo toque. Devuelve { ok, msg, mount, prev }. */
 function callMount(state, id = null, layout = null) {
   ensureMountState(state);
-  const stored = getStoredMounts(state);
+  const stored = getCallableMounts(state);
   const m = id ? stored.find(o => o.id === id) : stored[0];
-  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza.' };
+  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza ni en tu corral.' };
   const cur = getActiveMount(state);
   if (cur && cur.id === m.id) return { ok: false, msg: `${m.name} ya está afuera, a tu lado.` };
-  const prev = cur ? parkActiveMount(state) : null;
+  const fromCorral = m.where === 'corral';
+  let prev = null, prevDest = null;
+  if (cur) {
+    prevDest = getMountStoreDest(state, cur).dest;
+    prev = parkActiveMount(state);
+  }
   const spot = findMountSpotNear(state, layout);
   m.where = 'out';
   m.tx = spot.tx;
@@ -6839,10 +6947,12 @@ function callMount(state, id = null, layout = null) {
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
   const hint = `Tocá la píldora 🐎 de arriba (o 🐎 Monturas) para subirte.`;
+  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : 'viene al galope';
   if (prev) {
-    return { ok: true, msg: `Silbás: ${prev.name} vuelve a la caballeriza y ${m.name} viene al galope. ${hint}`, mount: m, prev };
+    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : 'vuelve a la caballeriza';
+    return { ok: true, msg: `Silbás: ${prev.name} ${prevTxt} y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev };
   }
-  return { ok: true, msg: `Silbás y ${m.name} viene al galope hasta tu lado. ${hint}`, mount: m, prev: null };
+  return { ok: true, msg: `Silbás y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev: null };
 }
 
 /* Registra una criatura capturada como montura nueva, ya ensillada. */
@@ -6922,7 +7032,8 @@ function stableMountOnTravel(state) {
   state.mounts.riding = false;
   const active = getActiveMount(state);
   if (!active) return null;
-  active.where = 'stable';
+  const { dest } = getMountStoreDest(state, active);
+  active.where = dest;
   active.tx = null;
   active.ty = null;
   state.mounts.activeId = null;
@@ -6932,8 +7043,12 @@ function mountStatusText(state) {
   ensureMountState(state);
   const active = getActiveMount(state);
   if (!active) {
-    const stored = getStoredMounts(state);
-    if (stored.length) return { state: 'stored', mount: stored[0], text: `🏠 ${stored[0].name} en caballeriza · tocá para llamar` };
+    const stored = getCallableMounts(state);
+    if (stored.length) {
+      const m = stored[0];
+      if (m.where === 'corral') return { state: 'stored', mount: m, text: `🏝️ ${m.name} en tu corral · tocá para llamar` };
+      return { state: 'stored', mount: m, text: `🏠 ${m.name} en caballeriza · tocá para llamar` };
+    }
     return null;
   }
   if (state.mounts.riding) {
@@ -7283,7 +7398,10 @@ const ISLAND_FURNITURE = {
   /* Estaciones de oficio (fase 2): cada una abre el Crafteo filtrado a su oficio. */
   forge: { icon: '⚒️', name: 'Forja', prop: 'island_forge', trade: 'smithing', tradeName: 'Herrería', cost: { piedra: 6, madera: 4, lingote_hierro: 2 } },
   loom: { icon: '🧵', name: 'Telar', prop: 'island_loom', trade: 'textil', tradeName: 'Textil', cost: { madera: 6, tela_algodon: 3, piedra: 1 } },
-  tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } }
+  tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } },
+  /* Corral de pasto (fase 5): cercado de 3×3 donde pastan las monturas herbívoras guardadas.
+     No necesita piso (`ground: true`): va directo sobre el pasto del claro. */
+  corral: { icon: '🐴', name: 'Corral de pasto', prop: 'island_corral', ground: true, cost: { madera: 8, piedra: 2, cuero_curtido: 2 } }
 };
 /** Oficio que atiende cada estación (por id de mueble). */
 const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
@@ -7298,6 +7416,11 @@ const ISLAND_TROPHY_NAMES = {
   cuernos_rey_minotauro: 'Cuernos del Rey Minotauro',
   estandarte_grommash: 'Estandarte de Grommash',
 };
+/* Corral de pasto (fase 5): ocupa 3×3 casillas con centro en la casilla donde se arma.
+   `ISLAND_CORRAL_PARTS` es la planta: tl t tr / l c r / bl b br ('b' es el portón, cerrado). */
+const ISLAND_CORRAL_SIZE = 3;
+const ISLAND_CORRAL_CAPACITY = 3;
+const ISLAND_CORRAL_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -7309,6 +7432,7 @@ const ISLAND_TOOLS = [
   { id: 'forge', name: 'Forja', icon: '⚒️' },
   { id: 'loom', name: 'Telar', icon: '🧵' },
   { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
+  { id: 'corral', name: 'Corral', icon: '🐴' },
   { id: 'plant', name: 'Plantar', icon: '🌱' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
@@ -7362,6 +7486,7 @@ function isIslandPlantable(island, lx, ly) {
   if (getIslandCell(island, lx, ly)) return false;
   if (islandDecor(lx, ly, 'grass')) return false;
   if (islandPlantAt(island, lx, ly)) return false;
+  if (islandCorralPartAt(island, lx, ly)) return false;
   return true;
 }
 
@@ -7378,6 +7503,7 @@ function islandPlantSeed(island, bag, lx, ly, seedId, nowMinutes) {
   if (getIslandCell(island, lx, ly)) return { ok: false, msg: 'Ahí hay piso, pared o mueble: plantá en pasto libre' };
   if (islandDecor(lx, ly, 'grass')) return { ok: false, msg: 'Ahí hay un árbol o arbusto del lugar: elegí otra casilla de pasto' };
   if (islandPlantAt(island, lx, ly)) return { ok: false, msg: 'Ahí ya hay una planta: cosechala o arrancala con ⛏️ Demoler' };
+  if (islandCorralPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu corral de pasto: plantá en otra casilla de pasto' };
   const have = Math.floor(Number(bag && bag[seedId]) || 0);
   if (have < 1) {
     return { ok: false, msg: crop.tree ? 'No te queda ningún retoño de árbol' : `No te queda ninguna semilla de ${crop.name.toLowerCase()}` };
@@ -7503,10 +7629,10 @@ function sanitizeIslandCell(raw) {
     cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
     if (cell.wl > cell.f) cell.wl = cell.f;
   } else if (typeof raw.m === 'string' && Object.prototype.hasOwnProperty.call(ISLAND_FURNITURE, raw.m)) {
-    if (cell.f === undefined) return null;
+    if (cell.f === undefined && raw.m !== 'corral') return null;
     cell.m = raw.m;
   }
-  if (cell.f === undefined) return null;
+  if (cell.f === undefined && cell.m === undefined) return null;
   return cell;
 }
 
@@ -7544,6 +7670,16 @@ function sanitizeIslandState(raw) {
   for (let i = 0; i < ISLAND_TROPHY_SLOTS; i++) {
     const id = trRaw[i];
     isl.trophies[i] = typeof id === 'string' && ISLAND_TROPHY_IDS.includes(id) ? id : null;
+  }
+  // Corral de pasto (fase 5): tiene que ser uno solo, con el 3×3 de pasto dentro del claro.
+  let corralVisto = false;
+  for (const key of Object.keys(isl.cells)) {
+    const c = isl.cells[key];
+    if (!c || c.m !== 'corral') continue;
+    const cm = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    const lx = cm ? Number(cm[1]) : -1, ly = cm ? Number(cm[2]) : -1;
+    if (corralVisto || !cm || !islandCorralAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
+    corralVisto = true;
   }
   // Huerto (fase 4): plantas del jugador. Guardados viejos sin `plants` quedan con el huerto vacío.
   const plantsRaw = raw.plants && typeof raw.plants === 'object' ? raw.plants : {};
@@ -7654,6 +7790,68 @@ function islandCountFurniture(island, type) {
   return n;
 }
 
+/* ---------- Corral de pasto (fase 5) ---------- */
+/** Busca el corral construido. Devuelve { lx, ly } (casilla central) o null. */
+function islandCorralOf(island) {
+  const cells = (island && island.cells) || {};
+  for (const key of Object.keys(cells)) {
+    const c = cells[key];
+    if (!c || c.del || c.m !== 'corral') continue;
+    const m = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (m) return { lx: Number(m[1]), ly: Number(m[2]) };
+  }
+  return null;
+}
+/** ¿La casilla es parte del corral? Devuelve la parte (tl, t, tr, l, c, r, bl, b, br) o null. */
+function islandCorralPartAt(island, lx, ly) {
+  const c = islandCorralOf(island);
+  if (!c) return null;
+  const dx = lx - c.lx, dy = ly - c.ly;
+  if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return null;
+  return ISLAND_CORRAL_PARTS[(dy + 1) * 3 + (dx + 1)];
+}
+/** El 3×3 con centro en (lx, ly) es todo pasto del claro edificable. */
+function islandCorralAreaValid(lx, ly) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (islandBaseKind(lx + dx, ly + dy) !== 'grass') return false;
+      if (!isIslandInBuildZone(lx + dx, ly + dy)) return false;
+    }
+  }
+  return true;
+}
+/** Motivo por el que el corral no se puede armar centrado en (lx, ly), o null si se puede. */
+function islandCorralBlockReason(island, lx, ly) {
+  if (!islandCorralAreaValid(lx, ly)) return 'El corral ocupa 3×3 casillas de pasto dentro del claro: ahí no entra';
+  let planta = false, celda = false, deco = false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = lx + dx, y = ly + dy;
+      if (getIslandCell(island, x, y)) celda = true;
+      if (islandPlantAt(island, x, y)) planta = true;
+      if (islandDecor(x, y, 'grass')) deco = true;
+    }
+  }
+  if (celda) return 'El corral necesita 3×3 de pasto libre: hay algo construido en esas casillas';
+  if (planta) return 'El corral necesita 3×3 de pasto libre: hay plantas del huerto ahí (arrancalas con ⛏️ Demoler)';
+  if (deco) return 'El corral necesita 3×3 de pasto libre: hay árboles o arbustos del lugar';
+  return null;
+}
+function islandBuildCorral(island, bag, lx, ly) {
+  const furn = ISLAND_FURNITURE.corral;
+  if (islandCorralOf(island)) return { ok: false, msg: 'Ya tenés un corral de pasto en la isla: podés tener uno solo' };
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: el corral va en el pasto de la isla' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: el corral va en el pasto del claro' };
+  const why = islandCorralBlockReason(island, lx, ly);
+  if (why) return { ok: false, msg: why };
+  if (!islandCanPay(bag, furn.cost)) return { ok: false, msg: `Te falta material para el corral: necesitás ${islandCostText(furn.cost)}` };
+  islandPay(bag, furn.cost);
+  islandSetCell(island, lx, ly, { m: 'corral' });
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, msg: `🐴 Armaste el corral de pasto (${islandCostText(furn.cost)}): 3×3 en el claro, ahí pastan tus monturas herbívoras`, spent: furn.cost, corral: true };
+}
+
 /** ¿Se puede construir en esta casilla? (zona edificable, pasto, sin decoración) */
 function isIslandBuildable(island, lx, ly) {
   const kind = islandBaseKind(lx, ly);
@@ -7722,7 +7920,7 @@ function islandSetCell(island, lx, ly, cell) {
   if (typeof cell.f === 'number') clean.f = cell.f;
   if (cell.w) { clean.w = cell.w; clean.wl = typeof cell.wl === 'number' ? cell.wl : 0; }
   if (cell.m) clean.m = cell.m;
-  if (clean.f === undefined) { island.cells[key] = { del: true }; return; }
+  if (clean.f === undefined && !clean.m) { island.cells[key] = { del: true }; return; }
   island.cells[key] = clean;
 }
 
@@ -7742,6 +7940,10 @@ function islandBuild(island, bag, lx, ly, tool, level = 0) {
   const furn = ISLAND_FURNITURE[tool];
   if (!furn && !ISLAND_COSTS[tool]) return { ok: false, msg: 'Esa pieza no existe' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: construí en el pasto de la isla' };
+  if (tool === 'corral') return islandBuildCorral(island, bag, lx, ly);
+  if (islandCorralPartAt(island, lx, ly)) {
+    return { ok: false, msg: 'Ahí está tu corral de pasto: demolelo con ⛏️ Demoler antes de construir' };
+  }
   if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
     return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
   }
@@ -7825,6 +8027,18 @@ function islandDemolish(island, bag, lx, ly) {
   const kind = islandBaseKind(lx, ly);
   if (!kind) return { ok: false, msg: 'Ahí no hay nada que demoler' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se demuele' };
+  // Corral de pasto: demoler cualquier casilla del 3×3 lo saca entero.
+  const corralPart = islandCorralPartAt(island, lx, ly);
+  if (corralPart && corralPart !== 'c') {
+    const c = islandCorralOf(island);
+    if (c) {
+      islandSetCell(island, c.lx, c.ly, null);
+      island.rev = (island.rev || 0) + 1;
+      const backC = islandRefund(bag, ISLAND_FURNITURE.corral.cost, ISLAND_DEMOLISH_REFUND);
+      const backTxtC = Object.keys(backC).length ? ` · recuperaste ${islandCostText(backC)}` : '';
+      return { ok: true, msg: `Demoliste el corral de pasto${backTxtC} · las monturas guardadas vuelven a la caballeriza`, refunded: backC, removedCorral: true };
+    }
+  }
   const cur = getIslandCell(island, lx, ly);
   if (!cur) {
     const pl = islandRemovePlant(island, lx, ly);
@@ -7845,7 +8059,7 @@ function islandDemolish(island, bag, lx, ly) {
   const back = islandRefund(bag, cost, ISLAND_DEMOLISH_REFUND);
   const backTxt = Object.keys(back).length ? ` · recuperaste ${islandCostText(back)}` : '';
   const label = what === 'floor' ? 'piso' : what === 'wall' ? 'pared' : what === 'door' ? 'puerta' : what === 'window' ? 'ventana' : ISLAND_FURNITURE[what].name.toLowerCase();
-  return { ok: true, msg: `Demoliste ${label}${backTxt}`, refunded: back };
+  return { ok: true, msg: `Demoliste ${label}${backTxt}`, refunded: back, removedCorral: what === 'corral' };
 }
 
 /* ---------- Baúl de la isla ---------- */
@@ -7984,7 +8198,7 @@ function getIslandTileOf(layout, lx, ly) {
  * que el layout de un pueblo para que lo usen sin cambios el render, la fauna,
  * el movimiento y los diálogos.
  */
-function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0) {
+function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0, mounts = null) {
   if (!origin || typeof origin.lat !== 'number' || typeof origin.lon !== 'number') return null;
   if (typeof lat !== 'number' || typeof lon !== 'number') return null;
   if ((subFloor || 0) !== 0) return null;
@@ -8001,7 +8215,17 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0)
   // en tramos de 5 minutos de juego (se reconstruye muy de vez en cuando, sin costo real).
   const nowMin = Number.isFinite(Number(nowMinutes)) ? Number(nowMinutes) : 0;
   const timeBucket = Math.floor(nowMin / 5);
-  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}`;
+  // Corral de pasto (fase 5): qué monturas están guardadas adentro se dibuja en el layout,
+  // así que entra en la clave de caché (no cambia `rev` cuando guardás o llamás una montura).
+  const corral = islandCorralOf(island);
+  const corralKinds = [];
+  if (corral && mounts && Array.isArray(mounts.owned)) {
+    for (const m of mounts.owned) {
+      if (m && m.where === 'corral' && corralKinds.length < ISLAND_CORRAL_CAPACITY) corralKinds.push(m.kind);
+    }
+  }
+  const corralSig = corral ? `${corral.lx},${corral.ly}:${corralKinds.join('+')}` : '-';
+  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}`;
   const hit = islandLayoutCache.get(key);
   if (hit) return hit;
 
@@ -8061,6 +8285,24 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0)
         islandZone: isIslandInBuildZone(lx, ly),
         shore: kind !== 'pier' && islandHasSeaAround(lx, ly)
       });
+    }
+  }
+
+  // Corral de pasto (fase 5): las 9 casillas del 3×3 se dibujan como cerco (8) e interior (1).
+  if (corral) {
+    for (let i = 0; i < ISLAND_CORRAL_PARTS.length; i++) {
+      const dx = (i % 3) - 1, dy = Math.floor(i / 3) - 1;
+      const part = ISLAND_CORRAL_PARTS[i];
+      const p = islandTileCoords(anchorTx, anchorTy, corral.lx + dx, corral.ly + dy);
+      const ct = tiles.get(`${p.tx},${p.ty}`);
+      if (!ct) continue;
+      ct.prop = 'island_corral_' + part;
+      ct.islandCorral = part;
+      ct.walkable = false;
+      if (part === 'c') {
+        ct.islandProp = 'corral';
+        ct.islandCorralMounts = corralKinds.slice();
+      }
     }
   }
 
@@ -8140,6 +8382,17 @@ function describeIslandTile(t) {
   if (t.prop === 'island_forge') return 'Ves tu forja. Con ✋ abrís el Crafteo de Herrería (en tu estación sale material extra).';
   if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
   if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
+  if (t.islandCorral) {
+    const n = Array.isArray(t.islandCorralMounts) ? t.islandCorralMounts.length : 0;
+    if (t.islandCorral === 'c') {
+      if (!n) return 'Ves tu corral de pasto vacío. Con ✋ abrís Monturas para guardar acá tus caballos o el camello.';
+      const nombres = t.islandCorralMounts.map(k => (k === 'camel' ? 'un camello' : 'un caballo')).join(', ');
+      return `Ves tu corral de pasto con ${n} montura${n === 1 ? '' : 's'} pastando (${nombres}). Con ✋ abrís Monturas.`;
+    }
+    return t.islandCorral === 'b'
+      ? 'Ves el portón cerrado con aldaba de tu corral de pasto. Las monturas guardadas pastan adentro.'
+      : 'Ves el cerco de madera de tu corral de pasto.';
+  }
   if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
   if (t.islandPlant) {
     const crop = ISLAND_CROPS[t.islandPlant.k];
@@ -21115,6 +21368,225 @@ function drawIslandPlant(ctx, x, y, s, kind, stage = 0) {
   ipPaint(ctx, b, x, y, s);
 }
 
+/* ─────────────────────── CORRAL DE PASTO (fase 5) ───────────────────────
+ * Cercado de madera de 3×3 con el centro en la casilla donde se armó:
+ *     tl  t  tr
+ *      l  c   r
+ *     bl  b  br
+ * Las 8 de borde dibujan el cerco (mismo estilo que el corral decorativo de Ramón:
+ * postes con remate, dos rieles, clavos de hierro) y se enganchan con los rieles de
+ * las vecinas (`nb` = [N, S, E, W] con el prop de cada una). La parte 'b' es el
+ * portón CERRADO (tablas, travesaños, bisagras y aldaba) para que se lea que no se
+ * entra; la 'c' es el interior: tierra pisoteada, comedero de agua y heno.
+ */
+function islCorralFence(part) {
+  return typeof part === 'string' && part.indexOf('island_corral_') === 0 && part !== 'island_corral_c';
+}
+
+/** Interior del corral (casilla central): pasto pisoteado, comedero de agua y heno. */
+function drawIslandCorralYard(ctx, x, y, s, u) {
+  const cx = x + s * 0.5;
+  ctx.save();
+  // Tierra pisoteada en el centro del patio
+  ctx.fillStyle = 'rgba(122, 86, 44, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(cx, y + s * 0.98, s * 0.36, s * 0.30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(122, 86, 44, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(cx - s * 0.14, y + s * 0.74, s * 0.16, s * 0.10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(176, 122, 66, 0.20)';
+  for (const [dx, dy] of [[-0.18, 1.04], [0.12, 0.92], [0.22, 1.16], [-0.06, 1.24], [0.02, 0.78]]) {
+    ctx.fillRect(Math.round(cx + dx * s), Math.round(y + dy * s), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.5)));
+  }
+  // Matas de pasto más verde
+  const tufts = [[-0.26, 0.58], [0.30, 0.62], [-0.24, 1.34], [0.28, 1.40], [0.02, 1.10]];
+  for (const [dx, dy] of tufts) {
+    const tx = cx + dx * s, ty = y + dy * s;
+    ctx.fillStyle = '#3f6b32';
+    ctx.fillRect(Math.round(tx - u * 0.7), Math.round(ty), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 1.1)));
+    ctx.fillRect(Math.round(tx + u * 0.2), Math.round(ty - u * 0.4), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 1.5)));
+    ctx.fillStyle = '#5d8a44';
+    ctx.fillRect(Math.round(tx - u * 0.2), Math.round(ty + u * 0.1), Math.max(1, Math.round(u * 0.4)), Math.max(1, Math.round(u * 0.9)));
+  }
+
+  /* --- Comedero de agua (arriba a la izquierda del patio) --- */
+  const tw = 6.4 * u, th = 2.5 * u;
+  const tx0 = x + 0.9 * u, ty0 = y + 0.4 * u;
+  // Sombra y patas
+  ctx.fillStyle = 'rgba(10,8,6,.30)';
+  ctx.fillRect(Math.round(tx0 + u * 0.3), Math.round(ty0 + th - u * 0.2), Math.round(tw), Math.max(1, Math.round(u * 0.9)));
+  ctx.fillStyle = '#3f2713';
+  ctx.fillRect(Math.round(tx0 + u * 0.8), Math.round(ty0 + th - u * 0.6), Math.round(u * 1.1), Math.max(1, Math.round(u * 1.5)));
+  ctx.fillRect(Math.round(tx0 + tw - u * 1.9), Math.round(ty0 + th - u * 0.6), Math.round(u * 1.1), Math.max(1, Math.round(u * 1.5)));
+  // Cuerpo de duelas
+  ctx.fillStyle = '#3f2713';
+  ctx.fillRect(Math.round(tx0 - u * 0.4), Math.round(ty0 - u * 0.4), Math.round(tw + u * 0.8), Math.round(th + u * 0.8));
+  ctx.fillStyle = '#8b5a2b';
+  ctx.fillRect(Math.round(tx0), Math.round(ty0), Math.round(tw), Math.round(th));
+  ctx.fillStyle = '#b07a42';
+  ctx.fillRect(Math.round(tx0), Math.round(ty0), Math.round(tw), Math.max(1, Math.round(u * 0.45)));
+  ctx.fillStyle = '#5b3a1c';
+  for (const fx of [0.3, 0.7]) ctx.fillRect(Math.round(tx0 + tw * fx), Math.round(ty0 + u * 0.3), Math.max(1, Math.round(u * 0.35)), Math.round(th - u * 0.3));
+  // Agua adentro
+  ctx.fillStyle = '#2f6f8f';
+  ctx.fillRect(Math.round(tx0 + u * 0.5), Math.round(ty0 + u * 0.55), Math.round(tw - u * 1.0), Math.max(1, Math.round(u * 1.1)));
+  ctx.fillStyle = '#5fa8c4';
+  ctx.fillRect(Math.round(tx0 + u * 0.9), Math.round(ty0 + u * 0.7), Math.round(tw * 0.34), Math.max(1, Math.round(u * 0.35)));
+  ctx.fillStyle = '#bfe3ef';
+  ctx.fillRect(Math.round(tx0 + u * 1.2), Math.round(ty0 + u * 0.72), Math.max(1, Math.round(u * 0.9)), Math.max(1, Math.round(u * 0.3)));
+
+  /* --- Pila de heno (arriba a la derecha del patio) --- */
+  const hx = x + s - 6.6 * u, hy = y + 2.9 * u;
+  ctx.fillStyle = 'rgba(10,8,6,.28)';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.9 * u, hy + 0.1 * u, 3.2 * u, 0.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8a6320';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.8 * u, hy - 0.2 * u, 2.9 * u, 1.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#b8892e';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.6 * u, hy - 0.5 * u, 2.5 * u, 1.5 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d9a441';
+  ctx.beginPath();
+  ctx.ellipse(hx + 2.2 * u, hy - 0.9 * u, 1.7 * u, 0.9 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f0c96a';
+  ctx.fillRect(Math.round(hx + 1.1 * u), Math.round(hy - 1.35 * u), Math.round(1.8 * u), Math.max(1, Math.round(u * 0.4)));
+  // Briznas sueltas
+  ctx.fillStyle = '#d9a441';
+  ctx.fillRect(Math.round(hx + 0.4 * u), Math.round(hy - 0.2 * u), Math.max(1, Math.round(u * 1.4)), Math.max(1, Math.round(u * 0.3)));
+  ctx.fillRect(Math.round(hx + 4.9 * u), Math.round(hy + 0.1 * u), Math.max(1, Math.round(u * 1.2)), Math.max(1, Math.round(u * 0.3)));
+  ctx.restore();
+}
+
+/** Portón cerrado del corral (parte 'b'): postes, tablas verticales, travesaños, bisagras y aldaba. */
+function drawIslandCorralGate(ctx, x, y, s, u) {
+  const cx = x + s * 0.5;
+  const wood = '#8b5a2b', woodL = '#b07a42', woodD = '#5b3a1c', woodDD = '#3f2713';
+  const baseY = y + s * 0.82;
+  // Sombra al pie
+  ctx.fillStyle = 'rgba(10,8,6,.28)';
+  ctx.fillRect(Math.round(x + u * 0.6), Math.round(baseY - u * 0.4), Math.round(s - u * 1.2), Math.max(1, Math.round(u * 1.0)));
+
+  // Postes a los costados (más altos que el portón)
+  for (const px of [x + u * 0.15, x + s - u * 2.05]) {
+    ctx.fillStyle = woodDD; ctx.fillRect(Math.round(px), Math.round(baseY - u * 8.6), Math.round(u * 1.9), Math.round(u * 8.6));
+    ctx.fillStyle = wood; ctx.fillRect(Math.round(px + u * 0.3), Math.round(baseY - u * 8.3), Math.round(u * 1.2), Math.round(u * 8.3));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(px + u * 0.4), Math.round(baseY - u * 8.1), Math.round(u * 0.42), Math.round(u * 7.6));
+    ctx.fillStyle = woodD; ctx.fillRect(Math.round(px - u * 0.3), Math.round(baseY - u * 9.1), Math.round(u * 2.5), Math.max(1, Math.round(u * 0.7)));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(px - u * 0.1), Math.round(baseY - u * 8.95), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.3)));
+  }
+
+  // Hoja del portón: tablas verticales entre los postes
+  const gx0 = x + u * 2.0, gx1 = x + s - u * 2.1;
+  const gw = gx1 - gx0;
+  const topY = baseY - u * 6.9, gh = u * 6.6;
+  ctx.fillStyle = woodDD;
+  ctx.fillRect(Math.round(gx0 - u * 0.35), Math.round(topY - u * 0.35), Math.round(gw + u * 0.7), Math.round(gh + u * 0.7));
+  const planks = 5;
+  const pw = gw / planks;
+  for (let i = 0; i < planks; i++) {
+    const px = gx0 + i * pw;
+    ctx.fillStyle = i % 2 ? wood : '#96602c';
+    ctx.fillRect(Math.round(px + u * 0.12), Math.round(topY + u * 0.1), Math.round(pw - u * 0.24), Math.round(gh - u * 0.2));
+    ctx.fillStyle = woodL;
+    ctx.fillRect(Math.round(px + u * 0.22), Math.round(topY + u * 0.2), Math.max(1, Math.round(u * 0.34)), Math.round(gh - u * 0.6));
+    ctx.fillStyle = woodD;
+    ctx.fillRect(Math.round(px + pw - u * 0.5), Math.round(topY + u * 0.2), Math.max(1, Math.round(u * 0.26)), Math.round(gh - u * 0.5));
+  }
+  // Travesaños horizontales por delante de las tablas
+  for (const hy of [baseY - u * 5.7, baseY - u * 2.1]) {
+    ctx.fillStyle = woodDD; ctx.fillRect(Math.round(gx0 - u * 0.2), Math.round(hy - u * 0.1), Math.round(gw + u * 0.4), Math.round(u * 1.25));
+    ctx.fillStyle = woodL; ctx.fillRect(Math.round(gx0), Math.round(hy), Math.round(gw), Math.max(1, Math.round(u * 0.75)));
+    ctx.fillStyle = '#d39a61'; ctx.fillRect(Math.round(gx0 + u * 0.2), Math.round(hy + u * 0.05), Math.round(gw - u * 0.4), Math.max(1, Math.round(u * 0.28)));
+  }
+  // Bisagras de hierro del lado izquierdo
+  for (const hy of [baseY - u * 5.4, baseY - u * 1.8]) {
+    ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(gx0 - u * 0.5), Math.round(hy), Math.round(u * 2.4), Math.round(u * 0.9));
+    ctx.fillStyle = '#94a3b8'; ctx.fillRect(Math.round(gx0 - u * 0.4), Math.round(hy + u * 0.1), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.32)));
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(Math.round(gx0 - u * 0.3), Math.round(hy + u * 0.14), Math.max(1, Math.round(u * 0.55)), Math.max(1, Math.round(u * 0.28)));
+  }
+  // Aldaba (cerrojo) del lado derecho: claro que está cerrado
+  const lx = gx1 - u * 1.5, ly = baseY - u * 4.1;
+  ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(lx - u * 0.6), Math.round(ly - u * 0.5), Math.round(u * 2.0), Math.round(u * 2.0));
+  ctx.fillStyle = '#94a3b8'; ctx.fillRect(Math.round(lx - u * 0.45), Math.round(ly - u * 0.35), Math.round(u * 1.7), Math.round(u * 1.7));
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(Math.round(lx - u * 0.3), Math.round(ly - u * 0.25), Math.round(u * 0.6), Math.round(u * 0.6));
+  ctx.fillStyle = '#3a424a'; ctx.fillRect(Math.round(lx + u * 0.25), Math.round(ly + u * 0.05), Math.round(u * 0.75), Math.round(u * 0.75));
+  // Argolla colgando de la aldaba
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(Math.round(lx + u * 0.4), Math.round(ly + u * 0.8), Math.max(1, Math.round(u * 0.5)), Math.round(u * 1.2));
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(Math.round(lx + u * 0.55), Math.round(ly + u * 1.0), Math.max(1, Math.round(u * 0.2)), Math.round(u * 0.8));
+  // Remache en el centro del portón
+  ctx.fillStyle = '#9aa5b1';
+  ctx.fillRect(Math.round(cx - u * 0.4), Math.round(baseY - u * 3.3), Math.max(1, Math.round(u * 0.7)), Math.max(1, Math.round(u * 0.6)));
+}
+
+/**
+ * Corral de pasto de la isla (fase 5). `part`: tl t tr l c r bl b br.
+ * `nb`: [N, S, E, W] con el prop de cada casilla vecina (para los rieles del cerco).
+ */
+function drawIslandCorral(ctx, x, y, s, part = 'c', nb = null) {
+  const u = iaUnit(s);
+  const cx = x + s * 0.5;
+  const wood = '#8b5a2b', woodL = '#b07a42', woodD = '#5b3a1c', woodDD = '#3f2713';
+  ctx.save();
+  if (part === 'c') { drawIslandCorralYard(ctx, x, y, s, u); ctx.restore(); return; }
+  if (part === 'b') { drawIslandCorralGate(ctx, x, y, s, u); ctx.restore(); return; }
+
+  const nN = islCorralFence(nb && nb[0]), nS = islCorralFence(nb && nb[1]);
+  const nE = islCorralFence(nb && nb[2]), nW = islCorralFence(nb && nb[3]);
+  const baseY = y + s * 0.82;
+
+  // Sombra al pie del cerco
+  ctx.fillStyle = 'rgba(10,8,6,.26)';
+  ctx.fillRect(Math.round(cx - u * 1.6), Math.round(baseY - u * 0.5), Math.round(u * 3.2), Math.max(1, Math.round(u * 0.9)));
+
+  // Rieles horizontales hacia las vecinas E/O
+  const railH = (x1, x2) => {
+    for (const h of [5.7, 3.1]) {
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h), Math.round(x2 - x1), Math.round(u * 1.45));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h + u * 0.15), Math.round(x2 - x1), Math.round(u * 1.0));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(x1), Math.round(baseY - u * h + u * 0.2), Math.round(x2 - x1), Math.max(1, Math.round(u * 0.4)));
+    }
+  };
+  if (nE) railH(cx, x + s + u * 0.1);
+  if (nW) railH(x - u * 0.1, cx);
+
+  // Tramos verticales hacia las vecinas N/S (el cerco sigue en la fila de al lado)
+  for (const h of [5.7, 3.1]) {
+    if (nN) {
+      const hN = baseY - u * h - y;
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(y), Math.round(u * 2.1), Math.round(hN));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.8), Math.round(y), Math.round(u * 1.25), Math.round(hN));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.7), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.round(hN));
+    }
+    if (nS) {
+      const hS = y + s - (baseY - u * h);
+      ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(baseY - u * h), Math.round(u * 2.1), Math.round(hS));
+      ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.8), Math.round(baseY - u * h), Math.round(u * 1.25), Math.round(hS));
+      ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.7), Math.round(baseY - u * h), Math.max(1, Math.round(u * 0.45)), Math.round(hS));
+    }
+  }
+
+  // Poste principal con remate
+  ctx.fillStyle = woodDD; ctx.fillRect(Math.round(cx - u * 1.25), Math.round(baseY - u * 8.4), Math.round(u * 2.5), Math.round(u * 8.4));
+  ctx.fillStyle = wood; ctx.fillRect(Math.round(cx - u * 0.9), Math.round(baseY - u * 8.2), Math.round(u * 1.55), Math.round(u * 8.2));
+  ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 0.75), Math.round(baseY - u * 8.0), Math.max(1, Math.round(u * 0.55)), Math.round(u * 7.4));
+  ctx.fillStyle = woodD; ctx.fillRect(Math.round(cx - u * 1.6), Math.round(baseY - u * 8.9), Math.round(u * 3.2), Math.round(u * 0.75));
+  ctx.fillStyle = woodL; ctx.fillRect(Math.round(cx - u * 1.4), Math.round(baseY - u * 8.75), Math.round(u * 2.8), Math.max(1, Math.round(u * 0.3)));
+  // Clavos de hierro
+  ctx.fillStyle = '#9aa5b1';
+  ctx.fillRect(Math.round(cx - u * 0.45), Math.round(baseY - u * 5.35), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.6)));
+  ctx.fillRect(Math.round(cx - u * 0.45), Math.round(baseY - u * 2.75), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.6)));
+  ctx.restore();
+}
+
 
 // === trophyArt.js ===
 
@@ -24324,6 +24796,11 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     const stage = Number(rest.slice(cut + 1)) || 0;
     if (kind === 'arbol' && stage >= 2) { drawBigTree(ctx, x, y, s, false); return; }
     drawIslandPlant(ctx, x, y, s, kind, stage);
+    return;
+  }
+  /* Corral de pasto de la isla (fase 5): cerco 3×3 (8 partes), portón cerrado y patio. */
+  if (prop.indexOf('island_corral_') === 0) {
+    drawIslandCorral(ctx, x, y, s, prop.slice('island_corral_'.length), nb);
     return;
   }
   /* Trofeo colgado en la pared de la casa de la isla (fase 3) */
@@ -29830,6 +30307,36 @@ function drawMountAt(ctx, baseX, baseY, tileSize, mount, dir = 'S') {
   ctx.restore();
 }
 
+// Monturas pastando en el corral de pasto de la isla (fase 5): hasta 3, en tres
+// posiciones fijas del patio (izquierda, derecha y al frente, detrás del portón).
+// De vez en cuando dan un pasito en el lugar (fotograma 1 y un saltito mínimo),
+// igual que los caballos decorativos del corral de Ramón.
+const CORRAL_MOUNT_SPOTS = [
+  { x: 0.27, y: 0.74, dir: 'E' },
+  { x: 0.74, y: 0.96, dir: 'W' },
+  { x: 0.50, y: 1.36, dir: 'S' }
+];
+function drawCorralMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
+  if (!Array.isArray(kinds) || !kinds.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < kinds.length && i < CORRAL_MOUNT_SPOTS.length; i++) {
+    const spec = MOUNT_SPECS[kinds[i]];
+    if (!spec) continue;
+    const sp = CORRAL_MOUNT_SPOTS[i];
+    const seed = ((i * 37 + 13) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!reduceMotion) {
+      const period = 7.5 + seed * 3.5;
+      if ((now + seed * 13) % period < 0.55) { frame = 1; bob = -tileSize * 0.022; }
+    }
+    const sz = tileSize * (kinds[i] === 'camel' ? 0.68 : 0.64);
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+    ctx.restore();
+  }
+}
+
 /**
  * Jugador en el mapa: a pie (drawCharacterAppearance) o cabalgando (montura + jinete).
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
@@ -30498,7 +31005,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   const isNight = state.showDayNight && solar.daylight < 0.55;
 
   // Isla propia: mar abierto lejos de los pueblos, tiene precedencia sobre cualquier otro layout.
-  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes);
+  const islandLayout = getIslandLayout(state.island, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0, state.totalMinutes, state.mounts);
   const townLayout = islandLayout
     || (state.showFactions
       ? (getTownLayout(factionState.settlements, state.localOrigin, state.player.coord.lat, state.player.coord.lon, state.player.subFloor || 0)
@@ -30767,11 +31274,23 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
+          } else if (tTile.prop.indexOf('island_corral_') === 0) {
+            const qProp = (nx, ny) => {
+              const z = townLayout.tiles.get(`${nx},${ny}`);
+              return z ? z.prop : null;
+            };
+            drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
+              [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
+              tile.tempC);
           } else if (tTile.island) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty, null, tile.tempC);
           } else {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop);
           }
+        }
+        // Corral de pasto (fase 5): las monturas guardadas pastan en el patio (celda central).
+        if (tTile.islandCorralMounts && tTile.islandCorralMounts.length) {
+          drawCorralMountsAt(ctx, screenX, screenY, tileSize, tTile.islandCorralMounts, reduceMotion);
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -31331,6 +31850,9 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
       if (tTile) {
         if (tTile.npc) {
           r = 14; g = 165; b = 233;
+        } else if (tTile.islandCorral) {
+          if (tTile.islandCorral === 'c') { r = 122; g = 134; b = 70; }
+          else { r = 150; g = 105; b = 60; }
         } else if (tTile.prop === 'island_fire') {
           r = 249; g = 115; b = 22;
         } else if (tTile.prop === 'island_chest') {
@@ -34144,7 +34666,7 @@ function openNpcModal(npc, feedback = null) {
     ensureMountState(state);
     const horseSpec = MOUNT_SPECS.horse;
     const active = getActiveMount(state);
-    const stored = getStoredMounts(state);
+    const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
     descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
     actions = [
@@ -34174,11 +34696,11 @@ function openNpcModal(npc, feedback = null) {
           return { ok: true, msg: `Montaste a ${active.name}.`, closeModal: true };
         }
       }] : []),
-      ...(active ? [{ label: `🏠 Guardar a ${active.name} en la caballeriza`, run: () => storeActiveMount(state) }] : []),
+      ...(active ? [{ label: `🏠 Guardar a ${active.name} en ${getMountStoreDest(state, active).dest === 'corral' ? 'tu corral de pasto' : 'la caballeriza'}`, run: () => storeActiveMount(state) }] : []),
       ...stored.map(m => ({
         label: active
-          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — guarda a ${active.name} y lo llama`
-          : `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
+          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — ${m.where === 'corral' ? 'lo saca de tu corral' : 'sale de la caballeriza'} y guarda a ${active.name}`
+          : `${m.where === 'corral' ? '🏝️' : '📣'} Llamar a ${m.name} (${describeMountUpgrades(m)})${m.where === 'corral' ? ' desde tu corral de pasto' : ''}`,
         run: () => callMount(state, m.id, getActiveLayout())
       })),
       ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
@@ -34475,8 +34997,8 @@ function getMountContextAction(townLayout = null) {
     }
   }
   if (!active) {
-    const stored = getStoredMounts(state);
-    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} desde la caballeriza` };
+    const stored = getCallableMounts(state);
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza'}` };
   }
   return null;
 }
@@ -34908,10 +35430,20 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || (!t.islandProp && !t.islandPlant)) continue;
+      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandPlant && !t.islandProp) {
+      if (t.islandCorral) {
+        const n = (t.islandCorralMounts || []).length;
+        const inCorral = t.islandCorral === 'c';
+        best = {
+          kind: 'island_corral',
+          icon: '🐴',
+          title: inCorral
+            ? `Corral de pasto (${n}/${ISLAND_CORRAL_CAPACITY}): abrir 🐎 Monturas`
+            : 'Corral de pasto: abrir 🐎 Monturas (guardá o llamá a tus monturas)'
+        };
+      } else if (t.islandPlant && !t.islandProp) {
         const crop = ISLAND_CROPS[t.islandPlant.k];
         if (!crop) continue;
         const st = t.islandPlant.stage;
@@ -34967,6 +35499,7 @@ function performIslandAction(act) {
   }
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
+  if (act.kind === 'island_corral') { openMountModal(); return; }
   if (act.kind === 'island_fire') {
     const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
     showToast(res.msg);
@@ -35021,6 +35554,7 @@ const BUILD_TOOL_HELP = {
   forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
+  corral: 'Corral de pasto (uno solo): cerco de madera de 3×3 sobre pasto libre del claro, con comedero, bebedero y heno. Va directo sobre el pasto (no necesita piso). Ahí guardás tus monturas herbívoras desde 🐎 Monturas.',
   plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
   demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
@@ -35137,6 +35671,16 @@ function renderBuildPanel() {
 function tryBuildAt(lx, ly) {
   if (!state.island || !state.island.visited) return;
   const tool = state.buildTool || 'floor';
+  // El corral ocupa 3×3 no caminables: si el jugador está adentro quedaría encerrado.
+  if (tool === 'corral' && (state.player.subFloor || 0) === 0) {
+    const pdx = state.player.x - (lx - 15), pdy = state.player.y - (ly - 15);
+    if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
+      const msg = 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
+      showToast(msg);
+      addLog(msg + '.', 'warn');
+      return;
+    }
+  }
   const res = tool === 'demolish'
     ? islandDemolish(state.island, state.inventory.bag, lx, ly)
     : tool === 'plant'
@@ -35147,7 +35691,11 @@ function tryBuildAt(lx, ly) {
     addLog(res.msg, res.ok ? 'look' : 'warn');
   }
   if (res && res.ok) {
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
+    if (res.removedCorral) {
+      const back = sendCorralMountsToStable(state);
+      if (back.moved) addLog(`${back.names.join(', ')} ${back.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
+    }
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -35252,6 +35800,7 @@ function mountWhereLabel(m) {
     const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
     return d <= 1.9 ? 'Cerca, a tu lado' : `Cerca, a ${Math.round(d)} casillas`;
   }
+  if (m.where === 'corral') return 'En tu corral';
   return 'Guardada';
 }
 function openMountModal() {
@@ -35275,6 +35824,8 @@ function renderMountModal() {
   const riding = isRidingMount(state);
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
+  const corral = islandCorralOf(state.island);
+  const corralMounts = getCorralMounts(state);
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
@@ -35290,19 +35841,29 @@ function renderMountModal() {
   } else {
     head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> Todas tus monturas están guardadas: silbá para llamar a una.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
   }
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${owned.filter(m => m.where === 'stable').length} guardada${owned.filter(m => m.where === 'stable').length === 1 ? '' : 's'}</div>`;
+  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral').length;
+  const corralLine = corral
+    ? `<div class="base-line">🏝️ Corral de pasto: ${corralMounts.length}/${ISLAND_CORRAL_CAPACITY}${corralMounts.length ? ' · ' + corralMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐎'} ${m.name}`).join(', ') : ' (vacío: guardá una montura herbívora y se queda pastando ahí)'}</div>`
+    : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine;
   listEl.innerHTML = owned.map(m => {
     const factor = getMountFactorFor(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
-    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : 'stored';
+    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : 'stored';
     const btns = [];
-    if (m.where === 'stable') {
+    // Destino al guardar: corral de pasto de la isla (herbívoras, si hay lugar) o caballeriza.
+    const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
+    const storeTitle = destInfo && destInfo.dest === 'corral'
+      ? `Mandar a ${m.name} a tu corral de pasto en la isla`
+      : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
+    if (m.where === 'stable' || m.where === 'corral') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
       const canCall = rc.ok;
       const swap = Boolean(active);
-      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} con un silbido`);
+      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza';
+      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
     if (m.where === 'out') {
@@ -35310,15 +35871,25 @@ function renderMountModal() {
       const canMount = rc.ok && d <= 3.5;
       const why = !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
     if (m.where === 'ridden') {
       btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" title="Bajarte de ${m.name}">🦶 Desmontar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
-    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : ''}">
+    let storeNote = '';
+    if (destInfo && destInfo.reason === 'no-corral') {
+      storeNote = `<div class="mount-meta">🏝️ Necesitás un corral en tu isla para guardar a ${m.name} ahí: armalo con 🔨 → 🐴 Corral. Por ahora va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'no-herbivore') {
+      storeNote = `<div class="mount-meta">🏝️ ${m.name} no es herbívora: va a necesitar un criadero (próximamente). Por ahora vuelve a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'full') {
+      storeNote = `<div class="mount-meta">🏝️ Tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas: ${m.name} va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.dest === 'corral') {
+      storeNote = `<div class="mount-meta">🏝️ Al guardarla, ${m.name} se queda pastando en tu corral de pasto.</div>`;
+    }
+    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
-      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>
+      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
       <div class="mount-btns">${btns.join('')}</div>
     </div>`;
   }).join('');
@@ -37306,6 +37877,8 @@ function applySavedData(data) {
   state.base = sanitizeBaseState(data.base);
   // Isla propia: los guardados viejos sin `island` arrancan sin isla visitada.
   state.island = sanitizeIslandState(data.island);
+  // Corral de pasto: si el guardado trae monturas en el corral sin corral (o de más), se normaliza.
+  normalizeCorralMounts(state);
   state.buildMode = false;
   state.buildTool = 'floor';
   state.buildSeed = null;

@@ -2593,3 +2593,22 @@ html, body {
 .build-seeds::-webkit-scrollbar { display: none; }
 .build-seeds .build-tool { flex: 1 0 auto; min-width: 60px; padding: 3px 4px 2px; }
 .build-seeds .build-tool-name { white-space: nowrap; }
+/* Monturas en el corral de pasto de la isla (fase 5) */
+.mount-badge.corral {
+  border-color: #65a30d;
+  color: #bef264;
+  background: rgba(63, 98, 18, 0.35);
+}
+.mount-item.is-corral {
+  border-color: #4d7c0f;
+}
+/* Paleta de construcción con 13 piezas: en el celular entra en 3 filas más bajas */
+@media (max-width: 480px) {
+  .build-tools { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .build-tool { min-height: 44px; padding: 3px 1px 2px; }
+  .build-tool-icon { font-size: 13px; }
+  .build-tool-name { font-size: 9px; }
+  .build-tool-cost { font-size: 8px; }
+  .build-panel { bottom: 106px; gap: 5px; padding: 7px 8px 6px; }
+  .build-help { font-size: 9.5px; }
+}

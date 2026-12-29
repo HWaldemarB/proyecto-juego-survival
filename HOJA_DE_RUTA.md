@@ -166,23 +166,33 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 - **Cosechar**: junto a una planta madura aparece la acción ✋ «Cosechar … (maduro)»; da el botín, el registro («Obtuviste +3 ☁️ Algodón · +1 🌱 Semilla de Algodón»), un texto flotante «🌾 Cosechado» y borra la planta (salvo las bayas, que rebrotan). Si todavía crece, ✋ dice cuántos días le faltan.
 - **Arrancar**: ⛏️ Demoler arranca una planta del huerto y la saca (no devuelve la semilla). 🔨 Construir sobre una planta avisa «Ahí hay una planta del huerto: arrancala con ⛏️ Demoler antes de construir».
 - **Persistencia**: `state.island.plants` (clave `x,y` → `{k, t}` con la especie y el día/minuto de plantado) viaja en el guardado y en exportar/importar; los guardados viejos sin `plants` cargan sin errores y los datos corruptos se descartan uno por uno. El tótem `atlas_completo.html` quedó sincronizado.
+**Hecho — ISLA PROPIA, fase 5: corral de pasto para monturas herbívoras** (2026-12-29, `island.js` + `islandArt.js` + `spriteArt.js` + `localRenderer.js` + `mounts.js` + `main.js` + `css/styles.css`):
+- **Pieza nueva en 🔨 Construir**: 🐴 **Corral de pasto** (13 botones en la paleta; en el celular se acomodan en 5 columnas y 3 filas compactas). Cerco de madera de **3×3 casillas** con pasto adentro, matas, bebedero, pila de heno y portón cerrado; sprite pixel art propio, en el estilo del corral decorativo de Ramón. Costo: **8 🪵 madera + 2 🪨 piedra + 2 🟤 cuero curtido**. Una sola por jugador, dentro del claro edificable de la isla.
+- **Reglas de colocación**: ocupa las 9 casillas (no se puede pisar) y no se puede armar encima del jugador («Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro»), ni sobre construcciones, plantas o fuera del claro. No se puede construir ni plantar encima. ⛏️ Demoler desde cualquier parte del cerco lo desarma entero y devuelve el 75 % (6 madera, 1 piedra, 1 cuero curtido).
+- **Guardar en el corral**: con el corral construido, en 🐎 Monturas el botón «Guardar» manda las **monturas herbívoras** (caballo zaino, caballo salvaje domado, camello domado) al corral de la isla: «Silbás y Caballo zaino va a tu corral de pasto en la isla: se queda pastando con los tuyos.». Capacidad **3**; si está lleno avisa «…tu corral de pasto ya tiene 3 monturas.» y la manda a la caballeriza de Ramón. El modal muestra «🏝️ Corral de pasto: n/3 · nombres» (o el aviso de que falta el corral) y una nota bajo cada montura con lo que va a pasar.
+- **Sin corral**: el aviso es «Necesitás un corral en tu isla para guardar a X ahí: armalo con 🔨 → 🐴 Corral. Por ahora vuelve a la caballeriza de Ramón.» y la montura se guarda en la caballeriza de Ramón como antes.
+- **No herbívoras**: `herbivore` en las especies de `mounts.js`; las que no lo son (a futuro la araña gigante, etc.) piden un **criadero**: «…no es herbívora y va a necesitar un criadero (próximamente).» y quedan en la caballeriza.
+- **En el mapa**: las monturas guardadas se ven **pastando adentro** (hasta 3, en tres puestos del corral, con vaivén suave y pausas; el camello un poco más grande). El corral se ve en el minimapa en verde. Con ✋ junto al cerco (o tocando la montura) se abre 🐎 Monturas.
+- **Llamar**: el silbido sigue igual desde cualquier lado (también desde el corral: «sale de tu corral en la isla y viene al galope»); la píldora dice «🏝️ Caballo zaino en tu corral · tocá para llamar». Ramón y la caballeriza de Puerto Alba siguen existiendo igual.
+- **Persistencia**: `state.mounts.owned[].where = 'corral'` viaja en el guardado y en exportar/importar; al demoler el corral las monturas vuelven solas a la caballeriza («X vuelven a la caballeriza de Ramón.»). Los guardados viejos sin corral cargan sin errores. El tótem `atlas_completo.html` quedó sincronizado.
 **Queda pendiente (fases siguientes):**
 1. ~~Forja, telar y curtiembre propias en la carpa~~ → reemplazado por la casa construible de la isla propia (ver «Idea nueva» abajo).
-    En la isla falta todavía **afuera**: el corral/pasto para monturas.
+    ~~Corral/pasto para monturas~~ → **hecho** (fase 5 de la isla: corral de pasto 3×3 para herbívoras, ver arriba).
 2. ~~Semillas y trasplante~~ → **hecho** (fase 4 de la isla: huerto, semillas y trasplante, ver arriba). Queda como idea ampliarlo al campo abierto (plantar fuera de la isla) si hace falta.
 3. ~~Trofeos en la pared de la base~~ → **hecho** (fase 3 de la isla, ver arriba).
 4. **Hábitats de montura y cría en la base** (idea del usuario, 2026-12-27; ampliada 2026-12-28 con lo que sacamos de la guía de farming de Albion Online): poder construir hábitats o establos por tipo de montura (establo para caballos, corral, y a futuro una laguna artificial para monturas acuáticas), y que tener el hábitat correspondiente sea requisito para guardar o tener ciertas monturas. Lo que sumamos de Albion Online:
    - **Herbívoras vs. no herbívoras:** el corral de pasto sirve solo para monturas herbívoras (caballo, camello, etc.); las monturas que no son herbívoras (por ejemplo una araña gigante) necesitan un criadero aparte.
    - **De dónde salen las crías:** del animal salvaje; los caballos se pueden comprar al mercader, y el resto puede caer como botín (cría) al matar al animal salvaje.
    - **Crecimiento:** las crías crecen con los días de juego y, de adultas, se ensillan para usarlas como montura.
-   Sin implementar todavía.
+   - **Hecho (fase 5):** el **corral de pasto** 3×3 de la isla ya guarda monturas herbívoras (hasta 3), con sprites pastando adentro.
+   - **Pendiente:** el **criadero** para monturas no herbívoras (araña gigante, etc.), las **crías** que caen de animales salvajes y crecen por días, y la **laguna** para monturas acuáticas.
 5. Más adelante: cerco o muro para el campamento, más de un baúl, y que las caravanas o el crecimiento de los pueblos no pisen la base.
 
-**Idea nueva (usuario, 2026-12-27) — Isla propia con casa construible estilo Frostborn/Albion** (fases 1, 2 y 3 hechas, ver arriba):
+**Idea nueva (usuario, 2026-12-27) — Isla propia con casa construible estilo Frostborn/Albion** (fases 1 a 5 hechas, ver arriba):
 - Una isla propia a la que se llega desde el muelle de Puerto Alba con un barquero (barco). Es un mapa propio (por ejemplo 30×30) con muelle, pasto, unos árboles y una zona edificable; se vuelve con la piedra de retorno (que pasa a apuntar a la isla) o con el barquero.
 - **Modo construcción:** botón de construir que abre una paleta (piso, pared, puerta, ventana); al tocar una casilla se coloca cobrando materiales de la mochila y se puede demoler recuperando casi todo. Una habitación cerrada necesita puerta al exterior. Niveles de material: madera → piedra → piedra enana; una pared solo sube de nivel si el piso de al lado ya es de ese material.
 - **Interior (fases 1 a 3):** fogata (recarga la piedra de retorno), baúl y una cama para reaparecer en la isla al morir; **forja, telar y curtiembre** (fase 2, hecha) que abren el Crafteo filtrado de su oficio con 5 % de material extra; **pared de trofeos** (fase 3, hecha): botón 🏆 Trofeos con 8 huecos para colgar y descolgar cabezas y reliquias de jefes, que también se ven en la pared de la casa en el mapa.
-- **Afuera (para después):** huerto y corral/pasto para monturas; por ahora solo el terreno previsto.
+- **Afuera:** **huerto** con semillas y trasplante (fase 4, hecho) y **corral de pasto** para monturas herbívoras (fase 5, hecho). Queda para después el criadero de no herbívoras y la laguna.
 
 **Ideas originales del usuario (2026-12-26):**
 
@@ -231,6 +241,6 @@ Cada especie tiene nivel fijo (el mismo bicho es siempre igual) y la dificultad 
 ---
 
 ## 5. Idea de sesión siguiente
-Ya quedaron la nivelación por zonas, el envenenamiento, las **zonas exclusivas de nivel alto** (sección H: Montaña de Dragones, Laberinto de Minotauros y modo de prueba inmune) y la **isla propia** con sus cuatro fases (casa construible, estaciones de oficio, pared de trofeos y huerto con semillas y trasplante). Quedan como ideas: **capacidad y peso** (sistema tipo Tibia), **más transporte y monturas** (con doma compleja y compasión en la captura) y el **corral/hábitats de monturas y cría** en la isla.
+Ya quedaron la nivelación por zonas, el envenenamiento, las **zonas exclusivas de nivel alto** (sección H: Montaña de Dragones, Laberinto de Minotauros y modo de prueba inmune) y la **isla propia** con sus cinco fases (casa construible, estaciones de oficio, pared de trofeos, huerto con semillas y trasplante, y corral de pasto para monturas herbívoras). Quedan como ideas: **capacidad y peso** (sistema tipo Tibia), **más transporte y monturas** (con doma compleja y compasión en la captura) y los **hábitats que faltan** en la isla: criadero para no herbívoras, crías que crecen por días y laguna para acuáticas.
 
 Cuando vuelvas, decime por cuál arrancamos.

@@ -29,15 +29,20 @@ import {
   ensureMountState,
   findMountSpotNear,
   getActiveMount,
+  getCallableMounts,
   getCaptureDef,
+  getCorralMounts,
   getMountSpeedFactor,
   getMountFactorFor,
   getMountById,
+  getMountStoreDest,
   stableMountOnTravel,
   getMountSpeedMult,
   getStoredMounts,
   isRidingMount,
   mountStatusText,
+  normalizeCorralMounts,
+  sendCorralMountsToStable,
   storeActiveMount
 } from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
@@ -75,6 +80,7 @@ import {
   ISLAND_CROPS,
   ISLAND_CROP_STAGE_NAMES,
   ISLAND_FURNITURE,
+  ISLAND_CORRAL_CAPACITY,
   ISLAND_INTERACT_RANGE,
   ISLAND_LAT,
   ISLAND_LON,
@@ -95,6 +101,7 @@ import {
   islandBuild,
   islandCanPay,
   islandChestDeposit,
+  islandCorralOf,
   islandChestUsed,
   islandChestWithdraw,
   islandCost,
@@ -2922,7 +2929,7 @@ function openNpcModal(npc, feedback = null) {
     ensureMountState(state);
     const horseSpec = MOUNT_SPECS.horse;
     const active = getActiveMount(state);
-    const stored = getStoredMounts(state);
+    const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
     descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
     actions = [
@@ -2952,11 +2959,11 @@ function openNpcModal(npc, feedback = null) {
           return { ok: true, msg: `Montaste a ${active.name}.`, closeModal: true };
         }
       }] : []),
-      ...(active ? [{ label: `🏠 Guardar a ${active.name} en la caballeriza`, run: () => storeActiveMount(state) }] : []),
+      ...(active ? [{ label: `🏠 Guardar a ${active.name} en ${getMountStoreDest(state, active).dest === 'corral' ? 'tu corral de pasto' : 'la caballeriza'}`, run: () => storeActiveMount(state) }] : []),
       ...stored.map(m => ({
         label: active
-          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — guarda a ${active.name} y lo llama`
-          : `📣 Llamar a ${m.name} (${describeMountUpgrades(m)})`,
+          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — ${m.where === 'corral' ? 'lo saca de tu corral' : 'sale de la caballeriza'} y guarda a ${active.name}`
+          : `${m.where === 'corral' ? '🏝️' : '📣'} Llamar a ${m.name} (${describeMountUpgrades(m)})${m.where === 'corral' ? ' desde tu corral de pasto' : ''}`,
         run: () => callMount(state, m.id, getActiveLayout())
       })),
       ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
@@ -3253,8 +3260,8 @@ function getMountContextAction(townLayout = null) {
     }
   }
   if (!active) {
-    const stored = getStoredMounts(state);
-    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} desde la caballeriza` };
+    const stored = getCallableMounts(state);
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza'}` };
   }
   return null;
 }
@@ -3686,10 +3693,20 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || (!t.islandProp && !t.islandPlant)) continue;
+      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandPlant && !t.islandProp) {
+      if (t.islandCorral) {
+        const n = (t.islandCorralMounts || []).length;
+        const inCorral = t.islandCorral === 'c';
+        best = {
+          kind: 'island_corral',
+          icon: '🐴',
+          title: inCorral
+            ? `Corral de pasto (${n}/${ISLAND_CORRAL_CAPACITY}): abrir 🐎 Monturas`
+            : 'Corral de pasto: abrir 🐎 Monturas (guardá o llamá a tus monturas)'
+        };
+      } else if (t.islandPlant && !t.islandProp) {
         const crop = ISLAND_CROPS[t.islandPlant.k];
         if (!crop) continue;
         const st = t.islandPlant.stage;
@@ -3745,6 +3762,7 @@ function performIslandAction(act) {
   }
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
+  if (act.kind === 'island_corral') { openMountModal(); return; }
   if (act.kind === 'island_fire') {
     const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
     showToast(res.msg);
@@ -3799,6 +3817,7 @@ const BUILD_TOOL_HELP = {
   forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
+  corral: 'Corral de pasto (uno solo): cerco de madera de 3×3 sobre pasto libre del claro, con comedero, bebedero y heno. Va directo sobre el pasto (no necesita piso). Ahí guardás tus monturas herbívoras desde 🐎 Monturas.',
   plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
   demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
@@ -3915,6 +3934,16 @@ function renderBuildPanel() {
 function tryBuildAt(lx, ly) {
   if (!state.island || !state.island.visited) return;
   const tool = state.buildTool || 'floor';
+  // El corral ocupa 3×3 no caminables: si el jugador está adentro quedaría encerrado.
+  if (tool === 'corral' && (state.player.subFloor || 0) === 0) {
+    const pdx = state.player.x - (lx - 15), pdy = state.player.y - (ly - 15);
+    if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
+      const msg = 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
+      showToast(msg);
+      addLog(msg + '.', 'warn');
+      return;
+    }
+  }
   const res = tool === 'demolish'
     ? islandDemolish(state.island, state.inventory.bag, lx, ly)
     : tool === 'plant'
@@ -3925,7 +3954,11 @@ function tryBuildAt(lx, ly) {
     addLog(res.msg, res.ok ? 'look' : 'warn');
   }
   if (res && res.ok) {
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
+    if (res.removedCorral) {
+      const back = sendCorralMountsToStable(state);
+      if (back.moved) addLog(`${back.names.join(', ')} ${back.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
+    }
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -4030,6 +4063,7 @@ function mountWhereLabel(m) {
     const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
     return d <= 1.9 ? 'Cerca, a tu lado' : `Cerca, a ${Math.round(d)} casillas`;
   }
+  if (m.where === 'corral') return 'En tu corral';
   return 'Guardada';
 }
 function openMountModal() {
@@ -4053,6 +4087,8 @@ function renderMountModal() {
   const riding = isRidingMount(state);
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
+  const corral = islandCorralOf(state.island);
+  const corralMounts = getCorralMounts(state);
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
@@ -4068,19 +4104,29 @@ function renderMountModal() {
   } else {
     head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> Todas tus monturas están guardadas: silbá para llamar a una.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
   }
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${owned.filter(m => m.where === 'stable').length} guardada${owned.filter(m => m.where === 'stable').length === 1 ? '' : 's'}</div>`;
+  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral').length;
+  const corralLine = corral
+    ? `<div class="base-line">🏝️ Corral de pasto: ${corralMounts.length}/${ISLAND_CORRAL_CAPACITY}${corralMounts.length ? ' · ' + corralMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐎'} ${m.name}`).join(', ') : ' (vacío: guardá una montura herbívora y se queda pastando ahí)'}</div>`
+    : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine;
   listEl.innerHTML = owned.map(m => {
     const factor = getMountFactorFor(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
-    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : 'stored';
+    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : 'stored';
     const btns = [];
-    if (m.where === 'stable') {
+    // Destino al guardar: corral de pasto de la isla (herbívoras, si hay lugar) o caballeriza.
+    const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
+    const storeTitle = destInfo && destInfo.dest === 'corral'
+      ? `Mandar a ${m.name} a tu corral de pasto en la isla`
+      : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
+    if (m.where === 'stable' || m.where === 'corral') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
       const canCall = rc.ok;
       const swap = Boolean(active);
-      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} con un silbido`);
+      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza';
+      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
     if (m.where === 'out') {
@@ -4088,15 +4134,25 @@ function renderMountModal() {
       const canMount = rc.ok && d <= 3.5;
       const why = !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
     if (m.where === 'ridden') {
       btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" title="Bajarte de ${m.name}">🦶 Desmontar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="Mandar a ${m.name} de vuelta a la caballeriza">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
-    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : ''}">
+    let storeNote = '';
+    if (destInfo && destInfo.reason === 'no-corral') {
+      storeNote = `<div class="mount-meta">🏝️ Necesitás un corral en tu isla para guardar a ${m.name} ahí: armalo con 🔨 → 🐴 Corral. Por ahora va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'no-herbivore') {
+      storeNote = `<div class="mount-meta">🏝️ ${m.name} no es herbívora: va a necesitar un criadero (próximamente). Por ahora vuelve a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'full') {
+      storeNote = `<div class="mount-meta">🏝️ Tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas: ${m.name} va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.dest === 'corral') {
+      storeNote = `<div class="mount-meta">🏝️ Al guardarla, ${m.name} se queda pastando en tu corral de pasto.</div>`;
+    }
+    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
-      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>
+      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
       <div class="mount-btns">${btns.join('')}</div>
     </div>`;
   }).join('');
@@ -6084,6 +6140,8 @@ function applySavedData(data) {
   state.base = sanitizeBaseState(data.base);
   // Isla propia: los guardados viejos sin `island` arrancan sin isla visitada.
   state.island = sanitizeIslandState(data.island);
+  // Corral de pasto: si el guardado trae monturas en el corral sin corral (o de más), se normaliza.
+  normalizeCorralMounts(state);
   state.buildMode = false;
   state.buildTool = 'floor';
   state.buildSeed = null;
