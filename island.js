@@ -68,6 +68,15 @@ export const ISLAND_FURNITURE = {
 export const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
 /** Bono por fabricar en tu propia estación: 5 % de que salga 1 unidad extra de material. */
 export const ISLAND_STATION_BONUS = 0.05;
+/* Pared de trofeos de la casa (fase 3): 8 huecos; los trofeos se cuelgan y se descuelgan. */
+export const ISLAND_TROPHY_SLOTS = 8;
+export const ISLAND_TROPHY_IDS = ['reliquia_minotauro', 'cabeza_dragon', 'cuernos_rey_minotauro', 'estandarte_grommash'];
+export const ISLAND_TROPHY_NAMES = {
+  reliquia_minotauro: 'Reliquia del Minotauro',
+  cabeza_dragon: 'Cabeza de Dragón',
+  cuernos_rey_minotauro: 'Cuernos del Rey Minotauro',
+  estandarte_grommash: 'Estandarte de Grommash',
+};
 export const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -129,7 +138,7 @@ function islandCostText(cost) {
 
 /* ---------- Estado ---------- */
 export function createIslandState() {
-  return { visited: false, rev: 1, cells: {}, chest: { items: {} } };
+  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null) };
 }
 
 const ISLAND_CELL_KEYS = new Set(['f', 'w', 'wl', 'm', 'del']);
@@ -184,6 +193,12 @@ export function sanitizeIslandState(raw) {
     slots++;
   }
   isl.chest.items = clean;
+  // Trofeos colgados (guardados viejos sin `trophies`: todos los huecos quedan vacíos)
+  const trRaw = Array.isArray(raw.trophies) ? raw.trophies : [];
+  for (let i = 0; i < ISLAND_TROPHY_SLOTS; i++) {
+    const id = trRaw[i];
+    isl.trophies[i] = typeof id === 'string' && ISLAND_TROPHY_IDS.includes(id) ? id : null;
+  }
   return isl;
 }
 
@@ -505,6 +520,67 @@ export function islandChestWithdraw(island, bag, itemId, qty = 1) {
   return { ok: true, moved, msg: `Sacaste ${moved} del baúl (quedan ${islandChestUsed(island)}/${ISLAND_CHEST_SLOTS})` };
 }
 
+/* ---------- Pared de trofeos (fase 3) ---------- */
+/** Cuántos trofeos hay colgados en la pared de la casa. */
+export function islandTrophyCount(island) {
+  const tr = island && Array.isArray(island.trophies) ? island.trophies : [];
+  return tr.filter(Boolean).length;
+}
+/** Cuelga un trofeo de la mochila en un hueco de la pared (sale de la mochila, no se pierde). */
+export function islandHangTrophy(island, bag, slot, itemId) {
+  if (!island) return { ok: false, msg: 'Todavía no tenés isla.' };
+  const i = Math.floor(Number(slot));
+  if (!Number.isInteger(i) || i < 0 || i >= ISLAND_TROPHY_SLOTS) return { ok: false, msg: 'Ese hueco no existe en la pared.' };
+  if (!ISLAND_TROPHY_IDS.includes(itemId)) return { ok: false, msg: 'Eso no es un trofeo que se cuelgue en la pared.' };
+  if (!Array.isArray(island.trophies)) island.trophies = new Array(ISLAND_TROPHY_SLOTS).fill(null);
+  if (island.trophies[i]) {
+    const cur = ISLAND_TROPHY_NAMES[island.trophies[i]] || 'un trofeo';
+    return { ok: false, msg: `Ese hueco ya tiene ${cur}: descolgalo primero.` };
+  }
+  const have = bag ? Math.floor(Number(bag[itemId]) || 0) : 0;
+  const name = ISLAND_TROPHY_NAMES[itemId] || itemId;
+  if (have < 1) return { ok: false, msg: `No tenés ${name} en la mochila.` };
+  if (have <= 1) delete bag[itemId]; else bag[itemId] = have - 1;
+  island.trophies[i] = itemId;
+  island.rev = (Math.floor(Number(island.rev)) || 1) + 1;
+  return { ok: true, itemId, msg: `Colgaste ${name} en la pared de tu casa.` };
+}
+/** Descolgar un trofeo: vuelve a la mochila (nunca se pierde). */
+export function islandUnhangTrophy(island, bag, slot) {
+  if (!island || !Array.isArray(island.trophies)) return { ok: false, msg: 'Ese hueco está vacío.' };
+  const i = Math.floor(Number(slot));
+  if (!Number.isInteger(i) || i < 0 || i >= ISLAND_TROPHY_SLOTS) return { ok: false, msg: 'Ese hueco no existe en la pared.' };
+  const id = island.trophies[i];
+  if (!id) return { ok: false, msg: 'Ese hueco está vacío.' };
+  island.trophies[i] = null;
+  if (bag) bag[id] = Math.floor(Number(bag[id]) || 0) + 1;
+  island.rev = (Math.floor(Number(island.rev)) || 1) + 1;
+  const name = ISLAND_TROPHY_NAMES[id] || id;
+  return { ok: true, itemId: id, msg: `Descolgaste ${name}: volvió a tu mochila.` };
+}
+/**
+ * Huecos de pared donde se cuelgan los trofeos: muros que dan a un piso
+ * interior (debajo o a un costado), en orden de arriba a abajo y de izquierda
+ * a derecha. En la cabaña inicial entran los 8 huecos.
+ */
+export function islandTrophyWallTiles(island) {
+  const out = [];
+  const isInteriorFloor = (lx, ly) => {
+    const c = getIslandCell(island, lx, ly);
+    return Boolean(c) && typeof c.f === 'number' && !c.w;
+  };
+  for (let ly = 0; ly < ISLAND_SIZE; ly++) {
+    for (let lx = 0; lx < ISLAND_SIZE; lx++) {
+      const c = getIslandCell(island, lx, ly);
+      if (!c || c.w !== 'wall') continue;
+      if (!(isInteriorFloor(lx, ly + 1) || isInteriorFloor(lx + 1, ly) || isInteriorFloor(lx - 1, ly) || isInteriorFloor(lx, ly - 1))) continue;
+      out.push({ lx, ly });
+      if (out.length >= ISLAND_TROPHY_SLOTS) return out;
+    }
+  }
+  return out;
+}
+
 /* ---------- Layout (lo que consumen el render, el movimiento y la fauna) ---------- */
 const islandLayoutCache = new Map();
 const ISLAND_LAYOUT_CACHE_MAX = 8;
@@ -608,6 +684,19 @@ export function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
   }
 
   // Néstor, el barquero: parado en el muelle, mirando al sur.
+  // Trofeos colgados en la pared: se dibujan en los muros de la casa (hasta 8).
+  const wallSpots = islandTrophyWallTiles(island);
+  const hanging = island && Array.isArray(island.trophies) ? island.trophies : [];
+  for (let i = 0; i < wallSpots.length && i < hanging.length; i++) {
+    const id = hanging[i];
+    if (!id || !ISLAND_TROPHY_IDS.includes(id)) continue;
+    const p = islandTileCoords(anchorTx, anchorTy, wallSpots[i].lx, wallSpots[i].ly);
+    const wt = tiles.get(`${p.tx},${p.ty}`);
+    if (!wt) continue;
+    wt.islandTrophy = id;
+    wt.prop = 'island_trophy_' + id;
+  }
+
   const bt = islandTileCoords(anchorTx, anchorTy, ISLAND_BOATMAN.lx, ISLAND_BOATMAN.ly);
   const bTile = tiles.get(`${bt.tx},${bt.ty}`);
   if (bTile) {
@@ -670,6 +759,7 @@ export function describeIslandTile(t) {
   if (t.prop === 'island_forge') return 'Ves tu forja. Con ✋ abrís el Crafteo de Herrería (en tu estación sale material extra).';
   if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
   if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
+  if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
   if (t.wall && t.window) return `Ves una ventana en la pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.wall) return `Ves una pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.door) return 'Ves una puerta abierta de tu casa.';

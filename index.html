@@ -73,6 +73,7 @@
         <div class="floating-top-actions">
           <button id="btnLook" class="btn hidden" title="Examinar tile o fauna">👁️ Look</button>
           <button id="btnBuild" class="btn hidden" title="Modo construcción de tu isla: piso, pared, puerta, ventana y muebles">🔨 Construir</button>
+          <button id="btnTrophies" class="btn hidden" title="Pared de trofeos de tu casa: colgá las cabezas y reliquias de los jefes">🏆 Trofeos</button>
           <button id="btnMeasure" class="btn" title="Medir distancia">📏</button>
           <button id="btnBookmarks" class="btn btn-icon" title="Regiones">🧭</button>
           <button id="btnInfo" class="btn btn-icon" title="Ayuda y Guardado">ℹ️</button>
@@ -419,6 +420,38 @@
       <small class="base-hint" id="storageFootHint"></small>
       <div class="modal-footer">
         <button class="btn active" id="btnCloseStorage">Cerrar</button>
+      </div>
+    </div>
+  </div>
+  <!-- Pared de trofeos de la isla: 8 huecos en la pared de la casa -->
+  <div class="modal-backdrop" id="trophyModal">
+    <div class="modal transfer-modal trophy-modal">
+      <h2>🏆 Pared de trofeos</h2>
+      <p class="transfer-hint">Tocá un hueco vacío para colgar un trofeo de tu mochila. Tocá un trofeo colgado para descolgarlo y que vuelva a la mochila.</p>
+      <div class="trophy-wall">
+        <canvas id="trophyWallCanvas" width="640" height="320"></canvas>
+        <div class="trophy-slots" id="trophySlots">
+          <button type="button" class="trophy-slot" data-trophy-slot="0" title="Hueco 1"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="1" title="Hueco 2"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="2" title="Hueco 3"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="3" title="Hueco 4"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="4" title="Hueco 5"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="5" title="Hueco 6"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="6" title="Hueco 7"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="7" title="Hueco 8"><canvas width="96" height="96"></canvas></button>
+        </div>
+      </div>
+      <div class="trophy-picker hidden" id="trophyPicker">
+        <div class="trophy-picker-title" id="trophyPickerTitle">Elegí un trofeo para colgar</div>
+        <div class="trophy-picker-list" id="trophyPickerList"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="btnTrophyPickerCancel">Cancelar</button>
+        </div>
+      </div>
+      <div class="trophy-bag" id="trophyBagInfo"></div>
+      <small class="trophy-foot" id="trophyFootHint">Los trofeos no se venden ni se pierden: quedan colgados en la pared de tu casa y se ven en el mapa.</small>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseTrophy">Cerrar</button>
       </div>
     </div>
   </div>

@@ -78,6 +78,9 @@ import {
   ISLAND_LON,
   ISLAND_MATERIALS,
   ISLAND_STATION_TRADES,
+  ISLAND_TROPHY_IDS,
+  ISLAND_TROPHY_NAMES,
+  ISLAND_TROPHY_SLOTS,
   ISLAND_TOOLS,
   createIslandState,
   describeIslandTile,
@@ -93,8 +96,12 @@ import {
   islandChestWithdraw,
   islandCost,
   islandDemolish,
+  islandHangTrophy,
+  islandTrophyCount,
+  islandUnhangTrophy,
   sanitizeIslandState
 } from './island.js';
+import { drawTrophyHook, drawTrophyShadow, drawTrophySprite, drawTrophyWallBackdrop } from './trophyArt.js';
 import { ENDGAME_ZONES, LABYRINTH_REWARD, describeEndgameTile, getEndgameLayout, getEndgameTravelSpots, getEndgameZoneAt } from './endgame.js';
 import {
   POISONS,
@@ -3735,6 +3742,7 @@ function updateBuildButton() {
   const show = state.viewMode === 'local' && isOnIsland();
   btn.classList.toggle('hidden', !show);
   btn.classList.toggle('active', Boolean(state.buildMode && show));
+  document.getElementById('btnTrophies')?.classList.toggle('hidden', !show);
   const on = Boolean(state.buildMode && show);
   document.getElementById('buildPanel')?.classList.toggle('hidden', !on);
   document.body.classList.toggle('build-mode', on);
@@ -4287,7 +4295,136 @@ if (storageModalEl) {
   });
 }
 document.getElementById('btnCloseStorage')?.addEventListener('click', closeStorageModal);
-
+/* ───────────── Pared de trofeos de la isla (fase 3) ─────────────
+   Ocho huecos en la pared de la casa: se cuelga un trofeo de la mochila y se
+   descuelga para que vuelva. Los trofeos no se venden ni se pierden. */
+const trophyUi = { picking: null };
+function openTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (!el) return;
+  if (state.buildMode) setBuildMode(false);
+  closeAllDrawers();
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  trophyUi.picking = null;
+  el.classList.add('open');
+  renderTrophyModal();
+}
+function closeTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (el) el.classList.remove('open');
+  trophyUi.picking = null;
+}
+function trophyBagEntries() {
+  const bag = state.inventory.bag || {};
+  return ISLAND_TROPHY_IDS.filter(id => (Math.floor(Number(bag[id])) || 0) > 0);
+}
+function drawTrophySlotCanvas(cv, id) {
+  if (!cv) return;
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, cv.width, cv.height);
+  if (id) {
+    drawTrophyShadow(c, 6, 8, 84);
+    drawTrophySprite(c, id, -2, -2, 100);
+  } else {
+    drawTrophyHook(c, 0, 0, cv.width);
+  }
+}
+function renderTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (!el) return;
+  if (!state.island) state.island = createIslandState();
+  const isl = state.island;
+  if (!Array.isArray(isl.trophies)) isl.trophies = new Array(ISLAND_TROPHY_SLOTS).fill(null);
+  const wall = document.getElementById('trophyWallCanvas');
+  if (wall) {
+    const c = wall.getContext('2d');
+    c.clearRect(0, 0, wall.width, wall.height);
+    drawTrophyWallBackdrop(c, wall.width, wall.height);
+  }
+  document.querySelectorAll('#trophySlots [data-trophy-slot]').forEach(btn => {
+    const i = Number(btn.dataset.trophySlot);
+    const id = isl.trophies[i] || null;
+    btn.classList.toggle('filled', Boolean(id));
+    btn.classList.toggle('picking', trophyUi.picking === i);
+    btn.title = id
+      ? `${ISLAND_TROPHY_NAMES[id] || id} · tocá para descolgar`
+      : `Hueco ${i + 1} vacío · tocá para colgar un trofeo`;
+    btn.setAttribute('aria-label', btn.title);
+    drawTrophySlotCanvas(btn.querySelector('canvas'), id);
+  });
+  const picker = document.getElementById('trophyPicker');
+  const list = document.getElementById('trophyPickerList');
+  const title = document.getElementById('trophyPickerTitle');
+  if (picker && list) {
+    const open = trophyUi.picking !== null;
+    picker.classList.toggle('hidden', !open);
+    if (open) {
+      const entries = trophyBagEntries();
+      if (title) title.textContent = `Elegí qué colgar en el hueco ${trophyUi.picking + 1}`;
+      if (entries.length === 0) {
+        list.innerHTML = '<span class="trophy-pick-empty">No tenés trofeos en la mochila: los sueltan los jefes (Vaelthar, el Rey Minotauro, Grommash).</span>';
+      } else {
+        list.innerHTML = entries.map(id => {
+          const def = ITEMS[id] || {};
+          const q = Math.floor(Number(state.inventory.bag[id]) || 0);
+          return `<button type="button" class="trophy-pick" data-trophy-pick="${id}">${def.icon || '🏆'} ${def.name || id} <small>×${q}</small></button>`;
+        }).join('');
+      }
+    }
+  }
+  const bagInfo = document.getElementById('trophyBagInfo');
+  if (bagInfo) {
+    const entries = trophyBagEntries();
+    const bagTxt = entries.length
+      ? entries.map(id => `${(ITEMS[id] || {}).icon || '🏆'} ${ISLAND_TROPHY_NAMES[id] || id} ×${Math.floor(Number(state.inventory.bag[id]) || 0)}`).join(' · ')
+      : 'ninguno';
+    bagInfo.innerHTML = `<strong>🎒 En la mochila:</strong> ${bagTxt}<br><strong>🏠 Colgados en la pared:</strong> ${islandTrophyCount(isl)}/${ISLAND_TROPHY_SLOTS}`;
+  }
+}
+const trophyModalEl = document.getElementById('trophyModal');
+if (trophyModalEl) {
+  trophyModalEl.addEventListener('click', (e) => {
+    if (e.target === trophyModalEl) { closeTrophyModal(); return; }
+    const slotBtn = e.target && e.target.closest ? e.target.closest('[data-trophy-slot]') : null;
+    if (slotBtn) {
+      const i = Number(slotBtn.dataset.trophySlot);
+      const isl = state.island;
+      if (!isl || !Array.isArray(isl.trophies)) return;
+      if (isl.trophies[i]) {
+        const res = islandUnhangTrophy(isl, state.inventory.bag, i);
+        if (res.ok) {
+          showToast(`🏆 ${res.msg}`);
+          addLog(`🏆 Descolgaste ${ISLAND_TROPHY_NAMES[res.itemId] || res.itemId} de la pared: volvió a tu mochila.`, 'info');
+          trophyUi.picking = null;
+          renderInventoryUI();
+          persistGameQuietly();
+          renderTrophyModal();
+          render();
+        } else showToast(res.msg);
+      } else {
+        trophyUi.picking = trophyUi.picking === i ? null : i;
+        renderTrophyModal();
+      }
+      return;
+    }
+    const pick = e.target && e.target.closest ? e.target.closest('[data-trophy-pick]') : null;
+    if (pick && trophyUi.picking !== null) {
+      const res = islandHangTrophy(state.island, state.inventory.bag, trophyUi.picking, pick.dataset.trophyPick);
+      if (res.ok) {
+        showToast(`🏆 ${res.msg}`);
+        addLog(`🏆 Colgaste ${ISLAND_TROPHY_NAMES[res.itemId] || res.itemId} en la pared de tu casa.`, 'info');
+        trophyUi.picking = null;
+        renderInventoryUI();
+        persistGameQuietly();
+        renderTrophyModal();
+        render();
+      } else showToast(res.msg);
+    }
+  });
+}
+document.getElementById('btnCloseTrophy')?.addEventListener('click', closeTrophyModal);
+document.getElementById('btnTrophyPickerCancel')?.addEventListener('click', () => { trophyUi.picking = null; renderTrophyModal(); });
+document.getElementById('btnTrophies')?.addEventListener('click', openTrophyModal);
 function updateActionFab(currTile) {
   const fab = document.getElementById('actionFab');
   const atkFab = document.getElementById('attackFab');
@@ -6650,7 +6787,7 @@ function openItemInspectModal(itemId) {
   const clearBtn = document.getElementById('btnClearSpellSlot');
   if (clearBtn) clearBtn.style.display = 'none';
 
-  const catLabels = { weapon: 'Arma', armor: 'Equipo / Armadura', tool: 'Herramienta', consumable: 'Consumible', material: 'Material / Munición', resource: 'Recurso' };
+  const catLabels = { weapon: 'Arma', armor: 'Equipo / Armadura', tool: 'Herramienta', consumable: 'Consumible', material: 'Material / Munición', resource: 'Recurso', trophy: 'Trofeo de la isla' };
   if (titleEl) titleEl.textContent = `${def.icon} ${def.name}`;
   if (tagEl) tagEl.textContent = `${catLabels[def.category] || 'Objeto'} · ×${qty}`;
 
@@ -6663,6 +6800,7 @@ function openItemInspectModal(itemId) {
   if (def.weaponPoison) stats.push('🧴 Envenena el arma 60 s');
   if (def.usesAmmo) stats.push('🏹 Usa Flechas');
   if (def.basicSpellName) stats.push(`✨ Básico: ${def.basicSpellName} (2✨)`);
+  if (def.trophy) stats.push('🏆 Trofeo: colgalo en la pared de tu isla (no se vende)');
   if (def.sellPrice) stats.push(`💰 Valor: ${def.sellPrice}`);
 
   if (descEl) {

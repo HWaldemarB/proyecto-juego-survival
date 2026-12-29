@@ -6,6 +6,7 @@
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
 import { drawIslandForge, drawIslandLoom, drawIslandTannery } from './islandArt.js';
+import { drawTrophySprite } from './trophyArt.js';
 
 /* ------------------------------------------------------------------ */
 /* Vegetación · sprites pixel art sobre grilla lógica de 32 px por tile */
@@ -7584,6 +7585,13 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     if (prop === 'island_forge') drawIslandForge(ctx, x, y, s, frame);
     else if (prop === 'island_loom') drawIslandLoom(ctx, x, y, s, frame);
     else drawIslandTannery(ctx, x, y, s, frame);
+    return;
+  }
+  /* Trofeo colgado en la pared de la casa de la isla (fase 3) */
+  if (prop.indexOf('island_trophy_') === 0) {
+    const tid = prop.slice('island_trophy_'.length);
+    const tsz = s * 0.86;
+    drawTrophySprite(ctx, tid, x + (s - tsz) / 2, y - s * 0.02, tsz);
     return;
   }
 

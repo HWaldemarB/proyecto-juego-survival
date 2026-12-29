@@ -346,6 +346,7 @@ export const FAUNA_SPECIES = {
     loot: [
       { id: 'hacha_orca', qty: 1, chance: 1.0 },
       { id: 'espada_hierro', qty: 1, chance: 0.5 },
+      { id: 'estandarte_grommash', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 2, chance: 1.0 }
     ],
     biomes: []
@@ -364,6 +365,7 @@ export const FAUNA_SPECIES = {
     loot: [
       { id: 'escama_dragon', qty: 1, chance: 0.8 },
       { id: 'garra_dragon', qty: 1, chance: 0.5 },
+      { id: 'cabeza_dragon', qty: 1, chance: 0.03 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -382,6 +384,7 @@ export const FAUNA_SPECIES = {
       { id: 'escama_dragon', qty: 2, chance: 0.9 },
       { id: 'garra_dragon', qty: 1, chance: 0.6 },
       { id: 'escama_anciana', qty: 1, chance: 0.08 },
+      { id: 'cabeza_dragon', qty: 1, chance: 0.06 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -402,6 +405,7 @@ export const FAUNA_SPECIES = {
       { id: 'escama_anciana', qty: 2, chance: 1.0 },
       { id: 'escama_dragon', qty: 2, chance: 1.0 },
       { id: 'garra_dragon', qty: 2, chance: 0.9 },
+      { id: 'cabeza_dragon', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 3, chance: 1.0 }
     ],
     biomes: []
@@ -418,6 +422,7 @@ export const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'cuerno_minotauro', qty: 1, chance: 0.85 },
+      { id: 'cuernos_rey_minotauro', qty: 1, chance: 0.02 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -436,6 +441,7 @@ export const FAUNA_SPECIES = {
     goldBonus: 100,
     loot: [
       { id: 'cuerno_minotauro', qty: 3, chance: 1.0 },
+      { id: 'cuernos_rey_minotauro', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 3, chance: 1.0 }
     ],
     biomes: []

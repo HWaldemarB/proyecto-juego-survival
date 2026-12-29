@@ -101,7 +101,11 @@ export const ITEMS = {
   garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
   cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
   hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
-  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'material', desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro.', sellPrice: 320 },
+  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'trophy', trophy: true, noSell: true, desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro. No se vende: se cuelga en la pared de trofeos de tu isla.' },
+  /* ---------- Trofeos de la isla (fase 3): caen de los jefes y se cuelgan en la pared de la casa ---------- */
+  cabeza_dragon: { id: 'cabeza_dragon', name: 'Cabeza de Dragón', icon: '🐉', category: 'trophy', trophy: true, noSell: true, desc: 'Cabeza disecada de dragón montada en una placa de roble. Trofeo de Vaelthar el Dragón Anciano (los dragones comunes la sueltan rara vez). Se cuelga en la pared de trofeos de tu isla.' },
+  cuernos_rey_minotauro: { id: 'cuernos_rey_minotauro', name: 'Cuernos del Rey Minotauro', icon: '🐂', category: 'trophy', trophy: true, noSell: true, desc: 'Los enormes cuernos del Rey Minotauro, con su corona dorada entre ellos. Trofeo del Laberinto. Se cuelga en la pared de trofeos de tu isla.' },
+  estandarte_grommash: { id: 'estandarte_grommash', name: 'Estandarte de Grommash', icon: '🚩', category: 'trophy', trophy: true, noSell: true, desc: 'El estandarte de guerra de Grommash, desgarrado y con la calavera orca bordada. Trofeo del campamento de Krag-Mor. Se cuelga en la pared de trofeos de tu isla.' },
   /* ---------- Pesca: cañas, cebos, especies por agua, platos cocinados y basura ---------- */
   cana_reforzada: { id: 'cana_reforzada', name: 'Caña Reforzada', icon: '🪝', category: 'tool', desc: 'Caña de madera envuelta en fibra: −10% fallos y ×1.35 peces raros.', sellPrice: 22 },
   cana_elfica: { id: 'cana_elfica', name: 'Caña de Fibra Élfica', icon: '🧵', category: 'tool', desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 peces raros y 18% de pesca doble.', sellPrice: 60 },
@@ -1446,7 +1450,7 @@ export function sellResourcesToNpc(inv, filterIds) {
   for (const id of filterIds) {
     const qty = getItemCount(inv.bag, id);
     const def = ITEMS[id];
-    if (qty > 0 && def) {
+    if (qty > 0 && def && !def.noSell) {
       totalGold += qty * def.sellPrice;
       count += qty;
       delete inv.bag[id];

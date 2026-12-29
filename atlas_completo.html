@@ -2385,6 +2385,156 @@ html, body {
 .craft-station.hidden {
   display: none;
 }
+/* Trofeos de la isla: pared de la casa (modal) */
+.trophy-pick-empty {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #fcd34d;
+}
+
+.trophy-modal .transfer-hint {
+  margin-bottom: 8px;
+}
+.trophy-wall {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #2a1a0c;
+  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.12), 0 4px 14px rgba(0, 0, 0, 0.45);
+  background: #3a2412;
+  line-height: 0;
+}
+.trophy-wall > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.trophy-slots {
+  position: absolute;
+  inset: 8% 3.5% 8% 3.5%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2%;
+  line-height: normal;
+}
+.trophy-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: 2px dashed rgba(255, 214, 150, 0.18);
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.12s, background 0.12s, transform 0.08s;
+}
+.trophy-slot canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.trophy-slot.filled {
+  border-color: rgba(253, 230, 138, 0.28);
+  border-style: solid;
+  background: radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.10), rgba(0, 0, 0, 0) 70%);
+}
+.trophy-slot.picking {
+  border-color: #fbbf24;
+  border-style: solid;
+  background: rgba(251, 191, 36, 0.12);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+}
+.trophy-slot:active {
+  transform: scale(0.96);
+}
+.trophy-picker {
+  margin-top: 10px;
+  padding: 8px 10px 4px;
+  border: 1px solid #b45309;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.55), rgba(69, 26, 3, 0.75));
+}
+.trophy-picker.hidden {
+  display: none;
+}
+.trophy-picker-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  margin-bottom: 7px;
+  line-height: 1.3;
+}
+.trophy-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trophy-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  margin: 0;
+  border-radius: 9px;
+  border: 1px solid #d97706;
+  background: linear-gradient(180deg, #78350f, #451a03);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.trophy-pick small {
+  color: #fcd34d;
+  font-weight: 700;
+  font-size: 11px;
+}
+.trophy-pick:active {
+  transform: scale(0.97);
+}
+.trophy-bag {
+  margin-top: 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e2e8f0;
+  min-height: 16px;
+}
+.trophy-bag strong {
+  color: #fde68a;
+}
+.trophy-foot {
+  display: block;
+  margin-top: 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #94a3b8;
+}
+.trophy-modal .modal-footer {
+  margin-top: 8px;
+}
+.trophy-modal .modal-footer .btn {
+  font-size: 12px;
+  padding: 7px 12px;
+  margin: 0;
+}
+@media (max-width: 420px) {
+  .trophy-modal {
+    padding: 12px;
+  }
+  .trophy-slot {
+    border-radius: 8px;
+  }
+}
 </style>
 </head>
 <body>
@@ -2454,6 +2604,7 @@ html, body {
         <div class="floating-top-actions">
           <button id="btnLook" class="btn hidden" title="Examinar tile o fauna">👁️ Look</button>
           <button id="btnBuild" class="btn hidden" title="Modo construcción de tu isla: piso, pared, puerta, ventana y muebles">🔨 Construir</button>
+          <button id="btnTrophies" class="btn hidden" title="Pared de trofeos de tu casa: colgá las cabezas y reliquias de los jefes">🏆 Trofeos</button>
           <button id="btnMeasure" class="btn" title="Medir distancia">📏</button>
           <button id="btnBookmarks" class="btn btn-icon" title="Regiones">🧭</button>
           <button id="btnInfo" class="btn btn-icon" title="Ayuda y Guardado">ℹ️</button>
@@ -2800,6 +2951,38 @@ html, body {
       <small class="base-hint" id="storageFootHint"></small>
       <div class="modal-footer">
         <button class="btn active" id="btnCloseStorage">Cerrar</button>
+      </div>
+    </div>
+  </div>
+  <!-- Pared de trofeos de la isla: 8 huecos en la pared de la casa -->
+  <div class="modal-backdrop" id="trophyModal">
+    <div class="modal transfer-modal trophy-modal">
+      <h2>🏆 Pared de trofeos</h2>
+      <p class="transfer-hint">Tocá un hueco vacío para colgar un trofeo de tu mochila. Tocá un trofeo colgado para descolgarlo y que vuelva a la mochila.</p>
+      <div class="trophy-wall">
+        <canvas id="trophyWallCanvas" width="640" height="320"></canvas>
+        <div class="trophy-slots" id="trophySlots">
+          <button type="button" class="trophy-slot" data-trophy-slot="0" title="Hueco 1"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="1" title="Hueco 2"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="2" title="Hueco 3"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="3" title="Hueco 4"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="4" title="Hueco 5"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="5" title="Hueco 6"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="6" title="Hueco 7"><canvas width="96" height="96"></canvas></button>
+          <button type="button" class="trophy-slot" data-trophy-slot="7" title="Hueco 8"><canvas width="96" height="96"></canvas></button>
+        </div>
+      </div>
+      <div class="trophy-picker hidden" id="trophyPicker">
+        <div class="trophy-picker-title" id="trophyPickerTitle">Elegí un trofeo para colgar</div>
+        <div class="trophy-picker-list" id="trophyPickerList"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="btnTrophyPickerCancel">Cancelar</button>
+        </div>
+      </div>
+      <div class="trophy-bag" id="trophyBagInfo"></div>
+      <small class="trophy-foot" id="trophyFootHint">Los trofeos no se venden ni se pierden: quedan colgados en la pared de tu casa y se ven en el mapa.</small>
+      <div class="modal-footer">
+        <button class="btn active" id="btnCloseTrophy">Cerrar</button>
       </div>
     </div>
   </div>
@@ -6868,6 +7051,15 @@ const ISLAND_FURNITURE = {
 const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
 /** Bono por fabricar en tu propia estación: 5 % de que salga 1 unidad extra de material. */
 const ISLAND_STATION_BONUS = 0.05;
+/* Pared de trofeos de la casa (fase 3): 8 huecos; los trofeos se cuelgan y se descuelgan. */
+const ISLAND_TROPHY_SLOTS = 8;
+const ISLAND_TROPHY_IDS = ['reliquia_minotauro', 'cabeza_dragon', 'cuernos_rey_minotauro', 'estandarte_grommash'];
+const ISLAND_TROPHY_NAMES = {
+  reliquia_minotauro: 'Reliquia del Minotauro',
+  cabeza_dragon: 'Cabeza de Dragón',
+  cuernos_rey_minotauro: 'Cuernos del Rey Minotauro',
+  estandarte_grommash: 'Estandarte de Grommash',
+};
 const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -6929,7 +7121,7 @@ function islandCostText(cost) {
 
 /* ---------- Estado ---------- */
 function createIslandState() {
-  return { visited: false, rev: 1, cells: {}, chest: { items: {} } };
+  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null) };
 }
 
 const ISLAND_CELL_KEYS = new Set(['f', 'w', 'wl', 'm', 'del']);
@@ -6984,6 +7176,12 @@ function sanitizeIslandState(raw) {
     slots++;
   }
   isl.chest.items = clean;
+  // Trofeos colgados (guardados viejos sin `trophies`: todos los huecos quedan vacíos)
+  const trRaw = Array.isArray(raw.trophies) ? raw.trophies : [];
+  for (let i = 0; i < ISLAND_TROPHY_SLOTS; i++) {
+    const id = trRaw[i];
+    isl.trophies[i] = typeof id === 'string' && ISLAND_TROPHY_IDS.includes(id) ? id : null;
+  }
   return isl;
 }
 
@@ -7305,6 +7503,67 @@ function islandChestWithdraw(island, bag, itemId, qty = 1) {
   return { ok: true, moved, msg: `Sacaste ${moved} del baúl (quedan ${islandChestUsed(island)}/${ISLAND_CHEST_SLOTS})` };
 }
 
+/* ---------- Pared de trofeos (fase 3) ---------- */
+/** Cuántos trofeos hay colgados en la pared de la casa. */
+function islandTrophyCount(island) {
+  const tr = island && Array.isArray(island.trophies) ? island.trophies : [];
+  return tr.filter(Boolean).length;
+}
+/** Cuelga un trofeo de la mochila en un hueco de la pared (sale de la mochila, no se pierde). */
+function islandHangTrophy(island, bag, slot, itemId) {
+  if (!island) return { ok: false, msg: 'Todavía no tenés isla.' };
+  const i = Math.floor(Number(slot));
+  if (!Number.isInteger(i) || i < 0 || i >= ISLAND_TROPHY_SLOTS) return { ok: false, msg: 'Ese hueco no existe en la pared.' };
+  if (!ISLAND_TROPHY_IDS.includes(itemId)) return { ok: false, msg: 'Eso no es un trofeo que se cuelgue en la pared.' };
+  if (!Array.isArray(island.trophies)) island.trophies = new Array(ISLAND_TROPHY_SLOTS).fill(null);
+  if (island.trophies[i]) {
+    const cur = ISLAND_TROPHY_NAMES[island.trophies[i]] || 'un trofeo';
+    return { ok: false, msg: `Ese hueco ya tiene ${cur}: descolgalo primero.` };
+  }
+  const have = bag ? Math.floor(Number(bag[itemId]) || 0) : 0;
+  const name = ISLAND_TROPHY_NAMES[itemId] || itemId;
+  if (have < 1) return { ok: false, msg: `No tenés ${name} en la mochila.` };
+  if (have <= 1) delete bag[itemId]; else bag[itemId] = have - 1;
+  island.trophies[i] = itemId;
+  island.rev = (Math.floor(Number(island.rev)) || 1) + 1;
+  return { ok: true, itemId, msg: `Colgaste ${name} en la pared de tu casa.` };
+}
+/** Descolgar un trofeo: vuelve a la mochila (nunca se pierde). */
+function islandUnhangTrophy(island, bag, slot) {
+  if (!island || !Array.isArray(island.trophies)) return { ok: false, msg: 'Ese hueco está vacío.' };
+  const i = Math.floor(Number(slot));
+  if (!Number.isInteger(i) || i < 0 || i >= ISLAND_TROPHY_SLOTS) return { ok: false, msg: 'Ese hueco no existe en la pared.' };
+  const id = island.trophies[i];
+  if (!id) return { ok: false, msg: 'Ese hueco está vacío.' };
+  island.trophies[i] = null;
+  if (bag) bag[id] = Math.floor(Number(bag[id]) || 0) + 1;
+  island.rev = (Math.floor(Number(island.rev)) || 1) + 1;
+  const name = ISLAND_TROPHY_NAMES[id] || id;
+  return { ok: true, itemId: id, msg: `Descolgaste ${name}: volvió a tu mochila.` };
+}
+/**
+ * Huecos de pared donde se cuelgan los trofeos: muros que dan a un piso
+ * interior (debajo o a un costado), en orden de arriba a abajo y de izquierda
+ * a derecha. En la cabaña inicial entran los 8 huecos.
+ */
+function islandTrophyWallTiles(island) {
+  const out = [];
+  const isInteriorFloor = (lx, ly) => {
+    const c = getIslandCell(island, lx, ly);
+    return Boolean(c) && typeof c.f === 'number' && !c.w;
+  };
+  for (let ly = 0; ly < ISLAND_SIZE; ly++) {
+    for (let lx = 0; lx < ISLAND_SIZE; lx++) {
+      const c = getIslandCell(island, lx, ly);
+      if (!c || c.w !== 'wall') continue;
+      if (!(isInteriorFloor(lx, ly + 1) || isInteriorFloor(lx + 1, ly) || isInteriorFloor(lx - 1, ly) || isInteriorFloor(lx, ly - 1))) continue;
+      out.push({ lx, ly });
+      if (out.length >= ISLAND_TROPHY_SLOTS) return out;
+    }
+  }
+  return out;
+}
+
 /* ---------- Layout (lo que consumen el render, el movimiento y la fauna) ---------- */
 const islandLayoutCache = new Map();
 const ISLAND_LAYOUT_CACHE_MAX = 8;
@@ -7408,6 +7667,19 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0) {
   }
 
   // Néstor, el barquero: parado en el muelle, mirando al sur.
+  // Trofeos colgados en la pared: se dibujan en los muros de la casa (hasta 8).
+  const wallSpots = islandTrophyWallTiles(island);
+  const hanging = island && Array.isArray(island.trophies) ? island.trophies : [];
+  for (let i = 0; i < wallSpots.length && i < hanging.length; i++) {
+    const id = hanging[i];
+    if (!id || !ISLAND_TROPHY_IDS.includes(id)) continue;
+    const p = islandTileCoords(anchorTx, anchorTy, wallSpots[i].lx, wallSpots[i].ly);
+    const wt = tiles.get(`${p.tx},${p.ty}`);
+    if (!wt) continue;
+    wt.islandTrophy = id;
+    wt.prop = 'island_trophy_' + id;
+  }
+
   const bt = islandTileCoords(anchorTx, anchorTy, ISLAND_BOATMAN.lx, ISLAND_BOATMAN.ly);
   const bTile = tiles.get(`${bt.tx},${bt.ty}`);
   if (bTile) {
@@ -7470,6 +7742,7 @@ function describeIslandTile(t) {
   if (t.prop === 'island_forge') return 'Ves tu forja. Con ✋ abrís el Crafteo de Herrería (en tu estación sale material extra).';
   if (t.prop === 'island_loom') return 'Ves tu telar. Con ✋ abrís el Crafteo de Textil (en tu estación sale material extra).';
   if (t.prop === 'island_tannery') return 'Ves tu curtiembre. Con ✋ abrís el Crafteo de Curtiembre (en tu estación sale material extra).';
+  if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
   if (t.wall && t.window) return `Ves una ventana en la pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.wall) return `Ves una pared de ${t.wallStyle === 'palisade' ? 'madera' : t.wallStyle === 'dwarf_stone' ? 'piedra enana' : 'piedra'}.`;
   if (t.door) return 'Ves una puerta abierta de tu casa.';
@@ -7585,7 +7858,11 @@ const ITEMS = {
   garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
   cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
   hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
-  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'material', desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro.', sellPrice: 320 },
+  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'trophy', trophy: true, noSell: true, desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro. No se vende: se cuelga en la pared de trofeos de tu isla.' },
+  /* ---------- Trofeos de la isla (fase 3): caen de los jefes y se cuelgan en la pared de la casa ---------- */
+  cabeza_dragon: { id: 'cabeza_dragon', name: 'Cabeza de Dragón', icon: '🐉', category: 'trophy', trophy: true, noSell: true, desc: 'Cabeza disecada de dragón montada en una placa de roble. Trofeo de Vaelthar el Dragón Anciano (los dragones comunes la sueltan rara vez). Se cuelga en la pared de trofeos de tu isla.' },
+  cuernos_rey_minotauro: { id: 'cuernos_rey_minotauro', name: 'Cuernos del Rey Minotauro', icon: '🐂', category: 'trophy', trophy: true, noSell: true, desc: 'Los enormes cuernos del Rey Minotauro, con su corona dorada entre ellos. Trofeo del Laberinto. Se cuelga en la pared de trofeos de tu isla.' },
+  estandarte_grommash: { id: 'estandarte_grommash', name: 'Estandarte de Grommash', icon: '🚩', category: 'trophy', trophy: true, noSell: true, desc: 'El estandarte de guerra de Grommash, desgarrado y con la calavera orca bordada. Trofeo del campamento de Krag-Mor. Se cuelga en la pared de trofeos de tu isla.' },
   /* ---------- Pesca: cañas, cebos, especies por agua, platos cocinados y basura ---------- */
   cana_reforzada: { id: 'cana_reforzada', name: 'Caña Reforzada', icon: '🪝', category: 'tool', desc: 'Caña de madera envuelta en fibra: −10% fallos y ×1.35 peces raros.', sellPrice: 22 },
   cana_elfica: { id: 'cana_elfica', name: 'Caña de Fibra Élfica', icon: '🧵', category: 'tool', desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 peces raros y 18% de pesca doble.', sellPrice: 60 },
@@ -8930,7 +9207,7 @@ function sellResourcesToNpc(inv, filterIds) {
   for (const id of filterIds) {
     const qty = getItemCount(inv.bag, id);
     const def = ITEMS[id];
-    if (qty > 0 && def) {
+    if (qty > 0 && def && !def.noSell) {
       totalGold += qty * def.sellPrice;
       count += qty;
       delete inv.bag[id];
@@ -9182,6 +9459,7 @@ const BASE_SHOP_STOCK = {
   capa_elfica: 2,
   escudo_madera: 2
 };
+
 function computeProsperity(s) {
   const foodNeed = Math.max(4, Math.round((s.pop || 4) * 0.6));
   if ((s.food ?? 0) < foodNeed) return 'Escasez';
@@ -9197,6 +9475,7 @@ const URBAN_LABELS = {
   dwarves: ['Pórtico Enano', 'Ciudadela Minera', 'Gran Fortaleza Enana'],
   orcs: ['Campamento Orco', 'Bastión de Guerra', 'Gran Fortaleza Orca']
 };
+
 function getUrbanTier(s) {
   const labels = URBAN_LABELS[s?.townType] || URBAN_LABELS.humans;
   if (!s) return { tier: 1, label: labels[0], nextHint: '' };
@@ -9212,12 +9491,14 @@ function getUrbanTier(s) {
   }
   return { tier: 1, label: labels[0], nextHint: 'Siguiente: 24+ hab., Estable/Próspero, 🪵70 y 🪨45' };
 }
+
 function getProsperityBadge(s) {
   const p = s?.prosperity || computeProsperity(s || {});
   if (p === 'Próspero') return { label: 'Próspero', icon: '📈', color: '#4ade80' };
   if (p === 'Escasez') return { label: 'Escasez', icon: '⚠️', color: '#f87171' };
   return { label: 'Estable', icon: '⚖️', color: '#facc15' };
 }
+
 function restockSettlementShop(s) {
   const p = s.prosperity || computeProsperity(s);
   const mult = p === 'Próspero' ? 1.5 : p === 'Escasez' ? 0.5 : 1.0;
@@ -9244,6 +9525,7 @@ function restockSettlementShop(s) {
     escudo_madera: Math.max(1, Math.round(BASE_SHOP_STOCK.escudo_madera * mult))
   };
 }
+
 function ensureSettlementEconomy(s, simDays = 1) {
   if (!s) return s;
   if (typeof s.wood !== 'number') s.wood = 20;
@@ -9258,6 +9540,7 @@ function ensureSettlementEconomy(s, simDays = 1) {
   if (typeof s.lastRestockDay !== 'number') s.lastRestockDay = simDays;
   return s;
 }
+
 function stepSettlementEconomy(s, days = 1, simDays = 1) {
   ensureSettlementEconomy(s, simDays);
   const pop = Math.max(1, s.pop || 2);
@@ -9288,6 +9571,7 @@ function stepSettlementEconomy(s, days = 1, simDays = 1) {
     s.lastRestockDay = simDays;
   }
 }
+
 function getSellMultiplierForItem(s, itemId) {
   if (!s) return { mult: 1, tag: '' };
   ensureSettlementEconomy(s);
@@ -9309,6 +9593,7 @@ function getSellMultiplierForItem(s, itemId) {
   }
   return { mult: 1, tag: '' };
 }
+
 function getDynamicSellPreview(inv, filterIds, settlement, repMult = 1) {
   const parts = [];
   let totalGold = 0;
@@ -9327,6 +9612,7 @@ function getDynamicSellPreview(inv, filterIds, settlement, repMult = 1) {
   }
   return { totalGold, parts, bonusNotes: Array.from(tags) };
 }
+
 function sellResourcesToSettlement(inv, filterIds, settlement, repMult = 1) {
   if (settlement) ensureSettlementEconomy(settlement);
   let totalGold = 0;
@@ -9334,7 +9620,7 @@ function sellResourcesToSettlement(inv, filterIds, settlement, repMult = 1) {
   for (const id of filterIds) {
     const qty = getItemCount(inv.bag, id);
     const def = ITEMS[id];
-    if (qty > 0 && def) {
+    if (qty > 0 && def && !def.noSell) {
       const { mult } = getSellMultiplierForItem(settlement, id);
       const unit = Math.max(1, Math.round(def.sellPrice * mult * repMult));
       totalGold += qty * unit;
@@ -9360,6 +9646,7 @@ function sellResourcesToSettlement(inv, filterIds, settlement, repMult = 1) {
   }
   return { ok: true, totalGold, count, msg: `Vendiste ${count} objetos (+${totalGold} 💰) al pueblo` };
 }
+
 function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
@@ -10468,6 +10755,7 @@ const FAUNA_SPECIES = {
     loot: [
       { id: 'hacha_orca', qty: 1, chance: 1.0 },
       { id: 'espada_hierro', qty: 1, chance: 0.5 },
+      { id: 'estandarte_grommash', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 2, chance: 1.0 }
     ],
     biomes: []
@@ -10486,6 +10774,7 @@ const FAUNA_SPECIES = {
     loot: [
       { id: 'escama_dragon', qty: 1, chance: 0.8 },
       { id: 'garra_dragon', qty: 1, chance: 0.5 },
+      { id: 'cabeza_dragon', qty: 1, chance: 0.03 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -10504,6 +10793,7 @@ const FAUNA_SPECIES = {
       { id: 'escama_dragon', qty: 2, chance: 0.9 },
       { id: 'garra_dragon', qty: 1, chance: 0.6 },
       { id: 'escama_anciana', qty: 1, chance: 0.08 },
+      { id: 'cabeza_dragon', qty: 1, chance: 0.06 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -10524,6 +10814,7 @@ const FAUNA_SPECIES = {
       { id: 'escama_anciana', qty: 2, chance: 1.0 },
       { id: 'escama_dragon', qty: 2, chance: 1.0 },
       { id: 'garra_dragon', qty: 2, chance: 0.9 },
+      { id: 'cabeza_dragon', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 3, chance: 1.0 }
     ],
     biomes: []
@@ -10540,6 +10831,7 @@ const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'cuerno_minotauro', qty: 1, chance: 0.85 },
+      { id: 'cuernos_rey_minotauro', qty: 1, chance: 0.02 },
       { id: 'carne', qty: 2, chance: 0.8 }
     ],
     biomes: []
@@ -10558,6 +10850,7 @@ const FAUNA_SPECIES = {
     goldBonus: 100,
     loot: [
       { id: 'cuerno_minotauro', qty: 3, chance: 1.0 },
+      { id: 'cuernos_rey_minotauro', qty: 1, chance: 1.0 },
       { id: 'carne', qty: 3, chance: 1.0 }
     ],
     biomes: []
@@ -13687,6 +13980,7 @@ function getRevealedBuildingIds(townLayout, px, py) {
  * Módulo de sprites y texturas pixel art estilo Tibia.
  * Árboles más altos que el personaje, flora variada, fauna silvestre y personaje detallado.
  */
+
 
 
 
@@ -20136,6 +20430,344 @@ function drawIslandTannery(ctx, x, y, s, frame = 0) {
 }
 
 
+// === trophyArt.js ===
+
+// trophyArt.js — pixel art de la pared de trofeos de la isla (grilla lógica 32×32 por trofeo).
+// Sin imports: lo usan main.js (modal de la pared) y spriteArt.js (trofeos colgados en el mundo).
+
+const T_OUT = '#1a1410';
+const T_HORN = '#e7e0c8';
+const T_HORN_D = '#b9ae8c';
+const T_BONE = '#f4eeda';
+
+function tRect(ctx, u, x, y, w, h, fill) {
+  ctx.fillStyle = fill;
+  ctx.fillRect(Math.round(x * u), Math.round(y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)));
+}
+
+// Caja con contorno oscuro (estilo del juego).
+function tBox(ctx, u, x, y, w, h, fill, out = T_OUT) {
+  ctx.fillStyle = out;
+  ctx.fillRect(Math.round((x - 0.5) * u), Math.round((y - 0.5) * u), Math.max(1, Math.round((w + 1) * u)), Math.max(1, Math.round((h + 1) * u)));
+  ctx.fillStyle = fill;
+  ctx.fillRect(Math.round(x * u), Math.round(y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)));
+}
+
+// Silueta compuesta por filas [x,y,w,h]: primero el contorno de toda la unión, después los rellenos.
+function tShape(ctx, u, rows, fill, out = T_OUT) {
+  ctx.fillStyle = out;
+  for (const [x, y, w, h] of rows) {
+    ctx.fillRect(Math.round((x - 0.5) * u), Math.round((y - 0.5) * u), Math.max(1, Math.round((w + 1) * u)), Math.max(1, Math.round((h + 1) * u)));
+  }
+  ctx.fillStyle = fill;
+  for (const [x, y, w, h] of rows) {
+    ctx.fillRect(Math.round(x * u), Math.round(y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)));
+  }
+}
+
+// ---------- Pared de madera de la casa (lógica 160×80) ----------
+function drawTrophyWallBackdrop(ctx, w, h) {
+  const ux = w / 160, uy = h / 80;
+  const r = (x, y, ww, hh, col) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x * ux), Math.round(y * uy), Math.max(1, Math.round(ww * ux)), Math.max(1, Math.round(hh * uy)));
+  };
+  // Tablones verticales con tonos variados
+  const tones = ['#5a3a20', '#63411f', '#553619', '#5e3d22', '#4f3319'];
+  for (let i = 0; i < 10; i++) {
+    const x = i * 16;
+    r(x, 0, 16, 80, tones[i % tones.length]);
+    r(x + 1.2, 0, 0.9, 80, 'rgba(255,214,150,0.09)');
+    r(x + 14.6, 0, 0.8, 80, 'rgba(0,0,0,0.22)');
+    r(x + 15.4, 0, 1.2, 80, '#2a1a0c');
+    // veta de la madera (determinista)
+    for (let k = 0; k < 4; k++) {
+      const yy = 9 + ((i * 37 + k * 23) % 56);
+      const xx = 2.5 + ((i * 13 + k * 7) % 8);
+      const len = 3 + ((i * 5 + k * 3) % 5);
+      r(x + xx, yy, Math.min(len, 13 - xx), 0.9, k % 2 ? 'rgba(0,0,0,0.18)' : 'rgba(255,210,150,0.08)');
+    }
+    // nudo ocasional
+    if (i % 3 === 1) {
+      r(x + 7, 24 + ((i * 11) % 30), 3.2, 2.2, 'rgba(0,0,0,0.22)');
+      r(x + 7.8, 24.6 + ((i * 11) % 30), 1.8, 1, 'rgba(0,0,0,0.25)');
+    }
+  }
+  // Luz cálida desde arriba al centro
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.05, h * 0.05, w * 0.5, h * 0.1, w * 0.75);
+  g.addColorStop(0, 'rgba(255,196,110,0.20)');
+  g.addColorStop(0.55, 'rgba(255,170,80,0.06)');
+  g.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  // Viga superior con clavos de hierro
+  r(0, 0, 160, 6, '#3a2412');
+  r(0, 0, 160, 1.2, '#6b4423');
+  r(0, 4.6, 160, 1.4, '#24150a');
+  r(0, 6, 160, 1.4, 'rgba(0,0,0,0.35)');
+  for (const sx of [5, 78, 153]) {
+    r(sx, 1.8, 2.4, 2.4, '#8b959d');
+    r(sx + 0.4, 2.1, 1, 1, '#c2c9bd');
+  }
+  // Zócalo inferior
+  r(0, 72.6, 160, 1.4, 'rgba(0,0,0,0.30)');
+  r(0, 74, 160, 6, '#33200f');
+  r(0, 74, 160, 1.1, '#6b4423');
+  r(0, 79, 160, 1, '#1c1008');
+}
+
+// ---------- Gancho vacío (grilla 32×32) ----------
+function drawTrophyHook(ctx, x, y, size) {
+  const u = size / 32;
+  ctx.save();
+  ctx.translate(x, y);
+  // sombra suave sobre la madera
+  tRect(ctx, u, 11, 14.2, 10, 1.6, 'rgba(0,0,0,0.22)');
+  tBox(ctx, u, 13.4, 6.6, 5.2, 1.8, '#5a636b');
+  tBox(ctx, u, 15.2, 5.8, 1.6, 1.8, '#9aa39a');
+  tBox(ctx, u, 15.2, 8.2, 1.6, 4.4, '#6b7684');
+  tBox(ctx, u, 13, 11.8, 3.8, 1.6, '#6b7684');
+  tBox(ctx, u, 12.8, 9.4, 1.6, 2.6, '#8b959d');
+  tRect(ctx, u, 13.1, 9.5, 1, 1.1, '#c2c9bd');
+  tRect(ctx, u, 15.4, 8.4, 0.6, 3.6, 'rgba(255,255,255,0.25)');
+  ctx.restore();
+}
+
+// ---------- Trofeos ----------
+function drawReliquia(ctx, u) {
+  // Cuernos
+  tBox(ctx, u, 9.5, 6.5, 3.5, 3, T_HORN);
+  tBox(ctx, u, 7, 5, 3.2, 3, T_HORN);
+  tBox(ctx, u, 5, 3.5, 2.6, 3, T_HORN);
+  tBox(ctx, u, 3.5, 2.5, 1.8, 2.2, T_BONE);
+  tBox(ctx, u, 19, 6.5, 3.5, 3, T_HORN);
+  tBox(ctx, u, 21.8, 5, 3.2, 3, T_HORN);
+  tBox(ctx, u, 24.4, 3.5, 2.6, 3, T_HORN);
+  tBox(ctx, u, 26.7, 2.5, 1.8, 2.2, T_BONE);
+  tRect(ctx, u, 10.4, 8.4, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 19, 8.4, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 6.2, 6.6, 2.4, 0.9, T_HORN_D);
+  tRect(ctx, u, 23.4, 6.6, 2.4, 0.9, T_HORN_D);
+  // Orejas
+  tBox(ctx, u, 7.4, 8.6, 3.2, 2.2, '#6b746e');
+  tBox(ctx, u, 21.4, 8.6, 3.2, 2.2, '#6b746e');
+  // Cabeza de toro de piedra
+  tBox(ctx, u, 10, 5.5, 12, 9.5, '#78817a');
+  tRect(ctx, u, 11, 6.1, 10, 1.2, '#9aa39a');
+  tRect(ctx, u, 10.5, 6.8, 1.5, 7, '#8e9791');
+  tRect(ctx, u, 20, 7.2, 1.5, 7.3, '#5d6660');
+  tRect(ctx, u, 12.2, 8.8, 2.8, 2.2, '#12161a');
+  tRect(ctx, u, 17, 8.8, 2.8, 2.2, '#12161a');
+  tRect(ctx, u, 13, 9.4, 1.1, 1.1, '#fbbf24');
+  tRect(ctx, u, 17.8, 9.4, 1.1, 1.1, '#fbbf24');
+  tBox(ctx, u, 12.2, 11.8, 7.6, 4, '#9aa39a');
+  tRect(ctx, u, 13.8, 13.4, 1.3, 1.4, '#2a2f33');
+  tRect(ctx, u, 17, 13.4, 1.3, 1.4, '#2a2f33');
+  tRect(ctx, u, 13, 15.2, 6, 0.7, '#2a2f33');
+  // Cuerpo
+  tBox(ctx, u, 9, 15, 14, 11, '#6f7873');
+  tRect(ctx, u, 9.6, 15.6, 2, 9.6, '#8a938c');
+  tRect(ctx, u, 20.6, 16, 1.8, 9.4, '#545d58');
+  tRect(ctx, u, 11.4, 17, 0.7, 6, '#4f5853');
+  tRect(ctx, u, 19.8, 17, 0.7, 6, '#4f5853');
+  tRect(ctx, u, 16.4, 16, 0.6, 3, '#3a413d');
+  tRect(ctx, u, 15.6, 19, 0.6, 2, '#3a413d');
+  // Gema en el pecho
+  tBox(ctx, u, 14.4, 18, 3.2, 3.2, '#f59e0b', '#5a4310');
+  tRect(ctx, u, 14.9, 18.5, 1, 1, '#fde68a');
+  // Base
+  tBox(ctx, u, 6, 25.5, 20, 4.2, '#5d6660');
+  tRect(ctx, u, 6.6, 26.1, 18.8, 1.1, '#7c857f');
+  tRect(ctx, u, 6.6, 28.4, 18.8, 0.8, '#434b47');
+  // Musgo
+  tBox(ctx, u, 6.6, 24, 4.2, 2.6, '#4d6b3a', '#26361b');
+  tRect(ctx, u, 7.4, 24.5, 1.2, 0.9, '#7d9a52');
+  tBox(ctx, u, 9.8, 29, 3.4, 1.4, '#4d6b3a', '#26361b');
+  tRect(ctx, u, 10.5, 29.3, 1, 0.6, '#7d9a52');
+  tBox(ctx, u, 22.2, 24.6, 2.8, 1.8, '#4d6b3a', '#26361b');
+}
+
+function drawCabezaDragon(ctx, u) {
+  // Placa de madera
+  tShape(ctx, u, [[5, 4, 22, 5], [5, 9, 22, 7], [6.5, 16, 19, 5], [8.5, 21, 15, 5], [11, 26, 10, 3]], '#6b4423');
+  tRect(ctx, u, 6, 4.8, 20, 2.2, '#8a5a31');
+  tRect(ctx, u, 6, 8.2, 20, 1, '#4a2d16');
+  tRect(ctx, u, 11, 9, 0.6, 7, '#4a2d16');
+  tRect(ctx, u, 16, 9, 0.6, 7, '#4a2d16');
+  tRect(ctx, u, 21, 9, 0.6, 7, '#4a2d16');
+  tRect(ctx, u, 7, 16.4, 18, 0.8, '#4a2d16');
+  tRect(ctx, u, 9, 21.4, 14, 0.8, '#4a2d16');
+  tRect(ctx, u, 7.2, 5.4, 1.4, 1.4, '#d4a72c');
+  tRect(ctx, u, 23.4, 5.4, 1.4, 1.4, '#d4a72c');
+  tRect(ctx, u, 9.4, 22.6, 1.2, 1.2, '#d4a72c');
+  tRect(ctx, u, 21.4, 22.6, 1.2, 1.2, '#d4a72c');
+  // Cuello
+  tBox(ctx, u, 11, 22, 10, 5.2, '#3f1d12');
+  tRect(ctx, u, 12, 22.6, 3, 1, '#5a2c16');
+  tRect(ctx, u, 18, 23, 2, 1, '#2e140c');
+  // Cuernos
+  tBox(ctx, u, 8, 4.5, 3.2, 2.6, T_HORN);
+  tBox(ctx, u, 9.6, 6.5, 2.8, 3, T_HORN);
+  tBox(ctx, u, 11, 8.5, 2.4, 2.2, T_HORN);
+  tBox(ctx, u, 20.8, 4.5, 3.2, 2.6, T_HORN);
+  tBox(ctx, u, 19.6, 6.5, 2.8, 3, T_HORN);
+  tBox(ctx, u, 18.6, 8.5, 2.4, 2.2, T_HORN);
+  tRect(ctx, u, 9, 6.2, 2.2, 0.8, T_HORN_D);
+  tRect(ctx, u, 20.8, 6.2, 2.2, 0.8, T_HORN_D);
+  // Cresta de espinas en las mejillas
+  tBox(ctx, u, 8.2, 13.2, 2.8, 1.4, '#9a3412');
+  tBox(ctx, u, 21, 13.2, 2.8, 1.4, '#9a3412');
+  // Cabeza
+  tBox(ctx, u, 10.5, 9.5, 11, 7.5, '#7c2d12');
+  tRect(ctx, u, 11, 10, 9.5, 1.4, '#a8431c');
+  tRect(ctx, u, 20, 10.6, 1.4, 5.8, '#5a200e');
+  tRect(ctx, u, 13.4, 10.4, 1, 0.8, '#c2410c');
+  tRect(ctx, u, 16.4, 10.4, 1, 0.8, '#c2410c');
+  // Cejas en V (mirada de dragón)
+  tRect(ctx, u, 10.9, 11.7, 1.9, 0.7, '#3f1d12');
+  tRect(ctx, u, 12.5, 12.2, 2.2, 0.7, '#3f1d12');
+  tRect(ctx, u, 19.2, 11.7, 1.9, 0.7, '#3f1d12');
+  tRect(ctx, u, 17.3, 12.2, 2.2, 0.7, '#3f1d12');
+  tRect(ctx, u, 11.6, 12.9, 3.1, 1.6, '#fde68a');
+  tRect(ctx, u, 13.3, 13, 0.9, 1.5, '#1a1410');
+  tRect(ctx, u, 17.3, 12.9, 3.1, 1.6, '#fde68a');
+  tRect(ctx, u, 17.8, 13, 0.9, 1.5, '#1a1410');
+  // Hocico
+  tBox(ctx, u, 12, 15, 8, 4, '#9a3412');
+  tRect(ctx, u, 12.6, 15.5, 6.8, 1, '#c2410c');
+  tRect(ctx, u, 13.6, 16.4, 1.3, 1.1, '#1a1410');
+  tRect(ctx, u, 17.2, 16.4, 1.3, 1.1, '#1a1410');
+  // Boca y colmillos
+  tRect(ctx, u, 12.5, 18.6, 7, 0.9, '#1a1410');
+  tRect(ctx, u, 13.4, 18.4, 1.1, 1.6, T_BONE);
+  tRect(ctx, u, 15.4, 18.4, 1.1, 1.8, T_BONE);
+  tRect(ctx, u, 17.6, 18.4, 1.1, 1.6, T_BONE);
+  // Mandíbula
+  tBox(ctx, u, 12.5, 19.6, 7, 2.6, '#5a200e');
+  tRect(ctx, u, 13, 19.9, 6, 0.8, '#b45309');
+  // Brasas
+  tRect(ctx, u, 11.2, 17.2, 0.8, 0.8, '#fb923c');
+  tRect(ctx, u, 20.4, 17.2, 0.8, 0.8, '#fb923c');
+}
+
+function drawCuernosRey(ctx, u) {
+  // Placa
+  tShape(ctx, u, [[7.5, 8, 17, 6], [7.5, 14, 17, 6], [9, 20, 14, 4], [11.5, 24, 9, 3]], '#4a2d16');
+  tRect(ctx, u, 8.5, 8.8, 15, 1.4, '#6b4423');
+  tRect(ctx, u, 8.5, 14, 15, 0.8, '#33200f');
+  tRect(ctx, u, 9.6, 9.6, 1.3, 1.3, '#d4a72c');
+  tRect(ctx, u, 21.2, 9.6, 1.3, 1.3, '#d4a72c');
+  tRect(ctx, u, 11, 23.6, 1.2, 1.2, '#d4a72c');
+  tRect(ctx, u, 19.8, 23.6, 1.2, 1.2, '#d4a72c');
+  // Cuerno izquierdo
+  tBox(ctx, u, 12.5, 19.5, 4, 4, T_HORN);
+  tBox(ctx, u, 10.5, 16.5, 4, 3.8, T_HORN);
+  tBox(ctx, u, 8.5, 13.5, 3.8, 3.6, T_HORN);
+  tBox(ctx, u, 6.8, 10.8, 3.2, 3.2, T_HORN);
+  tBox(ctx, u, 5.4, 8.2, 2.6, 3, T_HORN);
+  tBox(ctx, u, 4.2, 6, 2, 2.8, T_BONE);
+  tRect(ctx, u, 13.2, 22.2, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 11.2, 19.2, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 9.2, 16.2, 2.4, 1, T_HORN_D);
+  tRect(ctx, u, 7.6, 13.2, 2, 1, T_HORN_D);
+  tRect(ctx, u, 6.2, 10.4, 1.6, 0.9, T_HORN_D);
+  // Cuerno derecho
+  tBox(ctx, u, 15.5, 19.5, 4, 4, T_HORN);
+  tBox(ctx, u, 17.5, 16.5, 4, 3.8, T_HORN);
+  tBox(ctx, u, 19.7, 13.5, 3.8, 3.6, T_HORN);
+  tBox(ctx, u, 22, 10.8, 3.2, 3.2, T_HORN);
+  tBox(ctx, u, 24, 8.2, 2.6, 3, T_HORN);
+  tBox(ctx, u, 25.8, 6, 2, 2.8, T_BONE);
+  tRect(ctx, u, 16.2, 22.2, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 18.2, 19.2, 2.6, 1, T_HORN_D);
+  tRect(ctx, u, 20.4, 16.2, 2.4, 1, T_HORN_D);
+  tRect(ctx, u, 22.4, 13.2, 2, 1, T_HORN_D);
+  tRect(ctx, u, 24.2, 10.4, 1.6, 0.9, T_HORN_D);
+  // Arandelas de oro en la base
+  tBox(ctx, u, 12.2, 19.2, 4.6, 1.3, '#eab308', '#6b4d0c');
+  tBox(ctx, u, 15.2, 19.2, 4.6, 1.3, '#eab308', '#6b4d0c');
+  // Corona
+  tBox(ctx, u, 12.5, 15.5, 7, 4, '#eab308', '#5a4310');
+  tRect(ctx, u, 13, 16, 6, 1, '#fde047');
+  tRect(ctx, u, 12.9, 18.6, 6.2, 0.8, '#b8860b');
+  tBox(ctx, u, 12.5, 12.8, 1.8, 2.9, '#eab308', '#5a4310');
+  tBox(ctx, u, 15.1, 11.6, 1.8, 4.1, '#eab308', '#5a4310');
+  tBox(ctx, u, 17.7, 12.8, 1.8, 2.9, '#eab308', '#5a4310');
+  tRect(ctx, u, 15.4, 12, 1.2, 1.2, '#fde047');
+  tRect(ctx, u, 15.6, 17, 1.2, 1.4, '#ef4444');
+  tRect(ctx, u, 13.6, 17.4, 0.9, 1, '#34d399');
+  tRect(ctx, u, 17.9, 17.4, 0.9, 1, '#34d399');
+  // Cinta roja
+  tBox(ctx, u, 12, 19.9, 8, 1.3, '#b91c1c', '#4a0f0f');
+  tBox(ctx, u, 13.4, 21.1, 1.5, 2.4, '#991b1b', '#4a0f0f');
+  tBox(ctx, u, 17.1, 21.1, 1.5, 2.4, '#991b1b', '#4a0f0f');
+}
+
+function drawEstandarte(ctx, u) {
+  // Asta
+  tBox(ctx, u, 15.2, 3.5, 1.8, 26, '#5b3d24');
+  tRect(ctx, u, 15.4, 4.2, 0.6, 24.6, '#8a5a31');
+  // Punta de lanza
+  tBox(ctx, u, 14.6, 1.6, 3, 2.2, '#8b959d');
+  tRect(ctx, u, 15.6, 0.8, 1, 1.1, '#c2c9bd');
+  // Travesaño con remates
+  tBox(ctx, u, 3.5, 5.6, 25, 1.8, '#4a2d16');
+  tRect(ctx, u, 4, 5.9, 24, 0.6, '#7a5028');
+  tBox(ctx, u, 3, 5.2, 2, 2.6, '#8b959d');
+  tBox(ctx, u, 27, 5.2, 2, 2.6, '#8b959d');
+  tRect(ctx, u, 3.3, 5.5, 0.8, 0.8, '#c2c9bd');
+  tRect(ctx, u, 27.3, 5.5, 0.8, 0.8, '#c2c9bd');
+  // Tela con jirones
+  tShape(ctx, u, [[6.5, 7.4, 19, 15], [6.5, 22.4, 3.6, 3], [11, 22.4, 3, 2.2], [14.8, 22.4, 2.6, 3.4], [18.2, 22.4, 3, 2], [21.6, 22.4, 3.9, 2.8]], '#7f1d1d');
+  tRect(ctx, u, 7, 7.8, 18, 1.2, '#b91c1c');
+  tRect(ctx, u, 22.4, 8.4, 1.6, 13.6, '#5a1414');
+  tRect(ctx, u, 6.9, 8.4, 0.8, 13.6, '#a52a2a');
+  tRect(ctx, u, 10, 9, 0.6, 13, '#5a1414');
+  tRect(ctx, u, 21, 9, 0.6, 13, '#5a1414');
+  // Emblema: calavera orca
+  tBox(ctx, u, 12.8, 11, 6.4, 5.2, '#e8e2cf', '#3a2a1a');
+  tRect(ctx, u, 13, 11.4, 6, 0.8, '#c9bd9a');
+  tBox(ctx, u, 13.8, 15.8, 4.4, 2, '#d8c9a2', '#3a2a1a');
+  tRect(ctx, u, 13.8, 12.6, 1.5, 1.7, '#1a1410');
+  tRect(ctx, u, 16.9, 12.6, 1.5, 1.7, '#1a1410');
+  tRect(ctx, u, 15.4, 14.2, 1, 0.9, '#1a1410');
+  tRect(ctx, u, 13.6, 17, 1, 1.8, '#f5f5f4');
+  tRect(ctx, u, 17.4, 17, 1, 1.8, '#f5f5f4');
+}
+
+const TROPHY_DRAWERS = {
+  reliquia_minotauro: drawReliquia,
+  cabeza_dragon: drawCabezaDragon,
+  cuernos_rey_minotauro: drawCuernosRey,
+  estandarte_grommash: drawEstandarte,
+};
+
+// Dibuja un trofeo en la caja (x, y, size) con grilla lógica 32×32.
+function drawTrophySprite(ctx, id, x, y, size) {
+  const draw = TROPHY_DRAWERS[id];
+  if (!draw) return;
+  const u = size / 32;
+  ctx.save();
+  ctx.translate(x, y);
+  draw(ctx, u);
+  ctx.restore();
+}
+
+// Sombra suave debajo de un trofeo colgado (para el modal).
+function drawTrophyShadow(ctx, x, y, size) {
+  ctx.save();
+  const cx = x + size * 0.5, cy = y + size * 0.92;
+  const g = ctx.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.42);
+  g.addColorStop(0, 'rgba(0,0,0,0.34)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, size * 0.42, size * 0.13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+
 // === spriteLayers.js + spriteVariants.js (sincronizado con la versión modular) ===
 
 /**
@@ -22995,6 +23627,13 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
     if (prop === 'island_forge') drawIslandForge(ctx, x, y, s, frame);
     else if (prop === 'island_loom') drawIslandLoom(ctx, x, y, s, frame);
     else drawIslandTannery(ctx, x, y, s, frame);
+    return;
+  }
+  /* Trofeo colgado en la pared de la casa de la isla (fase 3) */
+  if (prop.indexOf('island_trophy_') === 0) {
+    const tid = prop.slice('island_trophy_'.length);
+    const tsz = s * 0.86;
+    drawTrophySprite(ctx, tid, x + (s - tsz) / 2, y - s * 0.02, tsz);
     return;
   }
 
@@ -33635,6 +34274,7 @@ function updateBuildButton() {
   const show = state.viewMode === 'local' && isOnIsland();
   btn.classList.toggle('hidden', !show);
   btn.classList.toggle('active', Boolean(state.buildMode && show));
+  document.getElementById('btnTrophies')?.classList.toggle('hidden', !show);
   const on = Boolean(state.buildMode && show);
   document.getElementById('buildPanel')?.classList.toggle('hidden', !on);
   document.body.classList.toggle('build-mode', on);
@@ -34187,7 +34827,136 @@ if (storageModalEl) {
   });
 }
 document.getElementById('btnCloseStorage')?.addEventListener('click', closeStorageModal);
-
+/* ───────────── Pared de trofeos de la isla (fase 3) ─────────────
+   Ocho huecos en la pared de la casa: se cuelga un trofeo de la mochila y se
+   descuelga para que vuelva. Los trofeos no se venden ni se pierden. */
+const trophyUi = { picking: null };
+function openTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (!el) return;
+  if (state.buildMode) setBuildMode(false);
+  closeAllDrawers();
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  trophyUi.picking = null;
+  el.classList.add('open');
+  renderTrophyModal();
+}
+function closeTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (el) el.classList.remove('open');
+  trophyUi.picking = null;
+}
+function trophyBagEntries() {
+  const bag = state.inventory.bag || {};
+  return ISLAND_TROPHY_IDS.filter(id => (Math.floor(Number(bag[id])) || 0) > 0);
+}
+function drawTrophySlotCanvas(cv, id) {
+  if (!cv) return;
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, cv.width, cv.height);
+  if (id) {
+    drawTrophyShadow(c, 6, 8, 84);
+    drawTrophySprite(c, id, -2, -2, 100);
+  } else {
+    drawTrophyHook(c, 0, 0, cv.width);
+  }
+}
+function renderTrophyModal() {
+  const el = document.getElementById('trophyModal');
+  if (!el) return;
+  if (!state.island) state.island = createIslandState();
+  const isl = state.island;
+  if (!Array.isArray(isl.trophies)) isl.trophies = new Array(ISLAND_TROPHY_SLOTS).fill(null);
+  const wall = document.getElementById('trophyWallCanvas');
+  if (wall) {
+    const c = wall.getContext('2d');
+    c.clearRect(0, 0, wall.width, wall.height);
+    drawTrophyWallBackdrop(c, wall.width, wall.height);
+  }
+  document.querySelectorAll('#trophySlots [data-trophy-slot]').forEach(btn => {
+    const i = Number(btn.dataset.trophySlot);
+    const id = isl.trophies[i] || null;
+    btn.classList.toggle('filled', Boolean(id));
+    btn.classList.toggle('picking', trophyUi.picking === i);
+    btn.title = id
+      ? `${ISLAND_TROPHY_NAMES[id] || id} · tocá para descolgar`
+      : `Hueco ${i + 1} vacío · tocá para colgar un trofeo`;
+    btn.setAttribute('aria-label', btn.title);
+    drawTrophySlotCanvas(btn.querySelector('canvas'), id);
+  });
+  const picker = document.getElementById('trophyPicker');
+  const list = document.getElementById('trophyPickerList');
+  const title = document.getElementById('trophyPickerTitle');
+  if (picker && list) {
+    const open = trophyUi.picking !== null;
+    picker.classList.toggle('hidden', !open);
+    if (open) {
+      const entries = trophyBagEntries();
+      if (title) title.textContent = `Elegí qué colgar en el hueco ${trophyUi.picking + 1}`;
+      if (entries.length === 0) {
+        list.innerHTML = '<span class="trophy-pick-empty">No tenés trofeos en la mochila: los sueltan los jefes (Vaelthar, el Rey Minotauro, Grommash).</span>';
+      } else {
+        list.innerHTML = entries.map(id => {
+          const def = ITEMS[id] || {};
+          const q = Math.floor(Number(state.inventory.bag[id]) || 0);
+          return `<button type="button" class="trophy-pick" data-trophy-pick="${id}">${def.icon || '🏆'} ${def.name || id} <small>×${q}</small></button>`;
+        }).join('');
+      }
+    }
+  }
+  const bagInfo = document.getElementById('trophyBagInfo');
+  if (bagInfo) {
+    const entries = trophyBagEntries();
+    const bagTxt = entries.length
+      ? entries.map(id => `${(ITEMS[id] || {}).icon || '🏆'} ${ISLAND_TROPHY_NAMES[id] || id} ×${Math.floor(Number(state.inventory.bag[id]) || 0)}`).join(' · ')
+      : 'ninguno';
+    bagInfo.innerHTML = `<strong>🎒 En la mochila:</strong> ${bagTxt}<br><strong>🏠 Colgados en la pared:</strong> ${islandTrophyCount(isl)}/${ISLAND_TROPHY_SLOTS}`;
+  }
+}
+const trophyModalEl = document.getElementById('trophyModal');
+if (trophyModalEl) {
+  trophyModalEl.addEventListener('click', (e) => {
+    if (e.target === trophyModalEl) { closeTrophyModal(); return; }
+    const slotBtn = e.target && e.target.closest ? e.target.closest('[data-trophy-slot]') : null;
+    if (slotBtn) {
+      const i = Number(slotBtn.dataset.trophySlot);
+      const isl = state.island;
+      if (!isl || !Array.isArray(isl.trophies)) return;
+      if (isl.trophies[i]) {
+        const res = islandUnhangTrophy(isl, state.inventory.bag, i);
+        if (res.ok) {
+          showToast(`🏆 ${res.msg}`);
+          addLog(`🏆 Descolgaste ${ISLAND_TROPHY_NAMES[res.itemId] || res.itemId} de la pared: volvió a tu mochila.`, 'info');
+          trophyUi.picking = null;
+          renderInventoryUI();
+          persistGameQuietly();
+          renderTrophyModal();
+          render();
+        } else showToast(res.msg);
+      } else {
+        trophyUi.picking = trophyUi.picking === i ? null : i;
+        renderTrophyModal();
+      }
+      return;
+    }
+    const pick = e.target && e.target.closest ? e.target.closest('[data-trophy-pick]') : null;
+    if (pick && trophyUi.picking !== null) {
+      const res = islandHangTrophy(state.island, state.inventory.bag, trophyUi.picking, pick.dataset.trophyPick);
+      if (res.ok) {
+        showToast(`🏆 ${res.msg}`);
+        addLog(`🏆 Colgaste ${ISLAND_TROPHY_NAMES[res.itemId] || res.itemId} en la pared de tu casa.`, 'info');
+        trophyUi.picking = null;
+        renderInventoryUI();
+        persistGameQuietly();
+        renderTrophyModal();
+        render();
+      } else showToast(res.msg);
+    }
+  });
+}
+document.getElementById('btnCloseTrophy')?.addEventListener('click', closeTrophyModal);
+document.getElementById('btnTrophyPickerCancel')?.addEventListener('click', () => { trophyUi.picking = null; renderTrophyModal(); });
+document.getElementById('btnTrophies')?.addEventListener('click', openTrophyModal);
 function updateActionFab(currTile) {
   const fab = document.getElementById('actionFab');
   const atkFab = document.getElementById('attackFab');
@@ -36550,7 +37319,7 @@ function openItemInspectModal(itemId) {
   const clearBtn = document.getElementById('btnClearSpellSlot');
   if (clearBtn) clearBtn.style.display = 'none';
 
-  const catLabels = { weapon: 'Arma', armor: 'Equipo / Armadura', tool: 'Herramienta', consumable: 'Consumible', material: 'Material / Munición', resource: 'Recurso' };
+  const catLabels = { weapon: 'Arma', armor: 'Equipo / Armadura', tool: 'Herramienta', consumable: 'Consumible', material: 'Material / Munición', resource: 'Recurso', trophy: 'Trofeo de la isla' };
   if (titleEl) titleEl.textContent = `${def.icon} ${def.name}`;
   if (tagEl) tagEl.textContent = `${catLabels[def.category] || 'Objeto'} · ×${qty}`;
 
@@ -36563,6 +37332,7 @@ function openItemInspectModal(itemId) {
   if (def.weaponPoison) stats.push('🧴 Envenena el arma 60 s');
   if (def.usesAmmo) stats.push('🏹 Usa Flechas');
   if (def.basicSpellName) stats.push(`✨ Básico: ${def.basicSpellName} (2✨)`);
+  if (def.trophy) stats.push('🏆 Trofeo: colgalo en la pared de tu isla (no se vende)');
   if (def.sellPrice) stats.push(`💰 Valor: ${def.sellPrice}`);
 
   if (descEl) {

@@ -189,7 +189,7 @@ export function sellResourcesToSettlement(inv, filterIds, settlement, repMult = 
   for (const id of filterIds) {
     const qty = getItemCount(inv.bag, id);
     const def = ITEMS[id];
-    if (qty > 0 && def) {
+    if (qty > 0 && def && !def.noSell) {
       const { mult } = getSellMultiplierForItem(settlement, id);
       const unit = Math.max(1, Math.round(def.sellPrice * mult * repMult));
       totalGold += qty * unit;
