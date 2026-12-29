@@ -2602,6 +2602,36 @@ html, body {
 .mount-item.is-corral {
   border-color: #4d7c0f;
 }
+/* Criadero (fase 6) y crías que crecen por días de juego */
+.mount-badge.den {
+  border-color: #7c3aed;
+  color: #c4b5fd;
+  background: rgba(76, 29, 149, 0.4);
+}
+.mount-item.is-den {
+  border-color: #6d28d9;
+}
+.mount-badge.hatch {
+  border-color: #ca8a04;
+  color: #fde68a;
+  background: rgba(113, 63, 18, 0.4);
+}
+.mount-item.is-hatch {
+  border-color: #a16207;
+  background: rgba(69, 26, 3, 0.28);
+}
+.mount-item.is-hatch .mount-name small {
+  font-weight: 600;
+  color: #fcd34d;
+}
+.mount-section {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fcd34d;
+  text-transform: uppercase;
+}
 /* Paleta de construcción con 13 piezas: en el celular entra en 3 filas más bajas */
 @media (max-width: 480px) {
   .build-tools { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }

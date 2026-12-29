@@ -5,7 +5,7 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
-import { drawIslandCorral, drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
+import { drawIslandCorral, drawIslandDen, drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
 import { drawTrophySprite } from './trophyArt.js';
 
 /* ------------------------------------------------------------------ */
@@ -4150,9 +4150,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -5171,6 +5171,223 @@ function camelN(c, P, step, saddle) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Araña gigante ensillada (montura, fase 6) — 44×44, base fila 42.     */
+/* Perfil este (mira a la derecha), frente (sur) y espaldas (norte).    */
+/* ------------------------------------------------------------------ */
+const SPIDER_MOUNT_PAL = {
+  body: '#3b2f4a', mid: '#4f3f63', light: '#6a5580', hi: '#8a72a3', dark: '#241c2e',
+  leg: '#3a2d4d', legHi: '#5b4a76', legFar: '#241c2e',
+  eye: '#f472b6', eyeHi: '#fde7f3', fang: '#e8e0d0', fangD: '#b3a992'
+};
+
+function spiderMountE(c, step, saddle) {
+  const P = SPIDER_MOUNT_PAL, G = MOUNT_GEAR;
+  const sb = step ? 1 : 0;
+  // Patas del lado lejano (más oscuras, corridas un píxel)
+  const legFar = (kx, ky, fx, fy) => {
+    const x0 = Math.min(kx, fx), w = Math.abs(fx - kx) + 2;
+    mountPx(c, x0 + 1, ky - 1, w, 2, P.legFar);
+    mountPx(c, fx + 1, ky - 1, 2, fy - ky + 1, P.legFar);
+    mountPx(c, fx, fy - 2, 4, 2, P.legFar);
+  };
+  legFar(21, 22, 16 + sb, 41);
+  legFar(25, 21, 23 - sb, 42);
+  legFar(29, 21, 33 + sb, 42);
+  legFar(32, 22, 39 - sb, 41);
+  // Patas del lado cercano (forma de L: fémur horizontal y tibia que baja al pie)
+  const leg = (kx, ky, fx, fy) => {
+    const x0 = Math.min(kx, fx), w = Math.abs(fx - kx) + 2;
+    mountPx(c, x0, ky, w, 2, P.leg);
+    mountPx(c, x0, ky, Math.min(w, 3), 1, P.legHi);
+    mountPx(c, fx, ky, 2, fy - ky, P.leg);
+    mountPx(c, fx, ky, 1, Math.max(2, fy - ky - 3), P.legHi);
+    mountPx(c, fx - 1, fy - 2, 4, 2, P.leg);
+  };
+  leg(20, 23, 13 + sb, 41);
+  leg(24, 22, 19 - sb, 42);
+  leg(28, 22, 31 + sb, 42);
+  leg(31, 23, 37 - sb, 41);
+  // Abdomen
+  mountPx(c, 6, 12, 11, 2, P.mid);
+  mountPx(c, 4, 14, 15, 3, P.mid);
+  mountPx(c, 3, 17, 17, 10, P.body);
+  mountPx(c, 5, 27, 13, 3, P.dark);
+  mountPx(c, 6, 13, 8, 2, P.light);
+  mountPx(c, 8, 12, 5, 1, P.hi);
+  mountPx(c, 8, 20, 2, 7, P.dark);
+  mountPx(c, 13, 20, 2, 7, P.dark);
+  mountPx(c, 10, 16, 3, 1, P.hi);
+  mountPx(c, 16, 24, 3, 1, P.light);
+  // Cefalotórax
+  mountPx(c, 19, 18, 13, 11, P.mid);
+  mountPx(c, 20, 17, 11, 2, P.light);
+  mountPx(c, 21, 19, 6, 1, P.hi);
+  mountPx(c, 28, 26, 4, 3, P.dark);
+  // Quelíceros y colmillos
+  mountPx(c, 32, 26, 3, 3, P.dark);
+  mountPx(c, 33, 29, 2, 3, P.fangD);
+  mountPx(c, 35, 28, 1, 3, P.fang);
+  if (saddle) {
+    // Manta sobre el cefalotórax, con borde dorado
+    mountPx(c, 17, 15, 13, 6, G.blanket);
+    mountPx(c, 17, 15, 13, 1, G.blanketLight);
+    mountPx(c, 17, 19, 13, 1, G.trim);
+    mountPx(c, 17, 20, 13, 1, G.blanketDark);
+    // Asiento de cuero
+    mountPx(c, 19, 11, 9, 4, G.leather);
+    mountPx(c, 19, 11, 9, 1, G.leatherLight);
+    mountPx(c, 17, 9, 3, 4, G.leather);
+    mountPx(c, 17, 9, 3, 1, G.leatherLight);
+    mountPx(c, 27, 9, 2, 4, G.leather);
+    mountPx(c, 27, 9, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    mountPx(c, 23, 20, 2, 8, G.leather);
+    mountPx(c, 21, 24, 2, 6, G.leatherDark);
+    mountPx(c, 20, 30, 4, 2, G.metal);
+    mountPx(c, 20, 30, 1, 3, G.metalDark);
+    mountPx(c, 23, 30, 1, 3, G.metalDark);
+    mountPx(c, 20, 32, 4, 1, G.metalDark);
+    // Riendas hacia los colmillos
+    mountPx(c, 28, 15, 1, 5, G.leatherDark);
+    mountPx(c, 29, 19, 4, 1, G.leatherDark);
+    mountPx(c, 33, 20, 1, 3, G.leatherDark);
+  }
+  mountPxOutline(c);
+  // Ojos brillantes
+  mountPx(c, 29, 20, 2, 2, P.eye);
+  mountPx(c, 30, 20, 1, 1, P.eyeHi);
+  mountPx(c, 26, 21, 1, 1, P.eye);
+  mountPx(c, 34, 30, 1, 1, P.fang);
+  if (saddle) {
+    mountPx(c, 18, 12, 1, 2, G.leatherDark);
+    mountPx(c, 24, 12, 2, 1, G.leatherDark);
+    mountPx(c, 21, 31, 1, 1, '#f1f5f9');
+  }
+}
+
+function spiderMountS(c, step, saddle) {
+  const P = SPIDER_MOUNT_PAL, G = MOUNT_GEAR;
+  const sb = step ? 1 : 0;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 44 - x - w, y, w, h, col); };
+  const legPair = (lx, ky, fy, col, hi) => {
+    const w = 14 - lx + 2;
+    M(lx, ky, w, 2, col);
+    if (hi) M(lx, ky, Math.min(w, 2), 1, hi);
+    M(lx, ky, 2, fy - ky, col);
+    if (hi) M(lx, ky, 1, Math.max(2, fy - ky - 4), hi);
+    M(lx - 1, fy - 2, 4, 2, col);
+  };
+  legPair(7 + sb, 22, 33, P.leg, P.legHi);
+  legPair(4 - sb, 24, 37, P.leg, P.legHi);
+  legPair(5 + sb, 26, 40, P.leg, P.legHi);
+  legPair(8 - sb, 28, 41, P.leg, P.legHi);
+  // Abdomen (detrás, arriba)
+  M(8, 5, 14, 2, P.mid);
+  M(6, 7, 16, 3, P.mid);
+  M(5, 10, 17, 12, P.body);
+  M(7, 22, 15, 2, P.dark);
+  M(9, 6, 8, 2, P.light);
+  M(11, 5, 4, 1, P.hi);
+  M(13, 8, 2, 2, P.hi);
+  M(9, 12, 2, 3, P.hi);
+  // Cefalotórax adelante
+  M(11, 16, 11, 2, P.light);
+  M(9, 18, 13, 11, P.mid);
+  M(11, 19, 6, 1, P.hi);
+  M(11, 28, 11, 2, P.dark);
+  // Quelíceros y colmillos
+  M(15, 28, 4, 2, P.dark);
+  M(16, 29, 3, 4, P.fangD);
+  M(17, 30, 2, 3, P.fang);
+  if (saddle) {
+    // Manta cruzada sobre el lomo
+    M(9, 14, 13, 5, G.blanket);
+    M(9, 14, 13, 1, G.blanketLight);
+    M(9, 18, 13, 1, G.trim);
+    // Asiento y pomo
+    M(14, 10, 8, 4, G.leather);
+    M(14, 10, 8, 1, G.leatherLight);
+    mountPx(c, 20, 6, 4, 5, G.leather);
+    mountPx(c, 20, 6, 4, 1, G.leatherLight);
+    mountPx(c, 21, 4, 2, 2, G.trim);
+    // Cincha por el pecho
+    mountPx(c, 21, 18, 2, 9, G.leather);
+    // Estribos
+    M(6, 24, 3, 2, G.metal);
+    M(7, 24, 1, 4, G.metalDark);
+  }
+  mountPxOutline(c);
+  // Ojos (cuatro pares)
+  M(11, 20, 2, 2, P.eye);
+  M(14, 23, 2, 2, P.eye);
+  mountPx(c, 11, 20, 1, 1, P.eyeHi);
+  mountPx(c, 32, 20, 1, 1, P.eyeHi);
+  mountPx(c, 15, 31, 2, 1, P.fang);
+  if (saddle) {
+    mountPx(c, 17, 11, 1, 2, G.leatherDark);
+    mountPx(c, 26, 11, 1, 2, G.leatherDark);
+    mountPx(c, 21, 25, 1, 1, '#f1f5f9');
+  }
+}
+
+function spiderMountN(c, step, saddle) {
+  const P = SPIDER_MOUNT_PAL, G = MOUNT_GEAR;
+  const sb = step ? 1 : 0;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 44 - x - w, y, w, h, col); };
+  const legPair = (lx, ky, fy, col, hi) => {
+    const w = 14 - lx + 2;
+    M(lx, ky, w, 2, col);
+    if (hi) M(lx, ky, Math.min(w, 2), 1, hi);
+    M(lx, ky, 2, fy - ky, col);
+    if (hi) M(lx, ky, 1, Math.max(2, fy - ky - 4), hi);
+    M(lx - 1, fy - 2, 4, 2, col);
+  };
+  legPair(8 + sb, 23, 34, P.leg, P.legHi);
+  legPair(4 - sb, 25, 38, P.leg, P.legHi);
+  legPair(5 + sb, 27, 40, P.leg, P.legHi);
+  legPair(9 - sb, 29, 41, P.leg, P.legHi);
+  // Abdomen grande visto de atrás
+  M(8, 5, 14, 2, P.mid);
+  M(6, 7, 16, 3, P.mid);
+  M(5, 10, 17, 15, P.body);
+  M(7, 24, 15, 3, P.dark);
+  M(9, 6, 8, 2, P.light);
+  M(11, 5, 4, 1, P.hi);
+  // Dibujo de la espalda
+  mountPx(c, 21, 8, 2, 2, P.hi);
+  M(14, 9, 2, 2, P.hi);
+  M(9, 12, 2, 3, P.hi);
+  mountPx(c, 21, 12, 2, 9, P.dark);
+  M(12, 16, 4, 1, P.dark);
+  M(8, 18, 3, 1, P.light);
+  // Cabeza asomando abajo
+  M(17, 27, 5, 2, P.dark);
+  M(18, 29, 4, 2, P.mid);
+  mountPx(c, 20, 30, 4, 2, P.mid);
+  if (saddle) {
+    // Manta y respaldo del asiento (se ve de espaldas)
+    M(9, 14, 13, 5, G.blanket);
+    M(9, 14, 13, 1, G.blanketLight);
+    M(9, 18, 13, 1, G.trim);
+    M(14, 9, 8, 4, G.leather);
+    M(14, 9, 8, 1, G.leatherLight);
+    mountPx(c, 20, 6, 4, 4, G.leather);
+    mountPx(c, 20, 6, 4, 1, G.leatherLight);
+    // Cincha por la espalda
+    mountPx(c, 21, 18, 2, 8, G.leather);
+    // Estribos
+    M(6, 24, 3, 2, G.metal);
+    M(7, 24, 1, 4, G.metalDark);
+  }
+  mountPxOutline(c);
+  if (saddle) {
+    mountPx(c, 17, 10, 1, 2, G.leatherDark);
+    mountPx(c, 26, 10, 1, 2, G.leatherDark);
+    mountPx(c, 21, 23, 1, 1, '#f1f5f9');
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
 const MOUNT_DRAWERS = {
@@ -5208,9 +5425,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => camelE(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelE(c, MOUNT_CAMEL_PAL, 1, true)],
     S: [(c) => camelS(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelS(c, MOUNT_CAMEL_PAL, 1, true)],
     N: [(c) => camelN(c, MOUNT_CAMEL_PAL, 0, true), (c) => camelN(c, MOUNT_CAMEL_PAL, 1, true)]
+  },
+  mount_spider: {
+    E: [(c) => spiderMountE(c, 0, true), (c) => spiderMountE(c, 1, true)],
+    S: [(c) => spiderMountS(c, 0, true), (c) => spiderMountS(c, 1, true)],
+    N: [(c) => spiderMountN(c, 0, true), (c) => spiderMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -7599,6 +7821,10 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
     return;
   }
   /* Corral de pasto de la isla (fase 5): cerco 3×3 (8 partes), portón cerrado y patio. */
+  if (prop.indexOf('island_den_') === 0) {
+    drawIslandDen(ctx, x, y, s, prop.slice('island_den_'.length), nb);
+    return;
+  }
   if (prop.indexOf('island_corral_') === 0) {
     drawIslandCorral(ctx, x, y, s, prop.slice('island_corral_'.length), nb);
     return;

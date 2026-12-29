@@ -1,6 +1,9 @@
 import { FAUNA_SPECIES } from './fauna.js';
 import { ITEMS, getItemCount, removeItem } from './inventory.js';
-import { islandCorralOf, ISLAND_CORRAL_CAPACITY } from './island.js';
+import {
+  islandCorralOf, islandDenOf, ISLAND_CORRAL_CAPACITY, ISLAND_DEN_CAPACITY, ISLAND_HABITAT_CAPACITY,
+  ISLAND_HATCHLINGS, ISLAND_HATCHLING_STAGE_NAMES, islandHatchlingsIn, islandHatchlingStage, islandRemoveHatchling
+} from './island.js';
 
 /* ───────────────────────────────────────────────────────────────────────────
    MONTURAS (v1) — hoja de ruta, sección C
@@ -15,8 +18,11 @@ import { islandCorralOf, ISLAND_CORRAL_CAPACITY } from './island.js';
      edificios ni en fortalezas cerradas.
    - Corral de pasto (isla, fase 5): las monturas herbívoras se guardan en el
      corral de la isla (`where: 'corral'`) si está armado y tiene lugar; si no,
-     vuelven a la caballeriza de Ramón. Las no herbívoras (a futuro, la araña
-     gigante) van a pedir un criadero: por ahora quedan en la caballeriza.
+     vuelven a la caballeriza de Ramón.
+   - Criadero (isla, fase 6): las NO herbívoras (araña gigante domada) van a
+     `where: 'den'` si el criadero está armado y tiene lugar; si no, a la caballeriza.
+   - Crías (fase 6): caen de los animales salvajes, crecen por días de juego en su
+     hábitat (corral o criadero) y de adultas se ensillan con `saddleHatchling`.
    ─────────────────────────────────────────────────────────────────────────── */
 
 export const MOUNT_SPECS = {
@@ -46,6 +52,16 @@ export const MOUNT_SPECS = {
     price: 0,
     herbivore: true,
     desc: 'Camello errante del desierto, domado con cebo de grano. Aguanta el paso largo (×1.52).'
+  },
+  spider: {
+    kind: 'spider',
+    name: 'Araña gigante domada',
+    sprite: 'mount_spider',
+    speedMult: 0.645,
+    price: 0,
+    herbivore: false,
+    fem: true,
+    desc: 'Araña gigante de cuevas y bosques oscuros, domada con lazo de cuero. Ágil y silenciosa, un poco menos rápida que el caballo (×1.55). Vive en el criadero.'
   }
 };
 
@@ -77,7 +93,7 @@ export function ensureMountState(state) {
   for (const m of ms.owned) {
     if (typeof m.id !== 'string') m.id = `m${ms.nextId++}`;
     if (!m.upgrades || typeof m.upgrades !== 'object') m.upgrades = {};
-    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
+    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'den' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
     if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
   }
   if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
@@ -93,7 +109,7 @@ export function ensureMountState(state) {
     }
   }
   const active = ms.owned.find(m => m.id === ms.activeId);
-  if (!active || active.where === 'stable' || active.where === 'corral') {
+  if (!active || active.where === 'stable' || active.where === 'corral' || active.where === 'den') {
     ms.activeId = null;
     ms.riding = false;
   } else if (active.where === 'ridden' && !ms.riding) {
@@ -113,44 +129,53 @@ export function getCorralMounts(state) {
   ensureMountState(state);
   return state.mounts.owned.filter(m => m.where === 'corral');
 }
-/** Monturas que se pueden llamar con el silbido: caballeriza + corral. */
+/** Monturas guardadas en el criadero de la isla (no herbívoras: araña gigante). */
+export function getDenMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'den');
+}
+/** Monturas que se pueden llamar con el silbido: caballeriza + corral + criadero. */
 export function getCallableMounts(state) {
   ensureMountState(state);
-  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral');
+  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den');
 }
 /**
- * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'stable', reason }.
- * `reason`: '' (va al corral), 'no-corral' (no hay corral en la isla), 'full' (corral lleno),
- * 'no-herbivore' (necesita criadero: por ahora va a la caballeriza).
+ * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'den'|'stable', reason }.
+ * Herbívoras → corral de pasto; no herbívoras → criadero.
+ * `reason`: '' (va a su hábitat), 'no-corral' / 'no-den' (falta el hábitat en la isla),
+ * 'full' / 'full-den' (hábitat lleno: monturas + crías), 'no-herbivore' (compatibilidad).
  */
 export function getMountStoreDest(state, m) {
   ensureMountState(state);
   const herb = isHerbivoreMount(m);
-  const corral = islandCorralOf(state.island);
-  if (!herb) return { dest: 'stable', reason: corral ? 'no-herbivore' : 'no-corral-no-herb' };
-  if (!corral) return { dest: 'stable', reason: 'no-corral' };
-  const inCorral = state.mounts.owned.filter(o => o.where === 'corral' && (!m || o.id !== m.id)).length;
-  if (inCorral >= ISLAND_CORRAL_CAPACITY) return { dest: 'stable', reason: 'full' };
-  return { dest: 'corral', reason: '' };
+  const dest = herb ? 'corral' : 'den';
+  const hab = herb ? islandCorralOf(state.island) : islandDenOf(state.island);
+  const cap = herb ? ISLAND_CORRAL_CAPACITY : ISLAND_DEN_CAPACITY;
+  if (!hab) return { dest: 'stable', reason: herb ? 'no-corral' : 'no-den' };
+  const inHab = state.mounts.owned.filter(o => o.where === dest && (!m || o.id !== m.id)).length;
+  const hatch = islandHatchlingsIn(state.island, dest).length;
+  if (inHab + hatch >= cap) return { dest: 'stable', reason: herb ? 'full' : 'full-den' };
+  return { dest, reason: '' };
 }
-/** Guardados viejos o corral demolido: las monturas en el corral vuelven a la caballeriza. */
-export function normalizeCorralMounts(state) {
+/** Guardados viejos o hábitat demolido: lo que no tiene lugar vuelve a la caballeriza. */
+export function normalizeHabitatMounts(state) {
   if (!state) return 0;
   ensureMountState(state);
   const corral = islandCorralOf(state.island);
+  const den = islandDenOf(state.island);
   let moved = 0;
-  let n = 0;
+  let nC = 0, nD = 0;
   for (const m of state.mounts.owned) {
-    if (m.where !== 'corral') continue;
-    if (!corral || !isHerbivoreMount(m) || n >= ISLAND_CORRAL_CAPACITY) {
-      m.where = 'stable';
-      moved++;
-    } else {
-      n++;
+    if (m.where === 'corral') {
+      if (!isHerbivoreMount(m) || !corral || nC >= ISLAND_CORRAL_CAPACITY) { m.where = 'stable'; moved++; } else nC++;
+    } else if (m.where === 'den') {
+      if (isHerbivoreMount(m) || !den || nD >= ISLAND_DEN_CAPACITY) { m.where = 'stable'; moved++; } else nD++;
     }
   }
   return moved;
 }
+/* Alias con el nombre viejo (lo usa main.js al cargar la partida). */
+export const normalizeCorralMounts = normalizeHabitatMounts;
 /** Al demoler el corral: todas las monturas guardadas ahí vuelven a la caballeriza. */
 export function sendCorralMountsToStable(state) {
   if (!state) return { moved: 0, names: [] };
@@ -158,6 +183,16 @@ export function sendCorralMountsToStable(state) {
   const names = [];
   for (const m of state.mounts.owned) {
     if (m.where === 'corral') { m.where = 'stable'; names.push(m.name); }
+  }
+  return { moved: names.length, names };
+}
+/** Al demoler el criadero: todas las monturas guardadas ahí vuelven a la caballeriza. */
+export function sendDenMountsToStable(state) {
+  if (!state) return { moved: 0, names: [] };
+  ensureMountState(state);
+  const names = [];
+  for (const m of state.mounts.owned) {
+    if (m.where === 'den') { m.where = 'stable'; names.push(m.name); }
   }
   return { moved: names.length, names };
 }
@@ -307,11 +342,20 @@ export function storeActiveMount(state) {
   if (dest === 'corral') {
     return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu corral de pasto en la isla: se queda pastando con los tuyos.` };
   }
+  if (dest === 'den') {
+    return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu criadero en la isla: se queda en su rincón, entre redes y huesos.` };
+  }
   if (reason === 'full') {
-    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas.` };
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} lugares ocupados (monturas y crías).` };
+  }
+  if (reason === 'full-den') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu criadero ya tiene ${ISLAND_DEN_CAPACITY} lugares ocupados (monturas y crías).` };
+  }
+  if (reason === 'no-den') {
+    return { ok: true, dest, reason, msg: `Necesitás un criadero en tu isla para guardar a ${cur.name} ahí (🔨 → 🕸️ Criadero): no es herbívora. Por ahora vuelve a la caballeriza de Ramón.` };
   }
   if (reason === 'no-herbivore' || reason === 'no-corral-no-herb') {
-    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: no es herbívora y va a necesitar un criadero (próximamente).` };
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: no es herbívora y necesita un criadero en tu isla.` };
   }
   if (reason === 'no-corral') {
     return { ok: true, dest, reason, msg: `Necesitás un corral en tu isla para guardar a ${cur.name} ahí (🔨 → 🐴 Corral). Por ahora vuelve a la caballeriza de Ramón.` };
@@ -326,10 +370,11 @@ export function callMount(state, id = null, layout = null) {
   ensureMountState(state);
   const stored = getCallableMounts(state);
   const m = id ? stored.find(o => o.id === id) : stored[0];
-  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza ni en tu corral.' };
+  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza, tu corral ni tu criadero.' };
   const cur = getActiveMount(state);
   if (cur && cur.id === m.id) return { ok: false, msg: `${m.name} ya está afuera, a tu lado.` };
   const fromCorral = m.where === 'corral';
+  const fromDen = m.where === 'den';
   let prev = null, prevDest = null;
   if (cur) {
     prevDest = getMountStoreDest(state, cur).dest;
@@ -342,9 +387,9 @@ export function callMount(state, id = null, layout = null) {
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
   const hint = `Tocá la píldora 🐎 de arriba (o 🐎 Monturas) para subirte.`;
-  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : 'viene al galope';
+  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : fromDen ? 'sale de tu criadero en la isla y se acerca' : 'viene al galope';
   if (prev) {
-    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : 'vuelve a la caballeriza';
+    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : prevDest === 'den' ? 'vuelve a tu criadero' : 'vuelve a la caballeriza';
     return { ok: true, msg: `Silbás: ${prev.name} ${prevTxt} y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev };
   }
   return { ok: true, msg: `Silbás y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev: null };
@@ -363,7 +408,35 @@ export function addCapturedMount(state, kind, tx, ty, name = null) {
   state.mounts.owned.push(m);
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
-  return { ok: true, msg: `¡Domada! ${m.name} quedó ensillado a tu lado.`, mount: m };
+  return { ok: true, msg: `¡Domada! ${m.name} quedó ${spec.fem ? 'ensillada' : 'ensillado'} a tu lado.`, mount: m };
+}
+
+/* Ensilla una cría adulta de un hábitat (corral o criadero) y la convierte en montura.
+   La montura nueva queda guardada en ese mismo hábitat: se la llama con el silbido. */
+export function saddleHatchling(state, id) {
+  if (!state || !state.island) return { ok: false, msg: 'No tenés isla.' };
+  ensureMountState(state);
+  const list = Array.isArray(state.island.hatchlings) ? state.island.hatchlings : [];
+  const h = list.find(o => o && o.id === id);
+  const def = h && ISLAND_HATCHLINGS[h.k];
+  if (!def) return { ok: false, msg: 'Esa cría ya no está en el hábitat.' };
+  const st = islandHatchlingStage(h, state.totalMinutes);
+  if (st.stage < 2) {
+    const dias = Math.ceil(st.daysLeft);
+    const falta = dias >= 1 ? `${dias} día${dias === 1 ? '' : 's'} de juego` : 'unas horas de juego';
+    return { ok: false, msg: `La ${def.name.toLowerCase()} todavía es ${ISLAND_HATCHLING_STAGE_NAMES[st.stage]}: le faltan ${falta} para ser adulta.` };
+  }
+  const spec = MOUNT_SPECS[def.mount];
+  if (!spec) return { ok: false, msg: 'Esa cría no llega a montura.' };
+  const where = def.herbivore ? 'corral' : 'den';
+  islandRemoveHatchling(state.island, id);
+  const m = newMount(def.mount, { where, tx: null, ty: null });
+  m.id = `m${state.mounts.nextId++}`;
+  const sameKind = state.mounts.owned.filter(o => o.kind === def.mount).length;
+  m.name = sameKind > 0 ? `${spec.name} ${sameKind + 1}` : spec.name;
+  state.mounts.owned.push(m);
+  const lugar = where === 'corral' ? 'en tu corral de pasto' : 'en tu criadero';
+  return { ok: true, mount: m, msg: `🎉 ¡La ${def.name.toLowerCase()} ya es adulta! La ensillaste: ${m.name} te espera ${lugar}. Tocá «Llamar» para que venga a tu lado.` };
 }
 
 /* ¿Se puede usar el señuelo en este bicho? */
@@ -442,6 +515,7 @@ export function mountStatusText(state) {
     if (stored.length) {
       const m = stored[0];
       if (m.where === 'corral') return { state: 'stored', mount: m, text: `🏝️ ${m.name} en tu corral · tocá para llamar` };
+      if (m.where === 'den') return { state: 'stored', mount: m, text: `🕸️ ${m.name} en tu criadero · tocá para llamar` };
       return { state: 'stored', mount: m, text: `🏠 ${m.name} en caballeriza · tocá para llamar` };
     }
     return null;

@@ -65,7 +65,10 @@ export const ISLAND_FURNITURE = {
   tannery: { icon: '🥾', name: 'Curtiembre', prop: 'island_tannery', trade: 'leatherwork', tradeName: 'Curtiembre', cost: { madera: 5, piedra: 3, cuero_curtido: 2 } },
   /* Corral de pasto (fase 5): cercado de 3×3 donde pastan las monturas herbívoras guardadas.
      No necesita piso (`ground: true`): va directo sobre el pasto del claro. */
-  corral: { icon: '🐴', name: 'Corral de pasto', prop: 'island_corral', ground: true, cost: { madera: 8, piedra: 2, cuero_curtido: 2 } }
+  corral: { icon: '🐴', name: 'Corral de pasto', prop: 'island_corral', ground: true, cost: { madera: 8, piedra: 2, cuero_curtido: 2 } },
+  /* Criadero (fase 6): recinto de piedra, redes y huesos de 3×3 donde viven las monturas
+     NO herbívoras (araña gigante domada) y las crías. Tampoco necesita piso. */
+  den: { icon: '🕸️', name: 'Criadero', prop: 'island_den', ground: true, cost: { madera: 6, piedra: 4, cuero_curtido: 3, lingote_hierro: 2 } }
 };
 /** Oficio que atiende cada estación (por id de mueble). */
 export const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
@@ -85,6 +88,21 @@ export const ISLAND_TROPHY_NAMES = {
 export const ISLAND_CORRAL_SIZE = 3;
 export const ISLAND_CORRAL_CAPACITY = 3;
 export const ISLAND_CORRAL_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
+/* Criadero (fase 6): misma planta de 3×3 que el corral; 'b' es la reja de hierro cerrada. */
+export const ISLAND_DEN_SIZE = 3;
+export const ISLAND_DEN_CAPACITY = 3;
+export const ISLAND_DEN_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
+/* Cupo total de cada hábitat: monturas guardadas + crías que crecen adentro. */
+export const ISLAND_HABITAT_CAPACITY = 3;
+/* Crías (fase 6): caen del animal salvaje (botín) y crecen con los días de juego:
+   cría (0) → joven (1) → adulta (2, se ensilla y pasa a ser montura). Las herbívoras
+   van al corral de pasto; la cría de araña, al criadero. */
+export const ISLAND_HATCHLINGS = {
+  caballo: { item: 'cria_caballo', mount: 'wildhorse', herbivore: true, days: 4, icon: '🐴', name: 'Cría de caballo', adult: 'Caballo salvaje domado' },
+  camello: { item: 'cria_camello', mount: 'camel', herbivore: true, days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
+  arana: { item: 'cria_arana', mount: 'spider', herbivore: false, days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' }
+};
+export const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
 export const ISLAND_TOOLS = [
   { id: 'floor', name: 'Piso', icon: '🟫' },
   { id: 'wall', name: 'Pared', icon: '🧱' },
@@ -97,6 +115,7 @@ export const ISLAND_TOOLS = [
   { id: 'loom', name: 'Telar', icon: '🧵' },
   { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
   { id: 'corral', name: 'Corral', icon: '🐴' },
+  { id: 'den', name: 'Criadero', icon: '🕸️' },
   { id: 'plant', name: 'Plantar', icon: '🌱' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
@@ -144,6 +163,93 @@ export function islandPlantStageOf(plant, nowMinutes) {
   return { stage, frac, days, daysLeft: Math.max(0, days - elapsedDays), elapsedDays };
 }
 
+/* ---------- Crías que crecen por días de juego (fase 6) ---------- */
+/** Etapa de una cría: 0 cría, 1 joven, 2 adulta. `daysLeft` = días de juego que faltan. */
+export function islandHatchlingStage(h, nowMinutes) {
+  const def = h && ISLAND_HATCHLINGS[h.k];
+  if (!def) return { stage: 0, pct: 0, daysLeft: 0, days: 1 };
+  const elapsed = Math.max(0, (Number(nowMinutes) || 0) - (Number(h.t) || 0)) / ISLAND_DAY_MINUTES;
+  const pct = Math.min(1, elapsed / def.days);
+  const stage = pct >= 1 ? 2 : (pct >= 0.34 ? 1 : 0);
+  return { stage, pct, daysLeft: Math.max(0, def.days - elapsed), days: def.days };
+}
+/** ¿A qué hábitat va esta cría? 'corral' si es herbívora, 'den' si no. */
+export function islandHatchlingHabitat(kind) {
+  const def = ISLAND_HATCHLINGS[kind];
+  return def && def.herbivore ? 'corral' : 'den';
+}
+/** Crías que viven en un hábitat ('corral' | 'den'), en orden de llegada. */
+export function islandHatchlingsIn(island, habitat) {
+  const out = [];
+  const list = island && Array.isArray(island.hatchlings) ? island.hatchlings : [];
+  for (const h of list) {
+    const def = h && ISLAND_HATCHLINGS[h.k];
+    if (!def) continue;
+    if ((def.herbivore ? 'corral' : 'den') === habitat) out.push(h);
+  }
+  return out;
+}
+/** Cupo ocupado de un hábitat: monturas guardadas + crías. */
+export function islandHabitatUsed(state, habitat) {
+  let n = 0;
+  const owned = state && state.mounts && Array.isArray(state.mounts.owned) ? state.mounts.owned : [];
+  for (const m of owned) if (m && m.where === habitat) n++;
+  n += islandHatchlingsIn(state && state.island, habitat).length;
+  return n;
+}
+/** Pone una cría de la mochila en su hábitat (corral si es herbívora, criadero si no). */
+export function islandPlaceHatchling(state, itemId) {
+  const kind = Object.keys(ISLAND_HATCHLINGS).find(k => ISLAND_HATCHLINGS[k].item === itemId);
+  if (!kind) return { ok: false, msg: 'Eso no es una cría.' };
+  const def = ISLAND_HATCHLINGS[kind];
+  const island = state && state.island;
+  if (!island) return { ok: false, msg: 'Necesitás tu isla para criar.' };
+  const habitat = def.herbivore ? 'corral' : 'den';
+  const has = habitat === 'corral' ? islandCorralOf(island) : islandDenOf(island);
+  if (!has) {
+    return {
+      ok: false,
+      msg: def.herbivore
+        ? `Necesitás un corral de pasto en tu isla para poner a la ${def.name.toLowerCase()} (🔨 → 🐴 Corral).`
+        : `Necesitás un criadero en tu isla para poner a la ${def.name.toLowerCase()} (🔨 → 🕸️ Criadero).`
+    };
+  }
+  const bag = state.inventory && state.inventory.bag ? state.inventory.bag : null;
+  const have = bag ? Math.floor(Number(bag[itemId]) || 0) : 0;
+  if (have < 1) return { ok: false, msg: `No tenés ${def.name.toLowerCase()} en la mochila.` };
+  const used = islandHabitatUsed(state, habitat);
+  const cap = ISLAND_HABITAT_CAPACITY;
+  if (used >= cap) {
+    return {
+      ok: false,
+      msg: habitat === 'corral'
+        ? `El corral de pasto está lleno (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
+        : `El criadero está lleno (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
+    };
+  }
+  if (have <= 1) delete bag[itemId]; else bag[itemId] = have - 1;
+  if (!Array.isArray(island.hatchlings)) island.hatchlings = [];
+  let maxN = 0;
+  for (const h of island.hatchlings) {
+    const n = parseInt(String((h && h.id) || '').replace(/\D/g, ''), 10);
+    if (Number.isFinite(n) && n > maxN) maxN = n;
+  }
+  const id = 'h' + (maxN + 1);
+  island.hatchlings.push({ id, k: kind, t: Math.max(0, Math.floor(Number(state.totalMinutes) || 0)) });
+  island.rev = (island.rev || 0) + 1;
+  const where = habitat === 'corral' ? 'el corral de pasto' : 'el criadero';
+  return { ok: true, id, kind, msg: `🐣 Pusiste la ${def.name.toLowerCase()} en ${where}: en ${def.days} días de juego crece y se puede ensillar.` };
+}
+/** Saca una cría del hábitat (para ensillarla cuando es adulta). Devuelve { ok, hatch }. */
+export function islandRemoveHatchling(island, id) {
+  if (!island || !Array.isArray(island.hatchlings)) return { ok: false };
+  const i = island.hatchlings.findIndex(h => h && h.id === id);
+  if (i < 0) return { ok: false };
+  const hatch = island.hatchlings.splice(i, 1)[0];
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, hatch };
+}
+
 /** ¿Se puede plantar acá? Pasto libre: sin piso, muro, mueble, decoración ni otra planta. */
 export function isIslandPlantable(island, lx, ly) {
   if (islandBaseKind(lx, ly) !== 'grass') return false;
@@ -151,6 +257,7 @@ export function isIslandPlantable(island, lx, ly) {
   if (islandDecor(lx, ly, 'grass')) return false;
   if (islandPlantAt(island, lx, ly)) return false;
   if (islandCorralPartAt(island, lx, ly)) return false;
+  if (islandDenPartAt(island, lx, ly)) return false;
   return true;
 }
 
@@ -168,6 +275,7 @@ export function islandPlantSeed(island, bag, lx, ly, seedId, nowMinutes) {
   if (islandDecor(lx, ly, 'grass')) return { ok: false, msg: 'Ahí hay un árbol o arbusto del lugar: elegí otra casilla de pasto' };
   if (islandPlantAt(island, lx, ly)) return { ok: false, msg: 'Ahí ya hay una planta: cosechala o arrancala con ⛏️ Demoler' };
   if (islandCorralPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu corral de pasto: plantá en otra casilla de pasto' };
+  if (islandDenPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu criadero: plantá en otra casilla de pasto' };
   const have = Math.floor(Number(bag && bag[seedId]) || 0);
   if (have < 1) {
     return { ok: false, msg: crop.tree ? 'No te queda ningún retoño de árbol' : `No te queda ninguna semilla de ${crop.name.toLowerCase()}` };
@@ -274,7 +382,7 @@ function islandCostText(cost) {
 
 /* ---------- Estado ---------- */
 export function createIslandState() {
-  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null), plants: {} };
+  return { visited: false, rev: 1, cells: {}, chest: { items: {} }, trophies: new Array(ISLAND_TROPHY_SLOTS).fill(null), plants: {}, hatchlings: [] };
 }
 
 const ISLAND_CELL_KEYS = new Set(['f', 'w', 'wl', 'm', 'del']);
@@ -293,7 +401,7 @@ function sanitizeIslandCell(raw) {
     cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
     if (cell.wl > cell.f) cell.wl = cell.f;
   } else if (typeof raw.m === 'string' && Object.prototype.hasOwnProperty.call(ISLAND_FURNITURE, raw.m)) {
-    if (cell.f === undefined && raw.m !== 'corral') return null;
+    if (cell.f === undefined && raw.m !== 'corral' && raw.m !== 'den') return null;
     cell.m = raw.m;
   }
   if (cell.f === undefined && cell.m === undefined) return null;
@@ -344,6 +452,35 @@ export function sanitizeIslandState(raw) {
     const lx = cm ? Number(cm[1]) : -1, ly = cm ? Number(cm[2]) : -1;
     if (corralVisto || !cm || !islandCorralAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
     corralVisto = true;
+  }
+  // Criadero (fase 6): uno solo, con el 3×3 de pasto dentro del claro.
+  let denVisto = false;
+  for (const key of Object.keys(isl.cells)) {
+    const c = isl.cells[key];
+    if (!c || c.m !== 'den') continue;
+    const dm = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    const lx = dm ? Number(dm[1]) : -1, ly = dm ? Number(dm[2]) : -1;
+    if (denVisto || !dm || !islandDenAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
+    denVisto = true;
+  }
+  // Crías (fase 6): guardados viejos sin `hatchlings` quedan sin crías. Solo sobreviven
+  // las que tienen su hábitat armado y entran en el cupo (3 por hábitat).
+  const hatchRaw = Array.isArray(raw.hatchlings) ? raw.hatchlings : [];
+  const hab = { corral: islandCorralOf(isl) ? 0 : -99, den: islandDenOf(isl) ? 0 : -99 };
+  const seenIds = new Set();
+  for (const hRaw of hatchRaw) {
+    if (!hRaw || typeof hRaw !== 'object') continue;
+    const def = ISLAND_HATCHLINGS[hRaw.k];
+    if (!def) continue;
+    const t = Number(hRaw.t);
+    if (!Number.isFinite(t)) continue;
+    const where = def.herbivore ? 'corral' : 'den';
+    if (hab[where] < 0 || hab[where] >= ISLAND_HABITAT_CAPACITY) continue;
+    let id = typeof hRaw.id === 'string' && hRaw.id ? hRaw.id.slice(0, 16) : ('h' + (isl.hatchlings.length + 1));
+    while (seenIds.has(id)) id = id + 'x';
+    seenIds.add(id);
+    isl.hatchlings.push({ id, k: hRaw.k, t: Math.max(0, Math.floor(t)) });
+    hab[where]++;
   }
   // Huerto (fase 4): plantas del jugador. Guardados viejos sin `plants` quedan con el huerto vacío.
   const plantsRaw = raw.plants && typeof raw.plants === 'object' ? raw.plants : {};
@@ -492,6 +629,7 @@ function islandCorralBlockReason(island, lx, ly) {
     for (let dx = -1; dx <= 1; dx++) {
       const x = lx + dx, y = ly + dy;
       if (getIslandCell(island, x, y)) celda = true;
+      if (islandDenPartAt(island, x, y)) celda = true;
       if (islandPlantAt(island, x, y)) planta = true;
       if (islandDecor(x, y, 'grass')) deco = true;
     }
@@ -514,6 +652,69 @@ function islandBuildCorral(island, bag, lx, ly) {
   islandSetCell(island, lx, ly, { m: 'corral' });
   island.rev = (island.rev || 0) + 1;
   return { ok: true, msg: `🐴 Armaste el corral de pasto (${islandCostText(furn.cost)}): 3×3 en el claro, ahí pastan tus monturas herbívoras`, spent: furn.cost, corral: true };
+}
+
+/* ---------- Criadero (fase 6) ---------- */
+/** Busca el criadero construido. Devuelve { lx, ly } (casilla central) o null. */
+export function islandDenOf(island) {
+  const cells = (island && island.cells) || {};
+  for (const key of Object.keys(cells)) {
+    const c = cells[key];
+    if (!c || c.del || c.m !== 'den') continue;
+    const m = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (m) return { lx: Number(m[1]), ly: Number(m[2]) };
+  }
+  return null;
+}
+/** ¿La casilla es parte del criadero? Devuelve la parte (tl, t, tr, l, c, r, bl, b, br) o null. */
+export function islandDenPartAt(island, lx, ly) {
+  const d = islandDenOf(island);
+  if (!d) return null;
+  const dx = lx - d.lx, dy = ly - d.ly;
+  if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return null;
+  return ISLAND_DEN_PARTS[(dy + 1) * 3 + (dx + 1)];
+}
+/** El 3×3 con centro en (lx, ly) es todo pasto del claro edificable. */
+function islandDenAreaValid(lx, ly) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (islandBaseKind(lx + dx, ly + dy) !== 'grass') return false;
+      if (!isIslandInBuildZone(lx + dx, ly + dy)) return false;
+    }
+  }
+  return true;
+}
+/** Motivo por el que el criadero no se puede armar centrado en (lx, ly), o null si se puede. */
+function islandDenBlockReason(island, lx, ly) {
+  if (!islandDenAreaValid(lx, ly)) return 'El criadero ocupa 3×3 casillas de pasto dentro del claro: ahí no entra';
+  let planta = false, celda = false, deco = false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = lx + dx, y = ly + dy;
+      if (getIslandCell(island, x, y)) celda = true;
+      if (islandCorralPartAt(island, x, y)) celda = true;
+      if (islandPlantAt(island, x, y)) planta = true;
+      if (islandDecor(x, y, 'grass')) deco = true;
+    }
+  }
+  if (celda) return 'El criadero necesita 3×3 de pasto libre: hay algo construido en esas casillas';
+  if (planta) return 'El criadero necesita 3×3 de pasto libre: hay plantas del huerto ahí (arrancalas con ⛏️ Demoler)';
+  if (deco) return 'El criadero necesita 3×3 de pasto libre: hay árboles o arbustos del lugar';
+  return null;
+}
+function islandBuildDen(island, bag, lx, ly) {
+  const furn = ISLAND_FURNITURE.den;
+  if (islandDenOf(island)) return { ok: false, msg: 'Ya tenés un criadero en la isla: podés tener uno solo' };
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: el criadero va en el pasto de la isla' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: el criadero va en el pasto del claro' };
+  const why = islandDenBlockReason(island, lx, ly);
+  if (why) return { ok: false, msg: why };
+  if (!islandCanPay(bag, furn.cost)) return { ok: false, msg: `Te falta material para el criadero: necesitás ${islandCostText(furn.cost)}` };
+  islandPay(bag, furn.cost);
+  islandSetCell(island, lx, ly, { m: 'den' });
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, msg: `🕸️ Armaste el criadero (${islandCostText(furn.cost)}): 3×3 en el claro, ahí viven tus monturas no herbívoras (araña gigante) y sus crías`, spent: furn.cost, den: true };
 }
 
 /** ¿Se puede construir en esta casilla? (zona edificable, pasto, sin decoración) */
@@ -605,8 +806,12 @@ export function islandBuild(island, bag, lx, ly, tool, level = 0) {
   if (!furn && !ISLAND_COSTS[tool]) return { ok: false, msg: 'Esa pieza no existe' };
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: construí en el pasto de la isla' };
   if (tool === 'corral') return islandBuildCorral(island, bag, lx, ly);
+  if (tool === 'den') return islandBuildDen(island, bag, lx, ly);
   if (islandCorralPartAt(island, lx, ly)) {
     return { ok: false, msg: 'Ahí está tu corral de pasto: demolelo con ⛏️ Demoler antes de construir' };
+  }
+  if (islandDenPartAt(island, lx, ly)) {
+    return { ok: false, msg: 'Ahí está tu criadero: demolelo con ⛏️ Demoler antes de construir' };
   }
   if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
     return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
@@ -685,6 +890,22 @@ export function islandBuild(island, bag, lx, ly, tool, level = 0) {
   return { ok: true, msg: `${mat.icon} ${TOOL_LABEL[tool][0].toUpperCase() + TOOL_LABEL[tool].slice(1)} de ${mat.name.toLowerCase()} colocada (${islandCostText(cost)})`, spent: cost, refunded: refund };
 }
 
+/** Pasa a la mochila las crías de un hábitat que se demolió; devuelve cuántas. */
+function islandHatchlingsToBag(island, bag, habitat) {
+  const list = Array.isArray(island.hatchlings) ? island.hatchlings : [];
+  const kept = [];
+  let n = 0;
+  for (const h of list) {
+    const def = h && ISLAND_HATCHLINGS[h.k];
+    if (def && (def.herbivore ? 'corral' : 'den') === habitat) {
+      if (bag) bag[def.item] = Math.floor(Number(bag[def.item]) || 0) + 1;
+      n++;
+    } else if (def) kept.push(h);
+  }
+  island.hatchlings = kept;
+  return n;
+}
+
 /** Demuele lo que haya en la casilla (muro → mueble → piso) y devuelve el 75 %. */
 export function islandDemolish(island, bag, lx, ly) {
   if (!island) return { ok: false, msg: 'No tenés isla' };
@@ -700,7 +921,21 @@ export function islandDemolish(island, bag, lx, ly) {
       island.rev = (island.rev || 0) + 1;
       const backC = islandRefund(bag, ISLAND_FURNITURE.corral.cost, ISLAND_DEMOLISH_REFUND);
       const backTxtC = Object.keys(backC).length ? ` · recuperaste ${islandCostText(backC)}` : '';
-      return { ok: true, msg: `Demoliste el corral de pasto${backTxtC} · las monturas guardadas vuelven a la caballeriza`, refunded: backC, removedCorral: true };
+      const backHC = islandHatchlingsToBag(island, bag, 'corral');
+      return { ok: true, msg: `Demoliste el corral de pasto${backTxtC} · las monturas guardadas vuelven a la caballeriza${backHC ? ' y las crías a la mochila' : ''}`, refunded: backC, removedCorral: true, backHatch: backHC };
+    }
+  }
+  // Criadero (fase 6): igual, demoler cualquier casilla del 3×3 lo saca entero.
+  const denPart = islandDenPartAt(island, lx, ly);
+  if (denPart && denPart !== 'c') {
+    const d = islandDenOf(island);
+    if (d) {
+      islandSetCell(island, d.lx, d.ly, null);
+      island.rev = (island.rev || 0) + 1;
+      const backD = islandRefund(bag, ISLAND_FURNITURE.den.cost, ISLAND_DEMOLISH_REFUND);
+      const backTxtD = Object.keys(backD).length ? ` · recuperaste ${islandCostText(backD)}` : '';
+      const backHD = islandHatchlingsToBag(island, bag, 'den');
+      return { ok: true, msg: `Demoliste el criadero${backTxtD} · las monturas vuelven a la caballeriza${backHD ? ' y las crías a la mochila' : ''}`, refunded: backD, removedDen: true, backHatch: backHD };
     }
   }
   const cur = getIslandCell(island, lx, ly);
@@ -888,8 +1123,24 @@ export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinut
       if (m && m.where === 'corral' && corralKinds.length < ISLAND_CORRAL_CAPACITY) corralKinds.push(m.kind);
     }
   }
-  const corralSig = corral ? `${corral.lx},${corral.ly}:${corralKinds.join('+')}` : '-';
-  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}`;
+  // Criadero (fase 6): igual que el corral, con las monturas no herbívoras y las crías.
+  const den = islandDenOf(island);
+  const denKinds = [];
+  if (den && mounts && Array.isArray(mounts.owned)) {
+    for (const m of mounts.owned) {
+      if (m && m.where === 'den' && denKinds.length < ISLAND_DEN_CAPACITY) denKinds.push(m.kind);
+    }
+  }
+  const corralHatch = [], denHatch = [];
+  for (const h of islandHatchlingsIn(island, 'corral')) {
+    if (corralHatch.length < ISLAND_CORRAL_CAPACITY) corralHatch.push(`${h.k}:${islandHatchlingStage(h, nowMin).stage}`);
+  }
+  for (const h of islandHatchlingsIn(island, 'den')) {
+    if (denHatch.length < ISLAND_DEN_CAPACITY) denHatch.push(`${h.k}:${islandHatchlingStage(h, nowMin).stage}`);
+  }
+  const corralSig = corral ? `${corral.lx},${corral.ly}:${corralKinds.join('+')}:${corralHatch.join('+')}` : '-';
+  const denSig = den ? `${den.lx},${den.ly}:${denKinds.join('+')}:${denHatch.join('+')}` : '-';
+  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}:${denSig}`;
   const hit = islandLayoutCache.get(key);
   if (hit) return hit;
 
@@ -966,6 +1217,26 @@ export function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinut
       if (part === 'c') {
         ct.islandProp = 'corral';
         ct.islandCorralMounts = corralKinds.slice();
+        ct.islandCorralHatch = corralHatch.slice();
+      }
+    }
+  }
+
+  // Criadero (fase 6): las 9 casillas del 3×3, con las monturas no herbívoras y sus crías.
+  if (den) {
+    for (let i = 0; i < ISLAND_DEN_PARTS.length; i++) {
+      const dx = (i % 3) - 1, dy = Math.floor(i / 3) - 1;
+      const part = ISLAND_DEN_PARTS[i];
+      const p = islandTileCoords(anchorTx, anchorTy, den.lx + dx, den.ly + dy);
+      const dt = tiles.get(`${p.tx},${p.ty}`);
+      if (!dt) continue;
+      dt.prop = 'island_den_' + part;
+      dt.islandDen = part;
+      dt.walkable = false;
+      if (part === 'c') {
+        dt.islandProp = 'den';
+        dt.islandDenMounts = denKinds.slice();
+        dt.islandDenHatch = denHatch.slice();
       }
     }
   }
@@ -1056,6 +1327,20 @@ export function describeIslandTile(t) {
     return t.islandCorral === 'b'
       ? 'Ves el portón cerrado con aldaba de tu corral de pasto. Las monturas guardadas pastan adentro.'
       : 'Ves el cerco de madera de tu corral de pasto.';
+  }
+  if (t.islandDen) {
+    const n = Array.isArray(t.islandDenMounts) ? t.islandDenMounts.length : 0;
+    const nh = Array.isArray(t.islandDenHatch) ? t.islandDenHatch.length : 0;
+    if (t.islandDen === 'c') {
+      if (!n && !nh) return 'Ves tu criadero vacío: piedras, redes y huesos. Con ✋ abrís Monturas para guardar acá tu araña gigante y sus crías.';
+      const partes = [];
+      if (n) partes.push(`${n} araña${n === 1 ? '' : 's'} gigante${n === 1 ? '' : 's'} en su rincón`);
+      if (nh) partes.push(`${nh} cría${nh === 1 ? '' : 's'} creciendo en el nido`);
+      return `Ves tu criadero con ${partes.join(' y ')}. Con ✋ abrís Monturas.`;
+    }
+    return t.islandDen === 'b'
+      ? 'Ves la reja de hierro cerrada de tu criadero. Adentro viven tus monturas no herbívoras.'
+      : 'Ves el muro de piedra y redes de tu criadero.';
   }
   if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
   if (t.islandPlant) {

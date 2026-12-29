@@ -107,6 +107,63 @@ function drawCorralMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
   }
 }
 
+// Criadero de la isla (fase 6): arañas gigantes domadas y crías no herbívoras
+// repartidas por el patio oscuro. Mismas reglas que el corral de pasto.
+const DEN_MOUNT_SPOTS = [
+  { x: 0.28, y: 0.78, dir: 'E' },
+  { x: 0.74, y: 0.94, dir: 'W' },
+  { x: 0.50, y: 1.32, dir: 'S' }
+];
+const CORRAL_HATCH_SPOTS = [
+  { x: 0.72, y: 1.24, dir: 'W' },
+  { x: 0.26, y: 1.18, dir: 'E' },
+  { x: 0.50, y: 0.62, dir: 'S' }
+];
+const DEN_HATCH_SPOTS = [
+  { x: 0.72, y: 1.22, dir: 'W' },
+  { x: 0.28, y: 1.14, dir: 'E' },
+  { x: 0.50, y: 0.62, dir: 'S' }
+];
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider' };
+function drawDenMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
+  if (!Array.isArray(kinds) || !kinds.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < kinds.length && i < DEN_MOUNT_SPOTS.length; i++) {
+    const spec = MOUNT_SPECS[kinds[i]];
+    if (!spec) continue;
+    const sp = DEN_MOUNT_SPOTS[i];
+    const seed = ((i * 41 + 17) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!reduceMotion) {
+      const period = 8 + seed * 3;
+      if ((now + seed * 11) % period < 0.55) { frame = 1; bob = -tileSize * 0.022; }
+    }
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    drawMountSprite(ctx, spec.sprite, tileSize * 0.66, sp.dir, frame);
+    ctx.restore();
+  }
+}
+// Crías en el hábitat: cada entrada es "k:etapa" (0 cría, 1 joven, 2 adulta).
+function drawHabitatHatchlingsAt(ctx, baseX, baseY, tileSize, hatch, spots, reduceMotion) {
+  if (!Array.isArray(hatch) || !hatch.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < hatch.length && i < spots.length; i++) {
+    const parts = String(hatch[i]).split(':');
+    const key = HATCH_SPRITE[parts[0]];
+    if (!key) continue;
+    const stage = Math.max(0, Math.min(2, Number(parts[1]) || 0));
+    const sp = spots[i];
+    let frame = 0, bob = 0;
+    if (!reduceMotion && (now + i * 1.7) % 4.2 < 0.5) { frame = 1; bob = -tileSize * 0.015; }
+    const sz = tileSize * (stage === 0 ? 0.36 : stage === 1 ? 0.48 : 0.6);
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    drawMountSprite(ctx, key, sz, sp.dir, frame);
+    ctx.restore();
+  }
+}
+
 /**
  * Jugador en el mapa: a pie (drawCharacterAppearance) o cabalgando (montura + jinete).
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
@@ -1044,7 +1101,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
-          } else if (tTile.prop.indexOf('island_corral_') === 0) {
+          } else if (tTile.prop.indexOf('island_corral_') === 0 || tTile.prop.indexOf('island_den_') === 0) {
             const qProp = (nx, ny) => {
               const z = townLayout.tiles.get(`${nx},${ny}`);
               return z ? z.prop : null;
@@ -1061,6 +1118,16 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         // Corral de pasto (fase 5): las monturas guardadas pastan en el patio (celda central).
         if (tTile.islandCorralMounts && tTile.islandCorralMounts.length) {
           drawCorralMountsAt(ctx, screenX, screenY, tileSize, tTile.islandCorralMounts, reduceMotion);
+        }
+        if (tTile.islandCorralHatch && tTile.islandCorralHatch.length) {
+          drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandCorralHatch, CORRAL_HATCH_SPOTS, reduceMotion);
+        }
+        // Criadero (fase 6): arañas domadas y crías no herbívoras en el patio.
+        if (tTile.islandDenMounts && tTile.islandDenMounts.length) {
+          drawDenMountsAt(ctx, screenX, screenY, tileSize, tTile.islandDenMounts, reduceMotion);
+        }
+        if (tTile.islandDenHatch && tTile.islandDenHatch.length) {
+          drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandDenHatch, DEN_HATCH_SPOTS, reduceMotion);
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -1623,6 +1690,9 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
         } else if (tTile.islandCorral) {
           if (tTile.islandCorral === 'c') { r = 122; g = 134; b = 70; }
           else { r = 150; g = 105; b = 60; }
+        } else if (tTile.islandDen) {
+          if (tTile.islandDen === 'c') { r = 104; g = 84; b = 132; }
+          else { r = 74; g = 64; b = 96; }
         } else if (tTile.prop === 'island_fire') {
           r = 249; g = 115; b = 22;
         } else if (tTile.prop === 'island_chest') {

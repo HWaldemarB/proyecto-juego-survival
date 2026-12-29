@@ -23,7 +23,7 @@ export const FAUNA_SPECIES = {
     xp: 14,
     hostile: false,
     retaliates: false,
-    loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
+    loot: [{ id: 'carne', qty: 1, chance: 0.8 }, { id: 'cria_caballo', qty: 1, chance: 0.13 }],
     biomes: ['Pradera / Pampa', 'Estepa Templada', 'Bosque Templado', 'Matorral Seco', 'Sabana'],
     capturable: {
       mount: 'wildhorse',
@@ -147,7 +147,7 @@ export const FAUNA_SPECIES = {
     xp: 12,
     hostile: false,
     retaliates: false,
-    loot: [{ id: 'carne', qty: 1, chance: 0.8 }],
+    loot: [{ id: 'carne', qty: 1, chance: 0.8 }, { id: 'cria_camello', qty: 1, chance: 0.13 }],
     biomes: ['Desierto Árido', 'Sabana'],
     capturable: {
       mount: 'camel',
@@ -229,9 +229,21 @@ export const FAUNA_SPECIES = {
     poison: 'spider',
     loot: [
       { id: 'seda_arana', qty: 1, chance: 0.8 },
-      { id: 'colmillo', qty: 1, chance: 0.35 }
+      { id: 'colmillo', qty: 1, chance: 0.35 },
+      { id: 'cria_arana', qty: 1, chance: 0.13 }
     ],
-    biomes: ['Bosque Húmedo', 'Selva Tropical', 'Pantano / Humedal', 'Bosque Templado', 'Bosque Estacional']
+    biomes: ['Bosque Húmedo', 'Selva Tropical', 'Pantano / Humedal', 'Bosque Templado', 'Bosque Estacional'],
+    // Montura no herbívora (fase 6): se doma con lazo de cuero y montura de cuero;
+    // herida a fondo queda agotada (no persigue) y se deja capturar. Vive en el criadero.
+    capturable: {
+      mount: 'spider',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.4,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
   },
   wolf_black: {
     id: 'fa_lobo_negro',
@@ -1631,6 +1643,27 @@ function thinkFauna(state, a, now, ctx) {
   if (ctx.inSafeTown) {
     if (a.aiState === 'chase') calmFauna(a, now);
     return;
+  }
+  // Criatura hostil capturable herida a fondo (araña gigante): queda agotada, deja de
+  // perseguir y resopla en el lugar para que se le pueda acercar con el señuelo.
+  const capDef = sp.capturable || null;
+  if (capDef && a.hp > 0 && a.hp <= a.maxHp * (capDef.exhaustedRatio || 0.35)) {
+    if (!a.exhausted) {
+      a.exhausted = true;
+      a.exhaustedAt = now;
+      a.aggro = false;
+      a.chargeUntil = 0;
+      a.aiState = 'idle';
+      setFaunaAlert(a, '😮‍💨 Agotada · usá el señuelo', '#fde68a', 1800, now);
+      ctx.res.events.push({ type: 'exhausted', species: a.species, id: a.id, log: `😮‍💨 ${faunaName(a)} quedó agotada: es el momento de usar el señuelo.` });
+    }
+    a.aggro = false;
+    a.aiState = 'idle';
+    a.nextMoveAt = Math.max(a.nextMoveAt || 0, now + 900);
+    return;
+  } else if (a.exhausted) {
+    a.exhausted = false;
+    a.exhaustedAt = 0;
   }
 
   // Yacaré herido: se repliega al agua (o se agazapa si ya está en ella).

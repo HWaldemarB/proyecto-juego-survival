@@ -32,6 +32,7 @@ import {
   getCallableMounts,
   getCaptureDef,
   getCorralMounts,
+  getDenMounts,
   getMountSpeedFactor,
   getMountFactorFor,
   getMountById,
@@ -42,7 +43,9 @@ import {
   isRidingMount,
   mountStatusText,
   normalizeCorralMounts,
+  saddleHatchling,
   sendCorralMountsToStable,
+  sendDenMountsToStable,
   storeActiveMount
 } from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
@@ -90,6 +93,10 @@ import {
   ISLAND_TROPHY_NAMES,
   ISLAND_TROPHY_SLOTS,
   ISLAND_TOOLS,
+  ISLAND_DEN_CAPACITY,
+  ISLAND_HABITAT_CAPACITY,
+  ISLAND_HATCHLINGS,
+  ISLAND_HATCHLING_STAGE_NAMES,
   createIslandState,
   describeIslandTile,
   findIslandRespawnSpot,
@@ -102,6 +109,11 @@ import {
   islandCanPay,
   islandChestDeposit,
   islandCorralOf,
+  islandDenOf,
+  islandHabitatUsed,
+  islandHatchlingStage,
+  islandHatchlingsIn,
+  islandPlaceHatchling,
   islandChestUsed,
   islandChestWithdraw,
   islandCost,
@@ -3261,7 +3273,7 @@ function getMountContextAction(townLayout = null) {
   }
   if (!active) {
     const stored = getCallableMounts(state);
-    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza'}` };
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : stored[0].where === 'den' ? 'desde tu criadero' : 'desde la caballeriza'}` };
   }
   return null;
 }
@@ -3693,17 +3705,29 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral)) continue;
+      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral && !t.islandDen)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandCorral) {
+      if (t.islandDen) {
+        const n = (t.islandDenMounts || []).length;
+        const h = (t.islandDenHatch || []).length;
+        const inDen = t.islandDen === 'c';
+        best = {
+          kind: 'island_den',
+          icon: '🕸️',
+          title: inDen
+            ? `Criadero (${n}/${ISLAND_HABITAT_CAPACITY}${h ? ` · ${h} cría${h === 1 ? '' : 's'}` : ''}): abrir 🎎 Monturas`
+            : 'Criadero: abrir 🎎 Monturas (guardá tu araña o poné crías)'
+        };
+      } else if (t.islandCorral) {
         const n = (t.islandCorralMounts || []).length;
+        const h = (t.islandCorralHatch || []).length;
         const inCorral = t.islandCorral === 'c';
         best = {
           kind: 'island_corral',
           icon: '🐴',
           title: inCorral
-            ? `Corral de pasto (${n}/${ISLAND_CORRAL_CAPACITY}): abrir 🐎 Monturas`
+            ? `Corral de pasto (${n}/${ISLAND_CORRAL_CAPACITY}${h ? ` · ${h} cría${h === 1 ? '' : 's'}` : ''}): abrir 🐎 Monturas`
             : 'Corral de pasto: abrir 🐎 Monturas (guardá o llamá a tus monturas)'
         };
       } else if (t.islandPlant && !t.islandProp) {
@@ -3763,6 +3787,7 @@ function performIslandAction(act) {
   if (act.kind === 'island_chest') { openStorageModal('island'); return; }
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
   if (act.kind === 'island_corral') { openMountModal(); return; }
+  if (act.kind === 'island_den') { openMountModal(); return; }
   if (act.kind === 'island_fire') {
     const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
     showToast(res.msg);
@@ -3817,7 +3842,8 @@ const BUILD_TOOL_HELP = {
   forge: 'Forja (una propia): fabricás recetas de Herrería tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   loom: 'Telar (uno propio): tejés recetas de Textil tocándolo con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
-  corral: 'Corral de pasto (uno solo): cerco de madera de 3×3 sobre pasto libre del claro, con comedero, bebedero y heno. Va directo sobre el pasto (no necesita piso). Ahí guardás tus monturas herbívoras desde 🐎 Monturas.',
+  corral: 'Corral de pasto (uno solo): cerco de madera de 3×3 sobre pasto libre del claro, con comedero, bebedero y heno. Va directo sobre el pasto (no necesita piso). Ahí guardás tus monturas herbívoras y sus crías desde 🐎 Monturas.',
+  den: 'Criadero (uno solo): 3×3 de piedra oscura con reja, nido, redes y huesos, para monturas NO herbívoras (araña gigante) y sus crías. Va sobre pasto libre del claro (no necesita piso).',
   plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
   demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
@@ -3934,11 +3960,13 @@ function renderBuildPanel() {
 function tryBuildAt(lx, ly) {
   if (!state.island || !state.island.visited) return;
   const tool = state.buildTool || 'floor';
-  // El corral ocupa 3×3 no caminables: si el jugador está adentro quedaría encerrado.
-  if (tool === 'corral' && (state.player.subFloor || 0) === 0) {
+  // El corral y el criadero ocupan 3×3 no caminables: si el jugador está adentro quedaría encerrado.
+  if ((tool === 'corral' || tool === 'den') && (state.player.subFloor || 0) === 0) {
     const pdx = state.player.x - (lx - 15), pdy = state.player.y - (ly - 15);
     if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
-      const msg = 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
+      const msg = tool === 'den'
+        ? 'Salí de esas 3×3 casillas para armar el criadero: si no, quedarías encerrado adentro'
+        : 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
       showToast(msg);
       addLog(msg + '.', 'warn');
       return;
@@ -3958,7 +3986,11 @@ function tryBuildAt(lx, ly) {
       const back = sendCorralMountsToStable(state);
       if (back.moved) addLog(`${back.names.join(', ')} ${back.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
     }
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
+    if (res.removedDen) {
+      const backDen = sendDenMountsToStable(state);
+      if (backDen.moved) addLog(`${backDen.names.join(', ')} ${backDen.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
+    }
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : tool === 'den' ? '🕸️ Criadero armado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -4056,7 +4088,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -4064,6 +4096,7 @@ function mountWhereLabel(m) {
     return d <= 1.9 ? 'Cerca, a tu lado' : `Cerca, a ${Math.round(d)} casillas`;
   }
   if (m.where === 'corral') return 'En tu corral';
+  if (m.where === 'den') return 'En tu criadero';
   return 'Guardada';
 }
 function openMountModal() {
@@ -4089,11 +4122,61 @@ function renderMountModal() {
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
+  const corralHatch = islandHatchlingsIn(state.island, 'corral');
+  const den = islandDenOf(state.island);
+  const denMounts = getDenMounts(state);
+  const denHatch = islandHatchlingsIn(state.island, 'den');
+  // 🐣 Crías: las que viven en un hábitat (crecen con los días de juego) y las que
+  // esperan en la mochila para poner en el corral o el criadero.
+  const hatchCards = [];
+  const habitats = [
+    { key: 'corral', label: 'Corral de pasto', icon: '🏝️', list: corralHatch, built: !!corral },
+    { key: 'den', label: 'Criadero', icon: '🕸️', list: denHatch, built: !!den }
+  ];
+  for (const hb of habitats) {
+    for (const h of hb.list) {
+      const def = ISLAND_HATCHLINGS[h.k];
+      if (!def) continue;
+      const st = islandHatchlingStage(h, state.totalMinutes);
+      const stageName = ISLAND_HATCHLING_STAGE_NAMES[st.stage] || 'cría';
+      const pct = Math.round(st.pct * 100);
+      const meta = st.stage >= 2
+        ? '✅ Adulta: ensillala y pasa a ser una montura usable.'
+        : `Crecimiento ${pct} % · faltan ${Math.max(1, Math.ceil(st.daysLeft - 0.001))} día${Math.max(1, Math.ceil(st.daysLeft - 0.001)) === 1 ? '' : 's'} de juego`;
+      const btn = st.stage >= 2
+        ? `<div class="mount-btns"><button class="btn btn-primary" data-hatch-act="saddle" data-hatch-id="${h.id}" title="Ensillar a ${def.name} adulta">🐎 Ensillar</button></div>`
+        : '';
+      hatchCards.push(`<div class="mount-item is-hatch">
+        <div class="mount-head"><span class="mount-name">${def.icon} ${def.name} <small>(${stageName})</small></span><span class="mount-badge hatch">${hb.icon} ${hb.label}</span></div>
+        <div class="mount-meta">${meta}</div>${btn}
+      </div>`);
+    }
+  }
+  for (const key of Object.keys(ISLAND_HATCHLINGS)) {
+    const def = ISLAND_HATCHLINGS[key];
+    const n = getItemCount(state.inventory.bag, def.item);
+    if (n <= 0) continue;
+    const hab = def.herbivore ? 'corral' : 'den';
+    const habBuilt = hab === 'corral' ? !!corral : !!den;
+    const habName = hab === 'corral' ? 'corral de pasto' : 'criadero';
+    const used = islandHabitatUsed(state, hab);
+    const full = used >= ISLAND_HABITAT_CAPACITY;
+    const why = !habBuilt
+      ? `Necesitás un ${habName} en tu isla (🔨 Construir → ${hab === 'corral' ? '🐴 Corral' : '🕸️ Criadero'})`
+      : full ? `El ${habName} está lleno (${ISLAND_HABITAT_CAPACITY}/${ISLAND_HABITAT_CAPACITY})` : `Poner la cría en tu ${habName}`;
+    const canPlace = habBuilt && !full;
+    hatchCards.push(`<div class="mount-item is-hatch">
+      <div class="mount-head"><span class="mount-name">${def.icon} ${def.name} ×${n}</span><span class="mount-badge hatch">🎒 Mochila</span></div>
+      <div class="mount-meta">${def.herbivore ? 'Herbívora: va al corral de pasto.' : 'No herbívora: va al criadero.'} Crece con los días de juego y de adulta se ensilla.</div>
+      <div class="mount-btns"><button class="btn btn-primary" data-hatch-act="place" data-hatch-item="${def.item}" ${canPlace ? '' : 'disabled'} title="${why}">${canPlace ? `🐣 Poner en ${hab === 'corral' ? 'el corral' : 'el criadero'}` : `⛔ ${why}`}</button></div>
+    </div>`);
+  }
+  const hatchHtml = hatchCards.length ? `<div class="mount-section">🐣 Crías</div>` + hatchCards.join('') : '';
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje o un camello con señuelos.</div>`;
-    listEl.innerHTML = '';
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>`;
+    listEl.innerHTML = hatchHtml;
     return;
   }
   let head;
@@ -4104,28 +4187,33 @@ function renderMountModal() {
   } else {
     head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> Todas tus monturas están guardadas: silbá para llamar a una.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
   }
-  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral').length;
+  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den').length;
   const corralLine = corral
-    ? `<div class="base-line">🏝️ Corral de pasto: ${corralMounts.length}/${ISLAND_CORRAL_CAPACITY}${corralMounts.length ? ' · ' + corralMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐎'} ${m.name}`).join(', ') : ' (vacío: guardá una montura herbívora y se queda pastando ahí)'}</div>`
+    ? `<div class="base-line">🏝️ Corral de pasto: ${corralMounts.length}/${ISLAND_CORRAL_CAPACITY}${corralMounts.length ? ' · ' + corralMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐎'} ${m.name}`).join(', ') : ' (vacío: guardá una montura herbívora y se queda pastando ahí)'}${corralHatch.length ? ` · 🐣 ${corralHatch.length} cría${corralHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine;
-  listEl.innerHTML = owned.map(m => {
+  const denLine = den
+    ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine;
+  listEl.innerHTML = hatchHtml + owned.map(m => {
     const factor = getMountFactorFor(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
-    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : 'stored';
+    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : 'stored';
     const btns = [];
-    // Destino al guardar: corral de pasto de la isla (herbívoras, si hay lugar) o caballeriza.
+    // Destino al guardar: corral de pasto (herbívoras) o criadero (no herbívoras) si hay lugar; si no, caballeriza.
     const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
     const storeTitle = destInfo && destInfo.dest === 'corral'
       ? `Mandar a ${m.name} a tu corral de pasto en la isla`
-      : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
-    if (m.where === 'stable' || m.where === 'corral') {
+      : destInfo && destInfo.dest === 'den'
+        ? `Mandar a ${m.name} a tu criadero en la isla`
+        : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
+    if (m.where === 'stable' || m.where === 'corral' || m.where === 'den') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
       const canCall = rc.ok;
       const swap = Boolean(active);
-      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : 'desde la caballeriza';
+      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : m.where === 'den' ? 'desde tu criadero' : 'desde la caballeriza';
       const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
@@ -4143,14 +4231,20 @@ function renderMountModal() {
     let storeNote = '';
     if (destInfo && destInfo.reason === 'no-corral') {
       storeNote = `<div class="mount-meta">🏝️ Necesitás un corral en tu isla para guardar a ${m.name} ahí: armalo con 🔨 → 🐴 Corral. Por ahora va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'no-den') {
+      storeNote = `<div class="mount-meta">🕸️ Necesitás un criadero en tu isla para guardar a ${m.name} ahí: armalo con 🔨 → 🕸️ Criadero. Por ahora va a la caballeriza de Ramón.</div>`;
     } else if (destInfo && destInfo.reason === 'no-herbivore') {
-      storeNote = `<div class="mount-meta">🏝️ ${m.name} no es herbívora: va a necesitar un criadero (próximamente). Por ahora vuelve a la caballeriza de Ramón.</div>`;
+      storeNote = `<div class="mount-meta">🕸️ ${m.name} no es herbívora: necesita un criadero en tu isla (🔨 → 🕸️ Criadero). Por ahora vuelve a la caballeriza de Ramón.</div>`;
     } else if (destInfo && destInfo.reason === 'full') {
-      storeNote = `<div class="mount-meta">🏝️ Tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} monturas: ${m.name} va a la caballeriza de Ramón.</div>`;
+      storeNote = `<div class="mount-meta">🏝️ Tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} lugares ocupados (monturas y crías): ${m.name} va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'full-den') {
+      storeNote = `<div class="mount-meta">🕸️ Tu criadero ya tiene ${ISLAND_HABITAT_CAPACITY} lugares ocupados (monturas y crías): ${m.name} va a la caballeriza de Ramón.</div>`;
     } else if (destInfo && destInfo.dest === 'corral') {
       storeNote = `<div class="mount-meta">🏝️ Al guardarla, ${m.name} se queda pastando en tu corral de pasto.</div>`;
+    } else if (destInfo && destInfo.dest === 'den') {
+      storeNote = `<div class="mount-meta">🕸️ Al guardarla, ${m.name} se queda en tu criadero de la isla.</div>`;
     }
-    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : ''}">
+    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : m.where === 'den' ? 'is-den' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
       <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
       <div class="mount-btns">${btns.join('')}</div>
@@ -4159,6 +4253,22 @@ function renderMountModal() {
 }
 document.getElementById('mountModal')?.addEventListener('click', (e) => {
   if (e.target === e.currentTarget) { closeMountModal(); return; }
+  const hbtn = e.target.closest('[data-hatch-act]');
+  if (hbtn && !hbtn.disabled) {
+    if (hbtn.dataset.hatchAct === 'saddle') {
+      const res = saddleHatchling(state, hbtn.dataset.hatchId);
+      showToast(res.msg);
+      addLog(res.msg, res.ok ? 'look' : 'warn');
+      if (res.ok) { spawnFloatingText('🎉 ¡Cría adulta!', '#fde047'); persistGameQuietly(); renderInventoryUI(); render(); }
+    } else if (hbtn.dataset.hatchAct === 'place') {
+      const res = islandPlaceHatchling(state, hbtn.dataset.hatchItem);
+      showToast(res.msg);
+      addLog(res.msg, res.ok ? 'info' : 'warn');
+      if (res.ok) { spawnFloatingText('🐣 Cría en el hábitat', '#a3e635'); persistGameQuietly(); renderInventoryUI(); renderBuildPanel(); render(); }
+    }
+    renderMountModal();
+    return;
+  }
   const btn = e.target.closest('[data-mount-act]');
   if (!btn || btn.disabled) return;
   const act = btn.dataset.mountAct;
@@ -5616,10 +5726,12 @@ function awardFaunaKill(res, animalId = null) {
     state.inventory.gold += res.goldDrop;
     parts.push(`+${res.goldDrop} 💰`);
   }
+  let gotCria = null;
   for (const item of res.lootItems) {
     addItem(state.inventory.bag, item.id, item.qty);
     const def = ITEMS[item.id];
     if (def) parts.push(`+${item.qty} ${def.icon} ${def.name}`);
+    if (item.id.indexOf('cria_') === 0 && def) gotCria = def;
   }
   if (!animalId || state.player.targetAnimalId === animalId) state.player.targetAnimalId = null;
   if (res.species === 'orc_warrior' || res.species === 'orc_shaman' || res.species === 'orc_warchief') {
@@ -5641,6 +5753,10 @@ function awardFaunaKill(res, animalId = null) {
   const msg = `Derrotaste a ${res.name}: ${parts.join(', ')}`;
   addLog(msg, 'look');
   showToast(msg);
+  if (gotCria) {
+    spawnFloatingText(`🐣 ¡${gotCria.name}!`, '#fde047');
+    addLog(`🐣 ¡Cayó una cría (${gotCria.name})! Llevala a tu isla y ponela en el hábitat desde 🎎 Monturas: crece con los días de juego y de adulta se ensilla.`, 'look');
+  }
   if (lvlRes.leveledUp) {
     spawnFloatingText(`⭐ ¡Nivel ${lvlRes.level}!`, '#fde047');
     addLog(`¡Subiste al Nivel ${lvlRes.level}! (+15 HP máx. y más daño)`, 'look');

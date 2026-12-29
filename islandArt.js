@@ -1026,3 +1026,276 @@ export function drawIslandCorral(ctx, x, y, s, part = 'c', nb = null) {
   ctx.fillRect(Math.round(cx - u * 0.45), Math.round(baseY - u * 2.75), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.6)));
   ctx.restore();
 }
+
+/* ─────────────────────── CRIADERO (fase 6) ───────────────────────
+ * Misma planta de 3×3 que el corral de pasto, pero de piedra oscura:
+ *     tl  t  tr
+ *      l  c   r
+ *     bl  b  br
+ * Las 8 de borde son muros bajos de bloques de roca con pilares, musgo,
+ * redes de seda y algún hongo violeta; la 'b' es la REJA de hierro cerrada
+ * (barrotes, travesaños y candado) y la 'c' es el interior: tierra oscura,
+ * telarañas, huesos, un nido con huevos y un charco.
+ */
+function islDenWall(part) {
+  return typeof part === 'string' && part.indexOf('island_den_') === 0 && part !== 'island_den_c';
+}
+const DEN_PAL = {
+  o: '#1b1624', d: '#383347', m: '#544e68', l: '#746c8c', h: '#948cab',
+  moss: '#4c6a3a', mossL: '#6b8a4c', web: '#dbe3ee', webD: '#9aa6b8',
+  ironD: '#333c48', iron: '#7b899b', ironL: '#b6c2d1', glow: '#a78bfa', glowD: '#6d28d9',
+  bone: '#e8e0d0', boneD: '#b3a992', egg: '#d8cfc0', eggD: '#9d9283'
+};
+
+/** Interior del criadero (casilla central): tierra oscura, redes, huesos, nido y charco. */
+function drawIslandDenYard(ctx, x, y, s, u) {
+  const P = DEN_PAL;
+  const cx = x + s * 0.5;
+  ctx.save();
+  // Tierra oscura pisada en el centro
+  ctx.fillStyle = 'rgba(30, 22, 42, 0.44)';
+  ctx.beginPath(); ctx.ellipse(cx, y + s * 0.98, s * 0.37, s * 0.31, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(52, 38, 72, 0.34)';
+  ctx.beginPath(); ctx.ellipse(cx + s * 0.12, y + s * 0.78, s * 0.17, s * 0.10, 0, 0, Math.PI * 2); ctx.fill();
+  // Piedritas y grietas
+  ctx.fillStyle = 'rgba(148, 140, 171, 0.30)';
+  for (const [dx, dy] of [[-0.20, 1.06], [0.10, 0.94], [0.24, 1.16], [-0.04, 1.24], [0.02, 0.80], [-0.28, 0.74]]) {
+    ctx.fillRect(Math.round(cx + dx * s), Math.round(y + dy * s), Math.max(1, Math.round(u * 0.9)), Math.max(1, Math.round(u * 0.5)));
+  }
+
+  /* --- Charco oscuro (abajo a la derecha) --- */
+  const px = x + s - 6.2 * u, py = y + s - 3.6 * u;
+  ctx.fillStyle = '#1f2a36';
+  ctx.beginPath(); ctx.ellipse(px + 2.6 * u, py + 1.0 * u, 2.8 * u, 1.5 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2d4052';
+  ctx.beginPath(); ctx.ellipse(px + 2.4 * u, py + 0.85 * u, 2.1 * u, 1.0 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4b6a82';
+  ctx.fillRect(Math.round(px + 1.0 * u), Math.round(py + 0.6 * u), Math.round(1.4 * u), Math.max(1, Math.round(u * 0.35)));
+  ctx.fillStyle = '#7fa3bd';
+  ctx.fillRect(Math.round(px + 1.2 * u), Math.round(py + 0.6 * u), Math.max(1, Math.round(u * 0.5)), Math.max(1, Math.round(u * 0.3)));
+
+  /* --- Nido con huevos (arriba a la izquierda) --- */
+  const nx = x + 1.2 * u, ny = y + 1.2 * u;
+  ctx.fillStyle = 'rgba(10,8,14,.34)';
+  ctx.beginPath(); ctx.ellipse(nx + 3.3 * u, ny + 2.6 * u, 3.4 * u, 1.1 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3b2f28';
+  ctx.beginPath(); ctx.ellipse(nx + 3.3 * u, ny + 2.1 * u, 3.2 * u, 1.9 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#57453a';
+  ctx.beginPath(); ctx.ellipse(nx + 3.2 * u, ny + 1.85 * u, 2.7 * u, 1.4 * u, 0, 0, Math.PI * 2); ctx.fill();
+  // Huevos
+  for (const [ex, ey, er] of [[1.8, 1.4, 1.0], [3.3, 1.0, 1.1], [4.7, 1.5, 0.95]]) {
+    ctx.fillStyle = P.eggD;
+    ctx.beginPath(); ctx.ellipse(nx + ex * u, ny + ey * u, er * u * 0.9, er * u * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = P.egg;
+    ctx.beginPath(); ctx.ellipse(nx + ex * u - u * 0.15, ny + ey * u - u * 0.15, er * u * 0.62, er * u * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillRect(Math.round(nx + (ex - 0.45) * u), Math.round(ny + (ey - 0.55) * u), Math.max(1, Math.round(u * 0.42)), Math.max(1, Math.round(u * 0.4)));
+  }
+
+  /* --- Huesos sueltos (centro-derecha) --- */
+  const bx = x + s - 6.4 * u, by = y + 3.6 * u;
+  ctx.fillStyle = P.boneD;
+  ctx.fillRect(Math.round(bx), Math.round(by + u * 0.3), Math.round(4.2 * u), Math.round(u * 0.75));
+  ctx.fillRect(Math.round(bx - u * 0.4), Math.round(by), Math.round(u * 0.9), Math.round(u * 1.35));
+  ctx.fillRect(Math.round(bx + 3.7 * u), Math.round(by + u * 0.05), Math.round(u * 0.9), Math.round(u * 1.3));
+  ctx.fillStyle = P.bone;
+  ctx.fillRect(Math.round(bx + u * 0.2), Math.round(by + u * 0.4), Math.round(3.6 * u), Math.max(1, Math.round(u * 0.35)));
+  ctx.fillRect(Math.round(bx - u * 0.25), Math.round(by + u * 0.1), Math.max(1, Math.round(u * 0.55)), Math.max(1, Math.round(u * 0.45)));
+  ctx.fillRect(Math.round(bx + 3.85 * u), Math.round(by + u * 0.15), Math.max(1, Math.round(u * 0.55)), Math.max(1, Math.round(u * 0.45)));
+  // Costillas
+  ctx.fillStyle = P.boneD;
+  for (const rx of [0.6, 1.5, 2.4]) ctx.fillRect(Math.round(bx + rx * u), Math.round(by - u * 1.3), Math.max(1, Math.round(u * 0.42)), Math.round(u * 1.5));
+  ctx.fillStyle = P.bone;
+  for (const rx of [0.6, 1.5, 2.4]) ctx.fillRect(Math.round(bx + rx * u), Math.round(by - u * 1.3), Math.max(1, Math.round(u * 0.22)), Math.round(u * 1.3));
+
+  /* --- Telarañas en las esquinas --- */
+  ctx.strokeStyle = 'rgba(219, 227, 238, 0.55)';
+  ctx.lineWidth = Math.max(1, u * 0.24);
+  const web = (ox, oy, dirX, dirY, len) => {
+    ctx.beginPath();
+    for (const a of [0.12, 0.5, 0.95]) {
+      const ex = ox + dirX * len * a, ey = oy + dirY * len * (1 - a * 0.35);
+      ctx.moveTo(ox, oy); ctx.lineTo(ex, ey);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    for (const r of [0.35, 0.65]) {
+      ctx.moveTo(ox + dirX * len * r * 0.35, oy + dirY * len * r * 0.9);
+      ctx.quadraticCurveTo(ox + dirX * len * r * 0.75, oy + dirY * len * r * 0.55, ox + dirX * len * r * 0.9, oy + dirY * len * r * 0.2);
+    }
+    ctx.stroke();
+  };
+  web(x + u * 0.4, y + u * 0.4, 1, 1, 5.2 * u);
+  web(x + s - u * 0.4, y + u * 0.4, -1, 1, 4.6 * u);
+  web(x + u * 0.4, y + s - u * 0.4, 1, -1, 3.6 * u);
+
+  /* --- Hongos violetas (abajo a la izquierda) --- */
+  for (const [fx, fy, fr] of [[1.0, 1.0, 0.95], [2.3, 0.6, 0.7]]) {
+    const hx = x + fx * u, hy = y + s - fy * u;
+    ctx.fillStyle = '#cbbfd8';
+    ctx.fillRect(Math.round(hx), Math.round(hy - u * 1.1), Math.max(1, Math.round(u * 0.45)), Math.round(u * 1.3));
+    ctx.fillStyle = P.glowD;
+    ctx.beginPath(); ctx.ellipse(hx + u * 0.2, hy - u * 1.4, fr * u * 1.5, fr * u * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = P.glow;
+    ctx.beginPath(); ctx.ellipse(hx + u * 0.05, hy - u * 1.6, fr * u * 1.05, fr * u * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ddd0ff';
+    ctx.fillRect(Math.round(hx - fr * u * 0.5), Math.round(hy - u * 1.85), Math.max(1, Math.round(u * 0.5)), Math.max(1, Math.round(u * 0.3)));
+  }
+  ctx.restore();
+}
+
+/** Reja de hierro cerrada del criadero (parte 'b'): pilares de piedra, barrotes y candado. */
+function drawIslandDenGate(ctx, x, y, s, u) {
+  const P = DEN_PAL;
+  const cx = x + s * 0.5;
+  const baseY = y + s * 0.82;
+  ctx.save();
+  // Sombra al pie
+  ctx.fillStyle = 'rgba(10,8,14,.30)';
+  ctx.fillRect(Math.round(x + u * 0.6), Math.round(baseY - u * 0.4), Math.round(s - u * 1.2), Math.max(1, Math.round(u * 1.0)));
+
+  // Pilares de piedra a los costados
+  for (const px of [x + u * 0.15, x + s - u * 2.35]) {
+    ctx.fillStyle = P.o; ctx.fillRect(Math.round(px - u * 0.25), Math.round(baseY - u * 8.9), Math.round(u * 2.4), Math.round(u * 8.9));
+    ctx.fillStyle = P.m; ctx.fillRect(Math.round(px), Math.round(baseY - u * 8.6), Math.round(u * 1.9), Math.round(u * 8.6));
+    ctx.fillStyle = P.l; ctx.fillRect(Math.round(px + u * 0.2), Math.round(baseY - u * 8.4), Math.round(u * 0.6), Math.round(u * 8.0));
+    ctx.fillStyle = P.d; ctx.fillRect(Math.round(px + u * 1.15), Math.round(baseY - u * 8.2), Math.round(u * 0.6), Math.round(u * 7.8));
+    // Junta de bloques
+    ctx.fillStyle = P.o;
+    for (const jy of [6.2, 3.8, 1.4]) ctx.fillRect(Math.round(px), Math.round(baseY - u * jy), Math.round(u * 1.9), Math.max(1, Math.round(u * 0.3)));
+    // Tapa con musgo
+    ctx.fillStyle = P.moss;
+    ctx.fillRect(Math.round(px - u * 0.15), Math.round(baseY - u * 9.05), Math.round(u * 2.2), Math.max(1, Math.round(u * 0.55)));
+    ctx.fillStyle = P.mossL;
+    ctx.fillRect(Math.round(px + u * 0.2), Math.round(baseY - u * 9.2), Math.round(u * 1.0), Math.max(1, Math.round(u * 0.35)));
+    // Hongo violeta en el pilar izquierdo
+    if (px < cx) {
+      ctx.fillStyle = P.glowD; ctx.fillRect(Math.round(px + u * 0.55), Math.round(baseY - u * 7.2), Math.round(u * 1.2), Math.max(1, Math.round(u * 0.7)));
+      ctx.fillStyle = P.glow; ctx.fillRect(Math.round(px + u * 0.65), Math.round(baseY - u * 7.35), Math.round(u * 0.8), Math.max(1, Math.round(u * 0.35)));
+    }
+  }
+
+  // Reja: marco y barrotes de hierro
+  const gx0 = x + u * 2.2, gx1 = x + s - u * 2.5;
+  const gw = gx1 - gx0;
+  const topY = baseY - u * 7.0, gh = u * 6.7;
+  ctx.fillStyle = P.ironD;
+  ctx.fillRect(Math.round(gx0 - u * 0.4), Math.round(topY - u * 0.4), Math.round(gw + u * 0.8), Math.round(gh + u * 0.8));
+  // Fondo oscuro entre barrotes (se ve el interior en penumbra)
+  ctx.fillStyle = 'rgba(20, 14, 30, 0.72)';
+  ctx.fillRect(Math.round(gx0), Math.round(topY), Math.round(gw), Math.round(gh));
+  // Barrotes verticales
+  const bars = 6;
+  for (let i = 0; i < bars; i++) {
+    const bx = gx0 + u * 0.5 + (gw - u * 1.2) * (i / (bars - 1));
+    ctx.fillStyle = P.ironD; ctx.fillRect(Math.round(bx - u * 0.45), Math.round(topY), Math.round(u * 0.95), Math.round(gh));
+    ctx.fillStyle = P.iron; ctx.fillRect(Math.round(bx - u * 0.22), Math.round(topY + u * 0.2), Math.round(u * 0.42), Math.round(gh - u * 0.4));
+    ctx.fillStyle = P.ironL; ctx.fillRect(Math.round(bx - u * 0.22), Math.round(topY + u * 0.3), Math.max(1, Math.round(u * 0.18)), Math.round(gh * 0.5));
+    // Punta en lanza arriba
+    ctx.fillStyle = P.ironD; ctx.fillRect(Math.round(bx - u * 0.55), Math.round(topY - u * 1.1), Math.round(u * 1.15), Math.round(u * 1.2));
+    ctx.fillStyle = P.ironL; ctx.fillRect(Math.round(bx - u * 0.28), Math.round(topY - u * 1.0), Math.max(1, Math.round(u * 0.5)), Math.round(u * 0.8));
+  }
+  // Travesaños horizontales
+  for (const hy of [baseY - u * 6.0, baseY - u * 2.2]) {
+    ctx.fillStyle = P.ironD; ctx.fillRect(Math.round(gx0 - u * 0.3), Math.round(hy - u * 0.15), Math.round(gw + u * 0.6), Math.round(u * 1.2));
+    ctx.fillStyle = P.iron; ctx.fillRect(Math.round(gx0 - u * 0.1), Math.round(hy), Math.round(gw + u * 0.2), Math.max(1, Math.round(u * 0.7)));
+    ctx.fillStyle = P.ironL; ctx.fillRect(Math.round(gx0 + u * 0.1), Math.round(hy + u * 0.05), Math.round(gw - u * 0.2), Math.max(1, Math.round(u * 0.25)));
+  }
+  // Candado grande al centro: está cerrado
+  const lx = cx, ly = baseY - u * 4.2;
+  ctx.fillStyle = P.ironD; ctx.fillRect(Math.round(lx - u * 1.5), Math.round(ly - u * 1.2), Math.round(u * 3.0), Math.round(u * 3.2));
+  ctx.fillStyle = P.iron; ctx.fillRect(Math.round(lx - u * 1.25), Math.round(ly - u * 0.95), Math.round(u * 2.5), Math.round(u * 2.7));
+  ctx.fillStyle = P.ironL; ctx.fillRect(Math.round(lx - u * 1.05), Math.round(ly - u * 0.8), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.35)));
+  ctx.fillStyle = P.ironD;
+  ctx.fillRect(Math.round(lx - u * 0.35), Math.round(ly - u * 0.15), Math.round(u * 0.7), Math.round(u * 0.9));
+  ctx.fillRect(Math.round(lx - u * 0.2), Math.round(ly + u * 0.3), Math.round(u * 0.4), Math.round(u * 0.75));
+  // Redes colgando de la reja
+  ctx.strokeStyle = 'rgba(219, 227, 238, 0.5)';
+  ctx.lineWidth = Math.max(1, u * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(gx0 + u * 0.2, topY + u * 0.2); ctx.lineTo(gx0 + u * 2.0, topY + u * 2.2); ctx.lineTo(gx0 + u * 0.2, topY + u * 2.4);
+  ctx.moveTo(gx1 - u * 0.2, topY + u * 0.2); ctx.lineTo(gx1 - u * 1.8, topY + u * 1.8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Criadero de la isla (fase 6). `part`: tl t tr l c r bl b br.
+ * `nb`: [N, S, E, W] con el prop de cada casilla vecina (para trabar los muros).
+ */
+export function drawIslandDen(ctx, x, y, s, part = 'c', nb = null) {
+  const u = iaUnit(s);
+  const cx = x + s * 0.5;
+  const P = DEN_PAL;
+  ctx.save();
+  if (part === 'c') { drawIslandDenYard(ctx, x, y, s, u); ctx.restore(); return; }
+  if (part === 'b') { drawIslandDenGate(ctx, x, y, s, u); ctx.restore(); return; }
+
+  const nN = islDenWall(nb && nb[0]), nS = islDenWall(nb && nb[1]);
+  const nE = islDenWall(nb && nb[2]), nW = islDenWall(nb && nb[3]);
+  const baseY = y + s * 0.82;
+
+  // Sombra al pie del muro
+  ctx.fillStyle = 'rgba(10,8,14,.28)';
+  ctx.fillRect(Math.round(cx - u * 1.7), Math.round(baseY - u * 0.5), Math.round(u * 3.4), Math.max(1, Math.round(u * 0.9)));
+
+  // Muros horizontales hacia las vecinas E/O: dos hiladas de bloques
+  const wallH = (x1, x2) => {
+    const w = x2 - x1;
+    for (let k = 0; k < 2; k++) {
+      const hy = baseY - u * (6.4 - k * 2.9);
+      ctx.fillStyle = P.o; ctx.fillRect(Math.round(x1), Math.round(hy - u * 0.25), Math.round(w), Math.round(u * 3.0));
+      ctx.fillStyle = k === 0 ? P.m : P.d; ctx.fillRect(Math.round(x1), Math.round(hy), Math.round(w), Math.round(u * 2.6));
+      ctx.fillStyle = k === 0 ? P.l : P.m; ctx.fillRect(Math.round(x1), Math.round(hy), Math.round(w), Math.max(1, Math.round(u * 0.5)));
+      // Juntas verticales de bloques
+      ctx.fillStyle = P.o;
+      for (let jx = u * 1.6 + k * u * 1.3; jx < w; jx += u * 3.1) ctx.fillRect(Math.round(x1 + jx), Math.round(hy), Math.max(1, Math.round(u * 0.32)), Math.round(u * 2.6));
+    }
+    // Musgo sobre la hilada de arriba
+    ctx.fillStyle = P.moss;
+    ctx.fillRect(Math.round(x1 + u * 0.4), Math.round(baseY - u * 6.65), Math.round(w * 0.34), Math.max(1, Math.round(u * 0.45)));
+    ctx.fillRect(Math.round(x1 + w * 0.68), Math.round(baseY - u * 6.6), Math.round(w * 0.22), Math.max(1, Math.round(u * 0.38)));
+    ctx.fillStyle = P.mossL;
+    ctx.fillRect(Math.round(x1 + u * 0.6), Math.round(baseY - u * 6.8), Math.round(w * 0.16), Math.max(1, Math.round(u * 0.3)));
+  };
+  if (nE) wallH(cx, x + s + u * 0.1);
+  if (nW) wallH(x - u * 0.1, cx);
+
+  // Tramos verticales hacia las vecinas N/S (el muro sigue en la fila de al lado)
+  const wallV = (y1, y2) => {
+    const h = y2 - y1;
+    ctx.fillStyle = P.o; ctx.fillRect(Math.round(cx - u * 1.3), Math.round(y1), Math.round(u * 2.6), Math.round(h));
+    ctx.fillStyle = P.d; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(y1), Math.round(u * 2.1), Math.round(h));
+    ctx.fillStyle = P.m; ctx.fillRect(Math.round(cx - u * 0.8), Math.round(y1), Math.max(1, Math.round(u * 0.6)), Math.round(h));
+    ctx.fillStyle = P.l; ctx.fillRect(Math.round(cx - u * 0.75), Math.round(y1), Math.max(1, Math.round(u * 0.28)), Math.round(h));
+    ctx.fillStyle = P.o;
+    for (let jy = u * 1.8; jy < h; jy += u * 2.6) ctx.fillRect(Math.round(cx - u * 1.05), Math.round(y1 + jy), Math.round(u * 2.1), Math.max(1, Math.round(u * 0.3)));
+  };
+  if (nN) wallV(y, baseY - u * 6.4);
+  if (nS) wallV(baseY - u * 6.4, y + s);
+
+  // Pilar principal de roca con remate, musgo y una grieta con brillo violeta
+  ctx.fillStyle = P.o; ctx.fillRect(Math.round(cx - u * 1.55), Math.round(baseY - u * 8.8), Math.round(u * 3.1), Math.round(u * 8.8));
+  ctx.fillStyle = P.m; ctx.fillRect(Math.round(cx - u * 1.25), Math.round(baseY - u * 8.5), Math.round(u * 2.5), Math.round(u * 8.5));
+  ctx.fillStyle = P.l; ctx.fillRect(Math.round(cx - u * 1.05), Math.round(baseY - u * 8.3), Math.round(u * 0.75), Math.round(u * 8.0));
+  ctx.fillStyle = P.d; ctx.fillRect(Math.round(cx + u * 0.35), Math.round(baseY - u * 8.2), Math.round(u * 0.85), Math.round(u * 8.0));
+  // Juntas de bloques del pilar
+  ctx.fillStyle = P.o;
+  for (const jy of [6.2, 3.9, 1.6]) ctx.fillRect(Math.round(cx - u * 1.25), Math.round(baseY - u * jy), Math.round(u * 2.5), Math.max(1, Math.round(u * 0.32)));
+  // Tapa (piedra más ancha) con musgo
+  ctx.fillStyle = P.o; ctx.fillRect(Math.round(cx - u * 1.9), Math.round(baseY - u * 9.3), Math.round(u * 3.8), Math.round(u * 0.95));
+  ctx.fillStyle = P.l; ctx.fillRect(Math.round(cx - u * 1.65), Math.round(baseY - u * 9.1), Math.round(u * 3.3), Math.round(u * 0.55));
+  ctx.fillStyle = P.moss; ctx.fillRect(Math.round(cx - u * 1.65), Math.round(baseY - u * 9.15), Math.round(u * 1.5), Math.max(1, Math.round(u * 0.4)));
+  ctx.fillStyle = P.mossL; ctx.fillRect(Math.round(cx - u * 1.45), Math.round(baseY - u * 9.3), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.3)));
+  // Grieta con brillo violeta
+  ctx.fillStyle = P.glowD; ctx.fillRect(Math.round(cx - u * 0.2), Math.round(baseY - u * 5.6), Math.max(1, Math.round(u * 0.5)), Math.round(u * 2.2));
+  ctx.fillStyle = P.glow; ctx.fillRect(Math.round(cx - u * 0.15), Math.round(baseY - u * 5.3), Math.max(1, Math.round(u * 0.3)), Math.round(u * 1.3));
+  // Redes colgando del remate
+  ctx.strokeStyle = 'rgba(219, 227, 238, 0.5)';
+  ctx.lineWidth = Math.max(1, u * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(cx - u * 1.5, baseY - u * 8.8); ctx.lineTo(cx - u * 2.6, baseY - u * 5.4); ctx.lineTo(cx - u * 1.3, baseY - u * 6.4);
+  ctx.moveTo(cx + u * 1.5, baseY - u * 8.8); ctx.lineTo(cx + u * 2.4, baseY - u * 6.0);
+  ctx.stroke();
+  ctx.restore();
+}
