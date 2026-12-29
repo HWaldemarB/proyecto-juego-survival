@@ -1858,6 +1858,37 @@ html, body {
   color: #64748b;
   font-family: inherit;
 }
+/* Código exportado: se muestra entero (sin scroll interno) para poder seleccionarlo a mano. */
+.transfer-code-full {
+  min-height: 60px;
+  max-height: none;
+  height: auto;
+  overflow-y: hidden;
+  resize: none;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.transfer-row-tight {
+  align-items: center;
+  margin: 6px 0;
+}
+.transfer-count {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+.transfer-count.ok {
+  color: #86efac;
+}
+.transfer-count.warn {
+  color: #fcd34d;
+}
+.transfer-count.err {
+  color: #fca5a5;
+}
+.transfer-count.hidden {
+  display: none;
+}
 .transfer-meta {
   margin-top: 5px;
   font-size: 11px;
@@ -1895,6 +1926,23 @@ html, body {
   border-color: #f59e0b;
   color: #fff;
 }
+
+/* Aviso discreto de vista previa (iframe sandbox sin localStorage) */
+.preview-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid #92400e;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(120, 53, 15, 0.28);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.preview-notice.hidden { display: none; }
 /* Base propia: campamento (carpa, fogata y baúl) + piedra de retorno */
 .base-open-btn {
   border-color: #b45309;
@@ -2839,6 +2887,7 @@ html, body {
   <div class="modal-backdrop" id="infoModal">
     <div class="modal">
       <h2>Atlas Mundial RPG v0.55.1 — Pesca en costa corregida</h2>
+      <div id="previewNoticeInfo" class="preview-notice hidden">👀 <span>Estás en una vista previa: acá no se guarda la partida. Abrí el tótem en el navegador (GitHub Pages) para conservar tu personaje.</span></div>
       <p>Modo local pensado como RPG clásico estilo Tibia:</p>
       <ul>
         <li><strong>🎯 Target al tocar:</strong> Tocá encima de un lobo o serpiente para marcarlo con cuadro rojo; tocá ⚔️ Atacar (o F) para acercarte y golpearlo.</li>
@@ -2860,6 +2909,7 @@ html, body {
   <div class="modal-backdrop" id="transferModal">
     <div class="modal transfer-modal">
       <h2>💾 Llevar tu personaje a otro tótem</h2>
+      <div id="previewNotice" class="preview-notice hidden">👀 <span>Estás en una vista previa: acá no se guarda la partida. Abrí el tótem en el navegador (GitHub Pages) para conservar tu personaje.</span></div>
       <p class="transfer-hint">El guardado de cada tótem queda en este navegador y no viaja solo. Generá un código acá, copialo y pegalo en el otro tótem para seguir con el mismo personaje, nivel, oro, mochila, recetas, monturas y mundo.</p>
       <div class="transfer-section">
         <div class="transfer-title">📤 Exportar partida actual</div>
@@ -2869,12 +2919,17 @@ html, body {
           <button class="btn" id="btnShareCode" disabled>📲 Compartir</button>
           <button class="btn" id="btnDownloadCode" disabled>⬇️ Archivo</button>
         </div>
-        <textarea id="exportCode" class="transfer-code" readonly placeholder="Tocá «Generar código» y acá aparece el código de tu partida."></textarea>
+        <div class="transfer-row transfer-row-tight">
+          <button class="btn" id="btnSelectCode" disabled>🔍 Seleccionar todo</button>
+          <span id="exportCount" class="transfer-count"></span>
+        </div>
         <div id="exportMeta" class="transfer-meta"></div>
+        <textarea id="exportCode" class="transfer-code transfer-code-full" readonly placeholder="Tocá «Generar código» y acá aparece el código de tu partida."></textarea>
       </div>
       <div class="transfer-section">
         <div class="transfer-title">📥 Importar partida</div>
-        <textarea id="importCode" class="transfer-code" placeholder="Pegá acá el código (empieza con ATLASRPG1:)." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <textarea id="importCode" class="transfer-code" placeholder="Pegá acá el código (empieza con ATLASRPG2: o ATLASRPG1:). Podés pegar texto de más: lo busco igual." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div id="importDetect" class="transfer-count hidden"></div>
         <div class="transfer-row">
           <button class="btn" id="btnPasteCode">📋 Pegar</button>
           <label class="btn transfer-file-btn" for="importFile">📁 Archivo</label>
@@ -4547,6 +4602,66 @@ const SAVE_VERSION = 1;
 const SAVE_KEY = 'atlas_mundo_rpg_save_v1';
 const WORLD_SIG = 'atlas_v1_earth6371_t15';
 
+/**
+ * Almacenamiento del navegador (vista previa / sandbox).
+ *
+ * Cuando el tótem se abre dentro de un iframe sandbox sin «allow-same-origin»
+ * (o con el almacenamiento bloqueado), leer `localStorage` tira SecurityError.
+ * Ahí el juego tiene que funcionar igual en memoria: sin romper nada, sin
+ * errores en consola y sin prometer que la partida se conserve al cerrar.
+ */
+let storageProbe = null;
+
+/** ¿Se puede usar localStorage? Se prueba una vez y se recuerda el resultado. */
+function isStorageAvailable() {
+  if (storageProbe !== null) return storageProbe;
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) {
+      storageProbe = false;
+      return storageProbe;
+    }
+    const probeKey = '__atlas_storage_probe__';
+    localStorage.setItem(probeKey, '1');
+    localStorage.removeItem(probeKey);
+    storageProbe = true;
+  } catch (err) {
+    storageProbe = false;
+  }
+  return storageProbe;
+}
+
+/** Lee una clave de localStorage sin tirar nunca (devuelve null si no hay almacenamiento). */
+function readStoredItem(key) {
+  if (!isStorageAvailable()) return null;
+  try {
+    return localStorage.getItem(key);
+  } catch (err) {
+    return null;
+  }
+}
+
+/** Escribe una clave de localStorage sin tirar nunca. Devuelve true si se guardó. */
+function writeStoredItem(key, value) {
+  if (!isStorageAvailable()) return false;
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/** Borra una clave de localStorage sin tirar nunca. */
+function removeStoredItem(key) {
+  if (!isStorageAvailable()) return false;
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 function buildSavePayload(state, factionState) {
   return {
     version: SAVE_VERSION,
@@ -4632,15 +4747,18 @@ function buildSavePayload(state, factionState) {
 
 function saveGameState(state, factionState) {
   try {
+    if (!isStorageAvailable()) return { ok: false, reason: 'unavailable', silent: true };
     const payload = buildSavePayload(state, factionState);
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     return { ok: true, savedAt: payload.savedAt };
   } catch (err) {
-    return { ok: false, error: String(err) };
+    // En vista previa / sandbox el guardado no existe: se devuelve ok:false en silencio.
+    return { ok: false, reason: 'unavailable', silent: true, error: String(err) };
   }
 }
 
 function loadGameState() {
+  if (!isStorageAvailable()) return { ok: false, reason: 'unavailable' };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return { ok: false, reason: 'empty' };
@@ -4653,11 +4771,12 @@ function loadGameState() {
     }
     return { ok: true, data };
   } catch (err) {
-    return { ok: false, reason: 'error' };
+    return { ok: false, reason: isStorageAvailable() ? 'error' : 'unavailable' };
   }
 }
 
 function clearSavedGame() {
+  if (!isStorageAvailable()) return false;
   try {
     localStorage.removeItem(SAVE_KEY);
     return true;
@@ -4678,14 +4797,23 @@ function clearSavedGame() {
  * con validación antes de reemplazar la partida.
  *
  * Formato del código (una sola línea, sin espacios):
- *   ATLASRPG1:<Z|P>:<checksum>:<datos>
+ *   ATLASRPG2:<Z|P>:<checksum>:<largo>:<datos>
  *     Z = JSON comprimido con deflate-raw (CompressionStream), P = JSON plano en base64url.
- *     checksum = FNV-1a de 32 bits en hex del JSON original (detecta copias cortadas).
+ *     checksum = FNV-1a de 32 bits en hex del JSON original (detecta copias cortadas o cambiadas).
+ *     largo = cuántos caracteres mide <datos> (para decir exactamente cuántos faltan si se corta).
  *     datos = base64url (letras, números, - y _; sin = ni + ni /).
+ *   Los códigos viejos ATLASRPG1:<Z|P>:<checksum>:<datos> se siguen leyendo igual.
+ *
+ * La lectura es tolerante a lo que suele pasar al copiar y pegar en el celular:
+ * texto alrededor del código, saltos de línea y espacios adentro, comillas
+ * tipográficas, guiones largos (– —) en lugar de - y _, mayúsculas/minúsculas en
+ * el prefijo o el modo, caracteres invisibles y el código pegado dos veces.
  */
 
-const TRANSFER_PREFIX = 'ATLASRPG1';
+const TRANSFER_PREFIX = 'ATLASRPG2';
+const LEGACY_PREFIX = 'ATLASRPG1';
 const IMPORT_FLAG_KEY = 'atlas_mundo_rpg_import_ok';
+const MAX_TRIM_TRIES = 80;
 
 function fnv1a(bytes) {
   let h = 0x811c9dc5;
@@ -4695,7 +4823,6 @@ function fnv1a(bytes) {
   }
   return h.toString(16).padStart(8, '0');
 }
-
 function bytesToB64Url(bytes) {
   let bin = '';
   const chunk = 0x8000;
@@ -4704,7 +4831,6 @@ function bytesToB64Url(bytes) {
   }
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-
 function b64UrlToBytes(text) {
   const clean = text.replace(/-/g, '+').replace(/_/g, '/');
   const pad = clean.length % 4 ? '='.repeat(4 - (clean.length % 4)) : '';
@@ -4713,7 +4839,6 @@ function b64UrlToBytes(text) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-
 async function deflateRaw(bytes) {
   if (typeof CompressionStream !== 'function') return null;
   try {
@@ -4723,13 +4848,11 @@ async function deflateRaw(bytes) {
     return null;
   }
 }
-
 async function inflateRaw(bytes) {
   if (typeof DecompressionStream !== 'function') throw new Error('sin DecompressionStream');
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-
 /** Resumen corto de una partida para mostrar antes de importar. */
 function summarizeSavePayload(data) {
   if (!data || typeof data !== 'object') return null;
@@ -4749,7 +4872,6 @@ function summarizeSavePayload(data) {
     savedAt: Number(data.savedAt) || 0
   };
 }
-
 /**
  * Arma el código exportable a partir del guardado (payload de buildSavePayload).
  * Devuelve { ok, code, chars, jsonBytes, packed } o { ok:false, error }.
@@ -4762,7 +4884,8 @@ async function encodeSaveCode(payload) {
     const usePacked = Boolean(packedBytes) && packedBytes.length < raw.length;
     const data = usePacked ? packedBytes : raw;
     const checksum = fnv1a(raw);
-    const code = `${TRANSFER_PREFIX}:${usePacked ? 'Z' : 'P'}:${checksum}:${bytesToB64Url(data)}`;
+    const body = bytesToB64Url(data);
+    const code = `${TRANSFER_PREFIX}:${usePacked ? 'Z' : 'P'}:${checksum}:${body.length}:${body}`;
     return { ok: true, code, chars: code.length, jsonBytes: raw.length, packed: usePacked };
   } catch (err) {
     return { ok: false, error: 'No se pudo generar el código: ' + String(err && err.message ? err.message : err) };
@@ -4791,56 +4914,118 @@ function validatePayload(data) {
   return { ok: true };
 }
 
+/** Números con separador de miles rioplatense (1.234). */
+function fmtNum(n) {
+  try { return Number(n).toLocaleString('es-AR'); } catch (err) { return String(n); }
+}
+
 /**
- * Lee un código (o el texto de un archivo .txt/.json) y devuelve la partida validada.
- * Acepta espacios, saltos de línea, comillas o el código con el prefijo repetido,
- * porque en el celular el portapapeles a veces agrega basura.
- * Devuelve { ok:true, payload, summary, packed } o { ok:false, code, error }.
+ * Limpia lo que suele meter el portapapeles del celular: caracteres invisibles,
+ * espacios raros, comillas tipográficas y guiones largos o bajos tipográficos.
  */
-async function decodeSaveCode(text) {
-  let clean = String(text == null ? '' : text).trim();
-  if (!clean) return { ok: false, code: 'empty', error: 'Pegá un código de partida o elegí un archivo.' };
-  // Si pegaron un archivo con comillas o el contenido de un JSON crudo, lo toleramos.
-  clean = clean.replace(/^["'`]+|["'`]+$/g, '').trim();
+function normalizeCodeText(text) {
+  let s = String(text == null ? '' : text);
+  // Invisibles: ancho cero, BOM, guion blando, marcas de dirección.
+  s = s.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '');
+  // Espacios raros → espacio común.
+  s = s.replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
+  // Comillas tipográficas, angulares y acentos sueltos → nada.
+  s = s.replace(/[\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F\u00AB\u00BB\u2039\u203A`´]/g, '');
+  // Guiones largos, medios y menos → guion común; bajo tipográfico → _.
+  s = s.replace(/[\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]/g, '-');
+  s = s.replace(/\uFF3F/g, '_');
+  // Viñetas sueltas.
+  s = s.replace(/[\u2022\u00B7\u2219\u22C5]/g, '');
+  return s;
+}
 
-  // Camino alternativo: un guardado JSON crudo (por ejemplo el archivo de backup).
-  if (clean.startsWith('{')) {
-    try {
-      const data = JSON.parse(clean);
-      const v = validatePayload(data);
-      if (!v.ok) return v;
-      return { ok: true, payload: data, summary: summarizeSavePayload(data), packed: false };
-    } catch (err) {
-      return { ok: false, code: 'decode', error: 'El texto parece un JSON pero está incompleto o dañado.' };
+/**
+ * Busca en el texto el (o los) candidatos a código: arranca en ATLASRPG1/2 (sin
+ * importar mayúsculas) y junta letras, números, : - _ salteando espacios y
+ * saltos de línea interiores. Si después del código hay más texto pegado, también
+ * devuelve los recortes posibles (del más largo al más corto) para probarlos.
+ */
+function scanSaveTokens(text) {
+  const s = normalizeCodeText(text);
+  const idx = s.search(/atlasrpg[12]/i);
+  if (idx < 0) return [];
+  let cur = '';
+  const cuts = [];
+  for (let i = idx; i < s.length; i++) {
+    const ch = s[i];
+    if (/[A-Za-z0-9_:-]/.test(ch)) { cur += ch; continue; }
+    if (/\s/.test(ch)) { if (cur) cuts.push(cur.length); continue; }
+    break;
+  }
+  if (!cur) return [];
+  const out = [cur];
+  for (let k = cuts.length - 1; k >= 0 && out.length <= MAX_TRIM_TRIES; k--) {
+    const n = cuts[k];
+    if (n > 0 && n < cur.length) out.push(cur.slice(0, n));
+  }
+  return out;
+}
+
+/** Lee un candidato a código ya limpio. Devuelve { ok, payload, summary, packed } o { ok:false, code, error }. */
+async function decodeToken(tok) {
+  const m = /^ATLASRPG([12]):([A-Za-z]):([0-9a-fA-F]{8}):(?:([0-9]{1,9}):)?([A-Za-z0-9_-]+)$/i.exec(tok);
+  const bodyGuess = tok.slice(tok.lastIndexOf(':') + 1);
+  if (!m) {
+    if (bodyGuess.length > 40 && bodyGuess === bodyGuess.toLowerCase() && /[a-z]/.test(bodyGuess)) {
+      return { ok: false, code: 'case', error: 'Parece que el código se pasó todo a minúsculas. El código distingue mayúsculas de minúsculas: copialo de nuevo sin retocarlo.' };
     }
+    return {
+      ok: false, code: 'format',
+      error: `El código no tiene el formato esperado (llegaron ${fmtNum(tok.length)} caracteres). Tiene que empezar con ATLASRPG2: y seguir entero, sin cortar el final. Copialo de nuevo desde el tótem que lo generó.`
+    };
   }
-
-  const compact = clean.replace(/\s+/g, '');
-  const parts = compact.split(':');
-  if (parts.length < 4 || parts[0].toUpperCase() !== TRANSFER_PREFIX) {
-    return { ok: false, code: 'format', error: 'Ese texto no es un código de partida de Atlas RPG (debe empezar con ATLASRPG1:).' };
+  const version = m[1];
+  const mode = m[2].toUpperCase();
+  const checksum = m[3].toLowerCase();
+  const lenStr = m[4];
+  const body = m[5];
+  // Un código real (base64url de 2.900+ caracteres) nunca queda todo en minúsculas:
+  // si pasó, el portapapeles o el teclado lo pasaron a minúsculas y no se puede leer.
+  if (body.length > 40 && body === body.toLowerCase() && /[a-z]/.test(body)) {
+    return { ok: false, code: 'case', error: 'Parece que el código se pasó todo a minúsculas. El código distingue mayúsculas de minúsculas: copialo de nuevo sin retocarlo (no lo escribas a mano).' };
   }
-  const mode = parts[1].toUpperCase();
-  const checksum = parts[2].toLowerCase();
-  const body = parts.slice(3).join(':');
-  if ((mode !== 'Z' && mode !== 'P') || !/^[0-9a-f]{8}$/.test(checksum) || !/^[A-Za-z0-9_-]+$/.test(body)) {
-    return { ok: false, code: 'format', error: 'El código está incompleto o tiene caracteres de más. Copialo entero y volvé a intentar.' };
+  if (mode !== 'Z' && mode !== 'P') {
+    return { ok: false, code: 'format', error: `El código tiene un modo desconocido («${m[2]}»). Copialo de nuevo entero desde el tótem que lo generó.` };
   }
-
+  // Códigos v2: el largo de los datos viene en el propio código, así sabemos cuánto falta.
+  if (lenStr != null) {
+    const expected = Number(lenStr);
+    if (body.length < expected) {
+      return {
+        ok: false, code: 'truncated',
+        error: `El código llegó cortado: tiene ${fmtNum(body.length)} de ${fmtNum(expected)} caracteres de datos, faltan ${fmtNum(expected - body.length)}. Volvé a copiarlo entero, desde ATLASRPG2: hasta el final.`
+      };
+    }
+    if (body.length > expected) {
+      return {
+        ok: false, code: 'extra',
+        error: `Al código le sobran ${fmtNum(body.length - expected)} caracteres al final (tiene ${fmtNum(body.length)} y debería tener ${fmtNum(expected)}). Revisá que no se haya pegado dos veces o que no tenga texto pegado al final.`
+      };
+    }
+  } else if (body.length % 4 === 1) {
+    return { ok: false, code: 'truncated', error: `El código llegó cortado (tiene ${fmtNum(body.length)} caracteres de datos y el final quedó incompleto). Volvé a copiarlo entero.` };
+  }
   let raw;
   try {
     const bytes = b64UrlToBytes(body);
-    if (mode === 'Z') {
-      raw = await inflateRaw(bytes);
-    } else {
-      raw = bytes;
-    }
+    raw = mode === 'Z' ? await inflateRaw(bytes) : bytes;
   } catch (err) {
-    return { ok: false, code: 'decode', error: 'No se pudo descomprimir el código. Puede estar cortado o dañado al copiar.' };
+    if (lenStr != null) {
+      return { ok: false, code: 'decode', error: `El código está completo (${fmtNum(body.length)} caracteres) pero no se pudo reconstruir la partida: puede que alguna letra se haya cambiado al copiar. Copialo de nuevo desde el tótem que lo generó.` };
+    }
+    return { ok: false, code: 'decode', error: `No se pudo reconstruir la partida: el código llegó con ${fmtNum(tok.length)} caracteres y parece cortado o dañado. Copialo de nuevo, entero.` };
   }
 
   if (fnv1a(raw) !== checksum) {
-    return { ok: false, code: 'checksum', error: 'El código está dañado o incompleto (no coincide la verificación). Copialo de nuevo, entero, sin cortar el final.' };
+    if (lenStr != null) {
+      return { ok: false, code: 'checksum', error: `El código está completo (${fmtNum(body.length)} caracteres) pero no coincide la verificación: alguna letra se cambió al copiar. Copialo de nuevo desde el tótem que lo generó.` };
+    }
+    return { ok: false, code: 'checksum', error: `El código está dañado o incompleto (llegaron ${fmtNum(tok.length)} caracteres y no coincide la verificación). Copialo de nuevo, entero, sin cortar el final.` };
   }
 
   let data;
@@ -4854,13 +5039,52 @@ async function decodeSaveCode(text) {
   return { ok: true, payload: data, summary: summarizeSavePayload(data), packed: mode === 'Z' };
 }
 
+/**
+ * Lee un código (o el texto de un archivo .txt/.json) y devuelve la partida validada.
+ * Acepta texto alrededor, espacios, saltos de línea, comillas tipográficas, guiones
+ * largos, mayúsculas/minúsculas en el prefijo y el código pegado dos veces.
+ * Devuelve { ok:true, payload, summary, packed } o { ok:false, code, error }.
+ */
+async function decodeSaveCode(text) {
+  const rawText = String(text == null ? '' : text);
+  if (!rawText.trim()) return { ok: false, code: 'empty', error: 'Pegá un código de partida o elegí un archivo.' };
+  const norm = normalizeCodeText(rawText);
+  const clean = norm.trim().replace(/^["'`]+|["'`]+$/g, '').trim();
+
+  // Camino alternativo: un guardado JSON crudo (por ejemplo el archivo de backup).
+  if (clean.startsWith('{')) {
+    try {
+      const data = JSON.parse(clean);
+      const v = validatePayload(data);
+      if (!v.ok) return v;
+      return { ok: true, payload: data, summary: summarizeSavePayload(data), packed: false };
+    } catch (err) {
+      return { ok: false, code: 'decode', error: 'El texto parece un JSON pero está incompleto o dañado.' };
+    }
+  }
+
+  const tokens = scanSaveTokens(rawText);
+  if (!tokens.length) {
+    if (/atlasrpg/i.test(norm)) {
+      return { ok: false, code: 'format', error: `El código no tiene el formato esperado (llegaron ${fmtNum(norm.trim().length)} caracteres). Tiene que empezar con ATLASRPG2: y seguir entero.` };
+    }
+    return { ok: false, code: 'format', error: `Ese texto no es un código de partida de Atlas RPG (tiene que empezar con ${TRANSFER_PREFIX}: o ${LEGACY_PREFIX}:).` };
+  }
+  let firstErr = null;
+  for (const tok of tokens) {
+    const res = await decodeToken(tok);
+    if (res.ok) return res;
+    if (!firstErr) firstErr = res;
+  }
+  return firstErr;
+}
+
 /** Deja marcado que la partida se acaba de importar (para avisar después de recargar). */
 function markImportDone(summary) {
   try {
     sessionStorage.setItem(IMPORT_FLAG_KEY, JSON.stringify(summary || {}));
   } catch (err) { /* sin sessionStorage: no pasa nada */ }
 }
-
 /** Devuelve el resumen de la importación recién hecha (o null) y limpia la marca. */
 function consumeImportDone() {
   try {
@@ -30793,9 +31017,9 @@ let testImmune = false;
     const params = new URLSearchParams(window.location.search);
     if (params.has('testMode')) {
       testImmune = params.get('testMode') !== '0';
-      try { localStorage.setItem(TEST_MODE_KEY, testImmune ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+      writeStoredItem(TEST_MODE_KEY, testImmune ? '1' : '0');
     } else {
-      testImmune = localStorage.getItem(TEST_MODE_KEY) === '1';
+      testImmune = readStoredItem(TEST_MODE_KEY) === '1';
     }
   } catch (e) { testImmune = false; }
 })();
@@ -30837,7 +31061,7 @@ function updateTestPanelUI() {
 
 function setTestImmune(on) {
   testImmune = Boolean(on);
-  try { localStorage.setItem(TEST_MODE_KEY, testImmune ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+  writeStoredItem(TEST_MODE_KEY, testImmune ? '1' : '0');
   updateTestPanelUI();
   updateImmuneBadge();
   addLog(testImmune
@@ -31390,10 +31614,35 @@ function syncClockDerived() {
 
 let saveSuspended = false; // true mientras se importa una partida (evita que el autoguardado pise el código importado)
 function persistGameQuietly() {
-  if (spritePreviewEnabled || saveSuspended) return;
+  // Sin almacenamiento (vista previa en iframe sandbox) no hay nada que guardar: se sale en silencio.
+  if (spritePreviewEnabled || saveSuspended || !isStorageAvailable()) return;
   saveGameState(state, factionState);
 }
-
+/* ───────────── Vista previa / sandbox (sin localStorage) ─────────────
+   Si el tótem se abre dentro de un iframe sandbox sin «allow-same-origin» (o con el
+   almacenamiento bloqueado), el juego anda igual pero todo queda en memoria: no se
+   guarda entre recargas. Se avisa una vez con un toast y queda una línea discreta
+   en los paneles de Info y Exportar/Importar. */
+const PREVIEW_NOTICE_TEXT = 'Estás en una vista previa: acá no se guarda la partida. Abrí el tótem en el navegador (GitHub Pages) para conservar tu personaje.';
+let previewNoticeToastShown = false;
+function updatePreviewNotices() {
+  const hide = isStorageAvailable();
+  for (const id of ['previewNotice', 'previewNoticeInfo']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', hide);
+  }
+}
+function announcePreviewModeOnce() {
+  if (isStorageAvailable()) return;
+  updatePreviewNotices();
+  if (previewNoticeToastShown) return;
+  previewNoticeToastShown = true;
+  // Pequeña espera para que el aviso no se pise con el de carga/importación.
+  setTimeout(() => {
+    showToast('👀 ' + PREVIEW_NOTICE_TEXT, 5200);
+    addLog('Estás en una vista previa (iframe sandbox): el juego funciona en memoria y la partida no se guarda al cerrar. Abrí el tótem en el navegador para conservar tu personaje.', 'warn');
+  }, 700);
+}
 let activeDrawer = null;
 function toggleDrawer(id) {
   const panels = document.querySelectorAll('.drawer-panel');
@@ -31481,12 +31730,12 @@ function spawnCombatGroundFx(res) {
 }
 
 let toastTimer = null;
-function showToast(msg) {
+function showToast(msg, ms = 2200) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('visible'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('visible'), ms);
 }
 
 let interactSettleTimer = null;
@@ -36566,7 +36815,9 @@ document.getElementById('btnSaveGame').addEventListener('click', () => {
   }
   const res = saveGameState(state, factionState);
   modal.classList.remove('open');
-  showToast(res.ok ? 'Partida guardada ✅' : 'No se pudo guardar en este navegador');
+  showToast(res.ok
+    ? 'Partida guardada ✅'
+    : (res.reason === 'unavailable' ? '👀 Vista previa: acá no se guarda la partida (sigue en memoria)' : 'No se pudo guardar en este navegador'));
 });
 
 let resetConfirmTimer = null;
@@ -36630,8 +36881,12 @@ const btnCopyCode = document.getElementById('btnCopyCode');
 const btnShareCode = document.getElementById('btnShareCode');
 const btnDownloadCode = document.getElementById('btnDownloadCode');
 const btnDoImport = document.getElementById('btnDoImport');
+const btnSelectCode = document.getElementById('btnSelectCode');
+const exportCountEl = document.getElementById('exportCount');
+const importDetectEl = document.getElementById('importDetect');
 let exportedCode = '';
 let exportedSummary = null;
+let lastExportMetaText = '';
 let importArmedPayload = null;
 
 function describeTransferSummary(s) {
@@ -36644,6 +36899,70 @@ function setImportFeedback(kind, text) {
   importFeedbackEl.textContent = text || '';
 }
 
+// El cuadro del código exportado crece hasta mostrarlo entero: así se puede seleccionar a mano
+// en el celular sin pelear con un scroll interno de 150 px (donde se copiaba solo un pedazo).
+function fitExportCodeHeight() {
+  if (!exportCodeEl.value) { exportCodeEl.style.height = ''; return; }
+  exportCodeEl.style.height = 'auto';
+  const h = exportCodeEl.scrollHeight;
+  exportCodeEl.style.height = Math.max(60, h + 4) + 'px';
+}
+
+function setImportDetect(kind, text) {
+  importDetectEl.className = 'transfer-count' + (kind ? ' ' + kind : '') + (text ? '' : ' hidden');
+  importDetectEl.textContent = text || '';
+}
+
+// Aviso en vivo debajo del cuadro de importar: dice si el texto ya parece un código completo,
+// o si llegó cortado y cuántos caracteres faltan, antes de tocar «Importar partida».
+function updateImportDetect() {
+  const raw = importCodeEl.value;
+  if (!raw || !raw.trim()) { setImportDetect('', ''); return; }
+  if (raw.length > 400000) { setImportDetect('warn', 'El texto es muy largo para ser un código de partida.'); return; }
+  const tokens = scanSaveTokens(raw);
+  if (!tokens.length) {
+    if (/atlasrpg/i.test(normalizeCodeText(raw))) setImportDetect('warn', `⚠️ Vi «ATLASRPG» pero el código está incompleto o tiene caracteres raros. Copialo de nuevo entero (empieza con ${TRANSFER_PREFIX}:).`);
+    else setImportDetect('warn', `Todavía no veo un código de partida (tiene que empezar con ${TRANSFER_PREFIX}:).`);
+    return;
+  }
+  let exact = null;
+  let cut = null;
+  let extra = null;
+  let bad = null;
+  let lower = null;
+  for (const tok of tokens) {
+    const m = /^ATLASRPG([12]):([A-Za-z]):([0-9a-fA-F]{8}):(?:([0-9]{1,9}):)?([A-Za-z0-9_-]+)$/i.exec(tok);
+    if (!m) { if (!bad) bad = tok; continue; }
+    const body = m[5];
+    if (body.length > 40 && body === body.toLowerCase() && /[a-z]/.test(body)) { if (!lower) lower = tok; continue; }
+    if (m[4] != null) {
+      const expected = Number(m[4]);
+      if (body.length === expected) { exact = { v: m[1], len: body.length }; break; }
+      if (body.length < expected) { if (!cut || expected - body.length < cut.missing) cut = { have: body.length, expected, missing: expected - body.length }; }
+      else if (!extra || body.length - expected < extra.over) extra = { have: body.length, expected, over: body.length - expected };
+    } else if (body.length % 4 === 1) {
+      // Código v1 (sin largo): solo se puede avisar si el largo no es múltiplo de 4.
+      if (!cut) cut = { have: body.length, expected: null, missing: null };
+    } else {
+      exact = { v: m[1], len: body.length }; break;
+    }
+  }
+  const fmt = (n) => n.toLocaleString('es-AR');
+  if (exact) {
+    setImportDetect('ok', `✅ Código completo: ${fmt(exact.len)} caracteres de datos${exact.v === '1' ? ' (formato viejo ATLASRPG1)' : ''}. Tocá «Importar partida» para validarlo.`);
+    return;
+  }
+  if (cut) {
+    if (cut.expected != null) setImportDetect('warn', `⚠️ Parece cortado: tiene ${fmt(cut.have)} de ${fmt(cut.expected)} caracteres de datos, faltan ${fmt(cut.missing)}. Copiá el código de nuevo, completo.`);
+    else setImportDetect('warn', `⚠️ Parece cortado: tiene ${fmt(cut.have)} caracteres de datos y el final quedó incompleto.`);
+    return;
+  }
+  if (extra) { setImportDetect('warn', `⚠️ Parece que sobran ${fmt(extra.over)} caracteres (tiene ${fmt(extra.have)} de ${fmt(extra.expected)}). Revisá que no esté pegado dos veces.`); return; }
+  if (lower) { setImportDetect('warn', '⚠️ El código se pasó todo a minúsculas y así no se puede leer: copialo de nuevo sin retocarlo (no lo escribas a mano).'); return; }
+  if (bad) { setImportDetect('warn', `⚠️ El código está incompleto o tiene caracteres raros (${fmt(bad.length)} caracteres seguidos). Copialo de nuevo entero.`); return; }
+  setImportDetect('warn', `No veo todavía un código de partida (empieza con ${TRANSFER_PREFIX}:).`);
+}
+
 function disarmImport() {
   importArmedPayload = null;
   btnDoImport.classList.remove('armed');
@@ -36654,6 +36973,7 @@ function openTransferModal() {
   modal.classList.remove('open');
   transferModal.classList.add('open');
   if (typeof navigator.share !== 'function') btnShareCode.classList.add('hidden');
+  if (exportedCode) requestAnimationFrame(fitExportCodeHeight);
 }
 
 function closeTransferModal() {
@@ -36687,12 +37007,19 @@ btnDoExport.addEventListener('click', async () => {
     exportedCode = res.code;
     exportedSummary = summarizeSavePayload(payload);
     exportCodeEl.value = res.code;
+    fitExportCodeHeight();
     btnCopyCode.disabled = false;
     btnDownloadCode.disabled = false;
+    btnSelectCode.disabled = false;
     if (typeof navigator.share === 'function') btnShareCode.disabled = false;
     const kb = (res.chars / 1024).toFixed(1);
-    exportMetaEl.textContent = `✅ ${describeTransferSummary(exportedSummary)} · código de ${res.chars.toLocaleString('es-AR')} caracteres (${kb} KB, ${res.packed ? 'comprimido' : 'sin comprimir'}). Copialo entero: empieza con ATLASRPG1:.`
-      + (saved.ok ? '' : ' (No se pudo guardar en este navegador, pero el código se generó igual.)');
+    exportCountEl.className = 'transfer-count ok';
+    exportCountEl.textContent = `${res.chars.toLocaleString('es-AR')} caracteres · el cuadro lo muestra entero`;
+    exportMetaEl.textContent = `✅ ${describeTransferSummary(exportedSummary)} · código de ${res.chars.toLocaleString('es-AR')} caracteres (${kb} KB, ${res.packed ? 'comprimido' : 'sin comprimir'}). Copialo entero: empieza con ${TRANSFER_PREFIX}: y termina donde termina el cuadro.`
+      + (saved.ok ? '' : (isStorageAvailable()
+        ? ' (No se pudo guardar en este navegador, pero el código se generó igual.)'
+        : ' (Vista previa sin guardado: el código sale de tu partida en memoria; no se conserva al cerrar la vista previa.)'));
+    lastExportMetaText = exportMetaEl.textContent;
   } catch (err) {
     exportMetaEl.textContent = '❌ No se pudo exportar: ' + String(err && err.message ? err.message : err);
   } finally {
@@ -36722,7 +37049,29 @@ btnCopyCode.addEventListener('click', async () => {
       ok = false;
     }
   }
-  showToast(ok ? 'Código copiado ✅ Pegalo en el otro tótem' : 'No se pudo copiar solo: mantené apretado el cuadro y tocá «Copiar»');
+  if (ok) {
+    showToast('Código copiado ✅ Pegalo en el otro tótem');
+    if (exportedCode) {
+      exportCountEl.className = 'transfer-count ok';
+      exportCountEl.textContent = `${exportedCode.length.toLocaleString('es-AR')} caracteres copiados ✅`;
+    }
+  } else {
+    showToast('No se pudo copiar solo: usá «🔍 Seleccionar todo» y «Copiar»');
+    exportMetaEl.textContent = (lastExportMetaText ? lastExportMetaText + ' ' : '')
+      + '⚠️ Este navegador no dejó copiar con el botón: tocá «🔍 Seleccionar todo», mantené apretado el texto seleccionado y elegí «Copiar» en el menú.';
+  }
+});
+
+// Seleccionar el código entero de un toque (para copiar a mano desde el menú del celular).
+btnSelectCode.addEventListener('click', () => {
+  if (!exportedCode) return;
+  try {
+    exportCodeEl.scrollIntoView({ block: 'nearest' });
+    exportCodeEl.focus({ preventScroll: true });
+    exportCodeEl.select();
+    exportCodeEl.setSelectionRange(0, exportedCode.length);
+  } catch (err) { /* nada */ }
+  showToast('Código seleccionado ✅ Mantené apretado el texto y tocá «Copiar» (o usá 📋 Copiar)');
 });
 
 // Al tocar el cuadro del código exportado, seleccionarlo entero (cómodo en el celular).
@@ -36730,6 +37079,7 @@ exportCodeEl.addEventListener('click', () => {
   if (!exportCodeEl.value) return;
   try { exportCodeEl.select(); } catch (err) { /* nada */ }
 });
+window.addEventListener('resize', () => { if (exportedCode) fitExportCodeHeight(); });
 
 btnShareCode.addEventListener('click', async () => {
   if (!exportedCode || typeof navigator.share !== 'function') return;
@@ -36771,6 +37121,7 @@ document.getElementById('btnPasteCode').addEventListener('click', async () => {
     }
     importCodeEl.value = txt.trim();
     disarmImport();
+    updateImportDetect();
     setImportFeedback('warn', 'Código pegado. Tocá «Importar partida» para revisarlo.');
   } catch (err) {
     setImportFeedback('warn', 'El navegador no dejó leer el portapapeles. Mantené apretado el cuadro de arriba y tocá «Pegar» ahí.');
@@ -36784,6 +37135,7 @@ document.getElementById('importFile').addEventListener('change', async (e) => {
     const txt = await file.text();
     importCodeEl.value = String(txt || '').trim();
     disarmImport();
+    updateImportDetect();
     setImportFeedback('warn', `Archivo «${file.name}» cargado. Tocá «Importar partida» para revisarlo.`);
   } catch (err) {
     setImportFeedback('err', 'No se pudo leer el archivo.');
@@ -36794,6 +37146,7 @@ document.getElementById('importFile').addEventListener('change', async (e) => {
 importCodeEl.addEventListener('input', () => {
   if (importArmedPayload) disarmImport();
   setImportFeedback('', '');
+  updateImportDetect();
 });
 
 btnDoImport.addEventListener('click', async () => {
@@ -36802,13 +37155,36 @@ btnDoImport.addEventListener('click', async () => {
     return;
   }
   if (importArmedPayload) {
-    // Segundo toque: reemplazar la partida de este tótem y recargar con ella.
+    const importedPayload = importArmedPayload;
+    const importedSummary = summarizeSavePayload(importedPayload);
+    // Vista previa (iframe sandbox / sin localStorage): no hay dónde guardar. En vez de fallar,
+    // se aplica la partida directo en memoria con el mismo camino de la carga normal.
+    if (!isStorageAvailable()) {
+      saveSuspended = true;
+      try {
+        consumeImportDone();
+        applySavedData(importedPayload);
+        closeTransferModal();
+        renderInventoryUI();
+        renderFactionsDrawer();
+        renderQuestsDrawer();
+        render();
+        updatePreviewNotices();
+        setImportFeedback('warn', `✅ Partida importada en esta vista previa: ${importedSummary.name} · Nv.${importedSummary.level} · Día ${importedSummary.day}. Se aplicó en memoria, pero acá no se guarda: se pierde al cerrar la vista previa. Abrí el tótem en el navegador (GitHub Pages) para conservarla.`);
+        showToast(`Partida importada en la vista previa ✅ ${importedSummary.name} · Nv.${importedSummary.level} · Día ${importedSummary.day} (no se conserva al cerrar)`, 5200);
+        addLog(`Partida importada en memoria (vista previa sin guardado): ${importedSummary.name} Nv.${importedSummary.level}, Día ${importedSummary.day}, ${importedSummary.gold} monedas.`, 'warn');
+      } catch (err) {
+        setImportFeedback('err', 'No se pudo aplicar la partida en esta vista previa: ' + String(err && err.message ? err.message : err));
+      } finally {
+        saveSuspended = false;
+      }
+      return;
+    }
+    // Modo normal: reemplazar la partida de este tótem y recargar con ella.
     try {
       // Evita que el autoguardado (beforeunload / visibilitychange) pise la partida importada.
       saveSuspended = true;
-      const importedPayload = importArmedPayload;
-      const importedSummary = summarizeSavePayload(importedPayload);
-      localStorage.setItem(SAVE_KEY, JSON.stringify(importedPayload));
+      writeStoredItem(SAVE_KEY, JSON.stringify(importedPayload));
       markImportDone(importedSummary);
       showToast('Partida importada ✅ Recargando…');
       location.reload();
@@ -36878,6 +37254,8 @@ renderFactionsDrawer();
 renderQuestsDrawer();
 buildTestPanel();
 updateImmuneBadge();
+updatePreviewNotices();
+announcePreviewModeOnce();
 
 resize();
 if (animId) cancelAnimationFrame(animId);

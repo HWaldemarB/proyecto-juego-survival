@@ -308,6 +308,7 @@
   <div class="modal-backdrop" id="infoModal">
     <div class="modal">
       <h2>Atlas Mundial RPG v0.55.1 — Pesca en costa corregida</h2>
+      <div id="previewNoticeInfo" class="preview-notice hidden">👀 <span>Estás en una vista previa: acá no se guarda la partida. Abrí el tótem en el navegador (GitHub Pages) para conservar tu personaje.</span></div>
       <p>Modo local pensado como RPG clásico estilo Tibia:</p>
       <ul>
         <li><strong>🎯 Target al tocar:</strong> Tocá encima de un lobo o serpiente para marcarlo con cuadro rojo; tocá ⚔️ Atacar (o F) para acercarte y golpearlo.</li>
@@ -329,6 +330,7 @@
   <div class="modal-backdrop" id="transferModal">
     <div class="modal transfer-modal">
       <h2>💾 Llevar tu personaje a otro tótem</h2>
+      <div id="previewNotice" class="preview-notice hidden">👀 <span>Estás en una vista previa: acá no se guarda la partida. Abrí el tótem en el navegador (GitHub Pages) para conservar tu personaje.</span></div>
       <p class="transfer-hint">El guardado de cada tótem queda en este navegador y no viaja solo. Generá un código acá, copialo y pegalo en el otro tótem para seguir con el mismo personaje, nivel, oro, mochila, recetas, monturas y mundo.</p>
       <div class="transfer-section">
         <div class="transfer-title">📤 Exportar partida actual</div>
@@ -338,12 +340,17 @@
           <button class="btn" id="btnShareCode" disabled>📲 Compartir</button>
           <button class="btn" id="btnDownloadCode" disabled>⬇️ Archivo</button>
         </div>
-        <textarea id="exportCode" class="transfer-code" readonly placeholder="Tocá «Generar código» y acá aparece el código de tu partida."></textarea>
+        <div class="transfer-row transfer-row-tight">
+          <button class="btn" id="btnSelectCode" disabled>🔍 Seleccionar todo</button>
+          <span id="exportCount" class="transfer-count"></span>
+        </div>
         <div id="exportMeta" class="transfer-meta"></div>
+        <textarea id="exportCode" class="transfer-code transfer-code-full" readonly placeholder="Tocá «Generar código» y acá aparece el código de tu partida."></textarea>
       </div>
       <div class="transfer-section">
         <div class="transfer-title">📥 Importar partida</div>
-        <textarea id="importCode" class="transfer-code" placeholder="Pegá acá el código (empieza con ATLASRPG1:)." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <textarea id="importCode" class="transfer-code" placeholder="Pegá acá el código (empieza con ATLASRPG2: o ATLASRPG1:). Podés pegar texto de más: lo busco igual." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div id="importDetect" class="transfer-count hidden"></div>
         <div class="transfer-row">
           <button class="btn" id="btnPasteCode">📋 Pegar</button>
           <label class="btn transfer-file-btn" for="importFile">📁 Archivo</label>

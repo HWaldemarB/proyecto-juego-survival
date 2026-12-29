@@ -1854,6 +1854,37 @@ html, body {
   color: #64748b;
   font-family: inherit;
 }
+/* Código exportado: se muestra entero (sin scroll interno) para poder seleccionarlo a mano. */
+.transfer-code-full {
+  min-height: 60px;
+  max-height: none;
+  height: auto;
+  overflow-y: hidden;
+  resize: none;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.transfer-row-tight {
+  align-items: center;
+  margin: 6px 0;
+}
+.transfer-count {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+.transfer-count.ok {
+  color: #86efac;
+}
+.transfer-count.warn {
+  color: #fcd34d;
+}
+.transfer-count.err {
+  color: #fca5a5;
+}
+.transfer-count.hidden {
+  display: none;
+}
 .transfer-meta {
   margin-top: 5px;
   font-size: 11px;
@@ -1892,6 +1923,22 @@ html, body {
   color: #fff;
 }
 
+/* Aviso discreto de vista previa (iframe sandbox sin localStorage) */
+.preview-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid #92400e;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(120, 53, 15, 0.28);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.preview-notice.hidden { display: none; }
 /* Base propia: campamento (carpa, fogata y baúl) + piedra de retorno */
 .base-open-btn {
   border-color: #b45309;

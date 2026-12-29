@@ -7,6 +7,66 @@ export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'atlas_mundo_rpg_save_v1';
 export const WORLD_SIG = 'atlas_v1_earth6371_t15';
 
+/**
+ * Almacenamiento del navegador (vista previa / sandbox).
+ *
+ * Cuando el tótem se abre dentro de un iframe sandbox sin «allow-same-origin»
+ * (o con el almacenamiento bloqueado), leer `localStorage` tira SecurityError.
+ * Ahí el juego tiene que funcionar igual en memoria: sin romper nada, sin
+ * errores en consola y sin prometer que la partida se conserve al cerrar.
+ */
+let storageProbe = null;
+
+/** ¿Se puede usar localStorage? Se prueba una vez y se recuerda el resultado. */
+export function isStorageAvailable() {
+  if (storageProbe !== null) return storageProbe;
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) {
+      storageProbe = false;
+      return storageProbe;
+    }
+    const probeKey = '__atlas_storage_probe__';
+    localStorage.setItem(probeKey, '1');
+    localStorage.removeItem(probeKey);
+    storageProbe = true;
+  } catch (err) {
+    storageProbe = false;
+  }
+  return storageProbe;
+}
+
+/** Lee una clave de localStorage sin tirar nunca (devuelve null si no hay almacenamiento). */
+export function readStoredItem(key) {
+  if (!isStorageAvailable()) return null;
+  try {
+    return localStorage.getItem(key);
+  } catch (err) {
+    return null;
+  }
+}
+
+/** Escribe una clave de localStorage sin tirar nunca. Devuelve true si se guardó. */
+export function writeStoredItem(key, value) {
+  if (!isStorageAvailable()) return false;
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/** Borra una clave de localStorage sin tirar nunca. */
+export function removeStoredItem(key) {
+  if (!isStorageAvailable()) return false;
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 export function buildSavePayload(state, factionState) {
   return {
     version: SAVE_VERSION,
@@ -92,15 +152,18 @@ export function buildSavePayload(state, factionState) {
 
 export function saveGameState(state, factionState) {
   try {
+    if (!isStorageAvailable()) return { ok: false, reason: 'unavailable', silent: true };
     const payload = buildSavePayload(state, factionState);
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     return { ok: true, savedAt: payload.savedAt };
   } catch (err) {
-    return { ok: false, error: String(err) };
+    // En vista previa / sandbox el guardado no existe: se devuelve ok:false en silencio.
+    return { ok: false, reason: 'unavailable', silent: true, error: String(err) };
   }
 }
 
 export function loadGameState() {
+  if (!isStorageAvailable()) return { ok: false, reason: 'unavailable' };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return { ok: false, reason: 'empty' };
@@ -113,11 +176,12 @@ export function loadGameState() {
     }
     return { ok: true, data };
   } catch (err) {
-    return { ok: false, reason: 'error' };
+    return { ok: false, reason: isStorageAvailable() ? 'error' : 'unavailable' };
   }
 }
 
 export function clearSavedGame() {
+  if (!isStorageAvailable()) return false;
   try {
     localStorage.removeItem(SAVE_KEY);
     return true;
