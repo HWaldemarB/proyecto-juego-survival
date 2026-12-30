@@ -3630,6 +3630,151 @@ function classifyBiome(elevData, climateData, hydroData) {
 }
 
 
+// === wolfglade.js ===
+
+/**
+ * Claro del Lobo Negro — el único lugar del mundo donde vive el lobo negro salvaje.
+ *
+ * Un claro escondido en la taiga, a un paseo corto de la orilla norte del Lago Negro:
+ * una elipse de pasto sin árboles, rodeada por un anillo de pinos tupidos y con una
+ * única boca: un sendero angosto que baja hasta la orilla del lago. Ahí adentro vive
+ * la manada (3 o 4 lobos negros), se los puede herir y domar con lazo de cuero, y la
+ * cría cae como botín al matarlos.
+ *
+ * Igual que las lagunas con nombre (lakes.js), el sembrado es determinista (función
+ * pura de lat/lon) y sólo pisa tierra firme de la taiga: no toca agua, ríos, pueblos
+ * ni caminos, así que lo ya recorrido y los guardados viejos no se mueven.
+ */
+
+
+/** Radio de la "zona del claro" (píldora, fauna y aviso de llegada), en tiles desde el borde. */
+const WOLF_GLADE_ZONE_TILES = 9;
+/** Ancho del anillo de pinos que esconde el claro (en tiles, medido desde su borde). */
+const WOLF_GLADE_RING_TILES = 2.6;
+/** Ancho del sendero que entra al claro desde la orilla del Lago Negro (en tiles). */
+const WOLF_GLADE_TRAIL_HALF = 0.8;
+
+const WOLF_GLADE = {
+  id: 'claro_lobo_negro',
+  name: 'Claro del Lobo Negro',
+  article: 'el',
+  icon: '🐺',
+  lat: 62.040702, lon: 19.992812,
+  rx: 6.2, ry: 4.8,
+  seed: 4.3,
+  // Boca del sendero: la orilla norte del Lago Negro.
+  trail: { lat: 62.038679, lon: 19.991949 },
+  region: 'Yunque Oscuro',
+  biome: 'Taiga Boreal',
+  tagline: 'Un claro escondido entre los pinos: huellas enormes, huesos pelados y una manada de lobos negros que no deja entrar a cualquiera.',
+  roster: ['wolf_black']
+};
+
+const G = WOLF_GLADE;
+const LAT_PER_TILE = TILE_METERS / 111320;
+const COS_LAT = Math.cos((G.lat * Math.PI) / 180);
+const LON_PER_TILE = LAT_PER_TILE / Math.max(0.05, COS_LAT);
+// El sendero, en tiles relativos al centro del claro (dx al este, dy al sur).
+const TRAIL_A = { x: 0, y: G.ry * 0.82 };
+const TRAIL_B = { x: (G.trail.lon - G.lon) / LON_PER_TILE, y: -(G.trail.lat - G.lat) / LAT_PER_TILE };
+
+/** ¿Esta coordenada cae en la caja del claro (con margen para el anillo y la zona)? */
+function inBox(lat, lon, extraTiles) {
+  const maxTiles = Math.max(G.rx, G.ry) + WOLF_GLADE_RING_TILES + extraTiles + 2;
+  const latSpan = maxTiles * LAT_PER_TILE;
+  if (lat < G.lat - latSpan || lat > G.lat + latSpan) return false;
+  const lonSpan = maxTiles * LON_PER_TILE;
+  const dLon = ((lon - G.lon + 540) % 360) - 180;
+  return dLon >= -lonSpan && dLon <= lonSpan;
+}
+
+/** Coordenadas en tiles relativas al centro del claro (dx al este, dy al sur). */
+function wolfGladeLocal(lat, lon) {
+  const dLon = ((lon - G.lon + 540) % 360) - 180;
+  return { dx: dLon / LON_PER_TILE, dy: -(lat - G.lat) / LAT_PER_TILE };
+}
+
+/** Distancia (en tiles) a la elipse del claro: <= 1 adentro del claro. */
+function ellipseMetric(dx, dy) {
+  const th = Math.atan2(dy, dx);
+  const wob = 1 + 0.07 * Math.sin(th * 3 + G.seed * 2.1) + 0.05 * Math.sin(th * 5 + G.seed * 4.3);
+  const r = Math.hypot(dx / (G.rx * wob), dy / (G.ry * wob));
+  return r;
+}
+
+/** Distancia (en tiles) al sendero que entra al claro. */
+function trailDistance(dx, dy) {
+  const ax = TRAIL_A.x, ay = TRAIL_A.y, bx = TRAIL_B.x, by = TRAIL_B.y;
+  const vx = bx - ax, vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  let t = ((dx - ax) * vx + (dy - ay) * vy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(dx - (ax + vx * t), dy - (ay + vy * t));
+}
+
+/**
+ * Huella del claro sobre un tile: null si está lejos, o { id, part } con
+ * part = 'clearing' (pasto, sin árboles) | 'ring' (anillo de pinos que lo esconde) |
+ * 'trail' (sendero angosto desde el lago). Se llama desde worldGen.js en cada tile.
+ */
+function getWolfGladeFeature(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!inBox(lat, lon, 0)) return null;
+  const { dx, dy } = wolfGladeLocal(lat, lon);
+  const m = ellipseMetric(dx, dy);
+  if (m <= 1) return { id: G.id, part: 'clearing' };
+  if (trailDistance(dx, dy) <= WOLF_GLADE_TRAIL_HALF) return { id: G.id, part: 'trail' };
+  // El anillo se mide en tiles reales desde el borde del claro.
+  const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+  if (edgeTiles <= WOLF_GLADE_RING_TILES) return { id: G.id, part: 'ring' };
+  return null;
+}
+
+/** ¿La coordenada está adentro del claro (pasto, sin árboles)? */
+function isInWolfGlade(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (!inBox(lat, lon, 0)) return false;
+  const { dx, dy } = wolfGladeLocal(lat, lon);
+  return ellipseMetric(dx, dy) <= 1;
+}
+
+const gladeZoneCache = new Map();
+/** Zona del claro (claro + anillo + margen): la definición o null. La usa zones.js. */
+function getWolfGladeZoneAt(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const key = `${Math.round(lat * 2000)}:${Math.round(lon * 2000)}`;
+  const cached = gladeZoneCache.get(key);
+  if (cached !== undefined) return cached;
+  let hit = null;
+  if (inBox(lat, lon, WOLF_GLADE_ZONE_TILES)) {
+    const { dx, dy } = wolfGladeLocal(lat, lon);
+    const m = ellipseMetric(dx, dy);
+    const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+    if (m <= 1 || edgeTiles <= WOLF_GLADE_ZONE_TILES || trailDistance(dx, dy) <= WOLF_GLADE_TRAIL_HALF) hit = G;
+  }
+  if (gladeZoneCache.size > 4000) gladeZoneCache.clear();
+  gladeZoneCache.set(key, hit);
+  return hit;
+}
+
+/**
+ * Tiles fijos de la manada, en tiles relativos al centro del claro: el jefe de la
+ * manada en el medio y tres más alrededor, siempre los mismos (mismo guardado,
+ * mismas coordenadas). Se usa desde fauna.js para sembrarlos.
+ */
+const WOLF_GLADE_PACK = [
+  { dx: 0, dy: 0, dir: 'S' },
+  { dx: -2, dy: -1, dir: 'E' },
+  { dx: 2, dy: 1, dir: 'W' },
+  { dx: 1, dy: -2, dir: 'S' }
+];
+
+/** Variación determinista para el pasto del claro (matas, piedritas). */
+function wolfGladeTuft(gx, gy) {
+  return hash2(gx * 1.7 + 11.3, gy * 2.3 - 7.1);
+}
+
+
 // === lakes.js ===
 
 /**
@@ -3749,7 +3894,7 @@ const NAMED_LAKES = [
     region: 'Krag-Mor',
     biome: 'Estepa Fría',
     tagline: 'Una laguna fría y oscura en la estepa, donde bajan los cuervos y los lobos negros.',
-    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    roster: ['heron', 'fish', 'scorpion'],
     fish: { trucha: 20, carpa: 14, lucio: 8, bagre: 6, esturion: 0.8 }
   },
   {
@@ -3762,7 +3907,7 @@ const NAMED_LAKES = [
     region: 'Colmillo Gris',
     biome: 'Estepa Fría',
     tagline: 'El viento peina el agua todo el día; en invierno, la orilla amanece blanca.',
-    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    roster: ['heron', 'fish', 'scorpion'],
     fish: { trucha: 20, carpa: 12, lucio: 8, salmon: 6, esturion: 0.7 }
   },
   {
@@ -3801,7 +3946,7 @@ const NAMED_LAKES = [
     region: 'Yunque Oscuro',
     biome: 'Taiga Boreal',
     tagline: 'Aguas negras y profundas en la taiga, donde los salmones suben a desovar.',
-    roster: ['heron', 'fish', 'wolf', 'spider', 'wolf_black'],
+    roster: ['heron', 'fish', 'wolf', 'spider'],
     fish: { trucha: 16, carpa: 10, lucio: 10, salmon: 8, salmon_real: 4, esturion: 0.7 }
   }
 ];
@@ -4098,6 +4243,23 @@ function sampleLocalTile(lat, lon) {
     } else if (base.elev > 0 && !base.isAnomaly && !base.isRiver) {
       walkable = true;
       feature = named.reeds ? 'reeds' : 'none';
+    }
+  }
+
+  // Claro del Lobo Negro: un pasto escondido en la taiga con un anillo de pinos
+  // y un sendero que baja a la orilla del Lago Negro. Sólo pisa tierra firme
+  // (nunca agua, río ni anomalía); afuera del claro no se toca nada.
+  const glade = getWolfGladeFeature(lat, wLon);
+  if (glade && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    walkable = true;
+    isPass = false;
+    if (glade.part === 'clearing') {
+      const h = wolfGladeTuft(gx, gy);
+      feature = h < 0.42 ? 'grass' : h > 0.95 ? 'pebble' : 'none';
+    } else if (glade.part === 'trail') {
+      feature = 'none';
+    } else {
+      feature = 'pine';
     }
   }
 
@@ -7092,8 +7254,43 @@ const MOUNT_SPECS = {
     aquatic: true,
     fem: false,
     desc: 'Criatura mansa de los lagos profundos: cuello largo, caparazón redondo donde te subís y aletas de remo. Domada con lazo de cuero, nada rápido en lagos y mar abierto (×1.90) y en tierra se arrastra (×0.85). Vive en la laguna.'
+  },
+  blackwolf: {
+    kind: 'blackwolf',
+    name: 'Lobo negro',
+    sprite: 'mount_blackwolf',
+    // El más rápido en tierra (×1.85). No herbívoro: va al criadero.
+    // Particularidad: si lo lastiman mientras lo montás, se encabrita, te obliga a
+    // bajar y queda agitado unos segundos (no se lo puede volver a montar ya mismo).
+    speedMult: 0.5405,
+    price: 0,
+    herbivore: false,
+    spooksWhenHurt: true,
+    desc: 'Lobo negro del claro escondido de la taiga, domado con lazo de cuero. El más rápido en tierra (×1.85) y el más arisco: si lo lastiman mientras lo montás, se encabrita y te obliga a bajar. Vive en el criadero.'
   }
 };
+
+/* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
+const BLACKWOLF_SPOOK_MS = 20000;
+
+/* ¿La montura está agitada (no se deja montar por unos segundos)? */
+function isMountSpooked(m, nowMs = Date.now()) {
+  const spec = m && MOUNT_SPECS[m.kind];
+  return Boolean(spec && spec.spooksWhenHurt && Number.isFinite(m.spookUntil) && m.spookUntil > nowMs);
+}
+
+/* Deja la montura agitada por BLACKWOLF_SPOOK_MS a partir de ahora. */
+function spookMount(m, nowMs = Date.now()) {
+  if (!m || !MOUNT_SPECS[m.kind]) return 0;
+  m.spookUntil = nowMs + BLACKWOLF_SPOOK_MS;
+  return BLACKWOLF_SPOOK_MS;
+}
+
+/* Segundos que le quedan de agitada (0 si no lo está). */
+function spookSecondsLeft(m, nowMs = Date.now()) {
+  if (!isMountSpooked(m, nowMs)) return 0;
+  return Math.ceil((m.spookUntil - nowMs) / 1000);
+}
 
 /* Mejoras de montura: se instalan en la caballeriza y consumen el ítem fabricado. */
 const MOUNT_UPGRADES = {
@@ -7625,11 +7822,19 @@ function mountStatusText(state, onWater = false) {
   }
   if (state.mounts.riding) {
     const f = getMountSpeedFactor(state, onWater);
+    if (isMountSpooked(active)) {
+      const s = spookSecondsLeft(active);
+      return { state: 'riding', mount: active, text: `🐺 ${active.name} · agitado ${s} s · tocá para desmontar`, spooked: true };
+    }
     if (isSwimMount(active)) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
+  }
+  if (isMountSpooked(active)) {
+    const s = spookSecondsLeft(active);
+    return { state: 'out', mount: active, spooked: true, text: `🐺 ${active.name} agitado · esperá ${s} s para montarlo` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }
@@ -8025,6 +8230,7 @@ const ISLAND_HATCHLINGS = {
   caballo: { item: 'cria_caballo', mount: 'wildhorse', herbivore: true, habitat: 'corral', days: 4, icon: '🐴', name: 'Cría de caballo', adult: 'Caballo salvaje domado' },
   camello: { item: 'cria_camello', mount: 'camel', herbivore: true, habitat: 'corral', days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
   arana: { item: 'cria_arana', mount: 'spider', herbivore: false, habitat: 'den', days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' },
+  lobonegro: { item: 'cria_lobo_negro', mount: 'blackwolf', herbivore: false, habitat: 'den', days: 5, icon: '🐺', name: 'Cría de lobo negro', adult: 'Lobo negro' },
   cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
@@ -9622,6 +9828,7 @@ const ITEMS = {
   cria_camello: { id: 'cria_camello', name: 'Cría de Camello', icon: '🐣', category: 'material', desc: 'Cría de camello errante. Llevala a tu isla y ponela en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 12 },
   cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
   cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
+  cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
   kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
   piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
@@ -11475,8 +11682,9 @@ function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey) {
  * En este RPG cada criatura vale siempre lo mismo (un lobo gris es Nv.5 en
  * cualquier parte del mapa, como en Tibia). Lo que cambia al viajar es QUÉ
  * especies aparecen en cada región: cerca de Puerto Alba viven bichos Nv.1–3,
- * en los bosques de Lórien aparecen lobos, arañas y lobos negros, en la
- * montaña de Forja Alta osos y escorpiones, y en Krag-Mor los orcos.
+ * en los bosques de Lórien aparecen lobos y arañas, en la montaña de Forja
+ * Alta osos y escorpiones, y en Krag-Mor los orcos. El lobo negro (Nv.10) es
+ * la excepción: vive sólo en el Claro del Lobo Negro, junto al Lago Negro.
  *
  * Alrededor de cada asentamiento hay tres anillos medidos en tiles:
  *   Campiña  (0–40 tiles)  → el campo de farmeo seguro pegado al pueblo
@@ -11594,23 +11802,23 @@ const ZONE_BANDS = {
     icon: '🌲',
     rosters: [
       ['deer', 'boar', 'wolf', 'spider'],
-      ['wolf', 'spider', 'wolf_black'],
-      ['wolf_black', 'bear', 'spider']
+      ['wolf', 'spider'],
+      ['bear', 'spider']
     ]
   },
   dwarves_town: {
     icon: '⛰️',
     rosters: [
       ['goat', 'wolf', 'spider'],
-      ['spider', 'wolf_black', 'bear'],
+      ['spider', 'bear'],
       ['bear', 'scorpion', 'orc_scout']
     ]
   },
   orcs_town: {
     icon: '🪓',
     rosters: [
-      ['wolf_black', 'orc_scout'],
-      ['orc_scout', 'wolf_black', 'bear'],
+      ['orc_scout'],
+      ['orc_scout', 'bear'],
       ['orc_warrior', 'orc_scout', 'bear']
     ]
   },
@@ -11619,29 +11827,29 @@ const ZONE_BANDS = {
     rosters: [
       ['deer', 'heron', 'boar', 'snake', 'wolf_thin'],
       ['boar', 'wolf_thin', 'wolf', 'gator'],
-      ['wolf', 'spider', 'wolf_black']
+      ['wolf', 'spider']
     ]
   },
   elves_village: {
     icon: '🍃',
     rosters: [
       ['deer', 'boar', 'wolf', 'spider'],
-      ['wolf', 'spider', 'wolf_black'],
-      ['wolf_black', 'bear', 'spider']
+      ['wolf', 'spider'],
+      ['bear', 'spider']
     ]
   },
   dwarves_village: {
     icon: '⛏️',
     rosters: [
       ['goat', 'wolf', 'spider'],
-      ['wolf_black', 'bear', 'spider'],
+      ['bear', 'spider'],
       ['bear', 'scorpion']
     ]
   },
   orcs_camp: {
     icon: '🏕️',
     rosters: [
-      ['orc_scout', 'wolf_black'],
+      ['orc_scout'],
       ['orc_scout', 'orc_warrior', 'bear'],
       ['orc_warrior', 'orc_scout', 'scorpion']
     ]
@@ -11650,8 +11858,8 @@ const ZONE_BANDS = {
     icon: '🌵',
     rosters: [
       ['wolf', 'spider', 'boar', 'wolf_thin'],
-      ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
-      ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
+      ['bear', 'spider', 'scorpion', 'wolf'],
+      ['bear', 'scorpion', 'orc_scout', 'orc_warrior']
     ]
   },
   /* Lagos del noreste: agua dulce mansa, sin bichos de nivel alto en la orilla.
@@ -11660,6 +11868,14 @@ const ZONE_BANDS = {
     icon: '💧',
     rosters: [
       ['heron', 'crab', 'fish', 'snake', 'deer', 'cuellilargo']
+    ]
+  },
+  /* Claro del Lobo Negro: el único lugar del mundo con lobos negros salvajes.
+     La lista sale de la definición del claro (wolfglade.js). */
+  glade: {
+    icon: '🐺',
+    rosters: [
+      ['wolf_black']
     ]
   }
 };
@@ -11727,12 +11943,24 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     settlement: settlement || null,
     distKm: Number.isFinite(distKm) ? distKm : null,
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
-    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {})
+    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
+    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {})
   };
 }
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 function getZoneAt(lat, lon) {
+  const glade = getWolfGladeZoneAt(lat, lon);
+  if (glade) {
+    return buildZone('glade', 0, null, Infinity, Infinity, {
+      key: `glade:${glade.id}:0`,
+      label: glade.name,
+      icon: glade.icon || '🐺',
+      roster: glade.roster,
+      gladeId: glade.id,
+      gladeTagline: glade.tagline
+    });
+  }
   const namedLake = getNamedLakeZoneAt(lat, lon);
   if (namedLake) {
     return buildZone('lake', 0, null, Infinity, Infinity, {
@@ -12526,9 +12754,21 @@ const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'piel_lobo', qty: 2, chance: 0.9 },
-      { id: 'colmillo', qty: 2, chance: 0.85 }
+      { id: 'colmillo', qty: 2, chance: 0.85 },
+      { id: 'cria_lobo_negro', qty: 1, chance: 0.13 }
     ],
-    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional']
+    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional'],
+    // Montura especial: el más rápido en tierra (×1.85), no herbívoro (va al criadero).
+    // Se doma igual que la araña: lazo de cuero + montura de cuero, con compasión.
+    capturable: {
+      mount: 'blackwolf',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.3,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
   },
   bear: {
     id: 'fa_oso',
@@ -13183,6 +13423,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   const sp = FAUNA_SPECIES[speciesKey];
   if (!sp || !tile) return false;
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
+  if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -13193,6 +13434,29 @@ function isTileValidForSpecies(tile, speciesKey) {
   // 0.64: incluye los pases de montaña caminables (la sierra de Forja Alta queda en 0.52–0.64),
   // así las cabras y la fauna de farmeo de la montaña tienen dónde aparecer.
   return onLand && tile.elev <= 0.64 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
+}
+
+/* ---------------------------------------------------------------------------
+ * Lobo negro: vive SOLO en el Claro del Lobo Negro (wolfglade.js), el pasto
+ * escondido en la taiga junto al Lago Negro. No aparece en ningún pueblo, ni
+ * en los bosques de Lórien, ni en la montaña, ni en los lagos del noreste.
+ * ------------------------------------------------------------------------- */
+const wolfGladeSpotCache = new Map();
+
+/** ¿Tile válido para un lobo negro salvaje? Sólo el pasto del claro. */
+function isWolfGladeSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = wolfGladeSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInWolfGlade(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Taiga Boreal';
+  }
+  if (wolfGladeSpotCache.size > 4000) wolfGladeSpotCache.clear();
+  wolfGladeSpotCache.set(key, ok);
+  return ok;
 }
 
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -13343,6 +13607,9 @@ function seedChunk(cx, cy, origin) {
 
     // Ni un bicho salvaje nace dentro del casco de un pueblo (ahí manda la guardia, no la fauna).
     if (townLayoutAtTile(origin, tx, ty)) continue;
+    // El Claro del Lobo Negro tiene su propia manada fija (seedWolfGlade): ahí no sale
+    // ninguna otra criatura, así el claro es sólo de los lobos negros.
+    if (getWolfGladeZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -13468,12 +13735,52 @@ function seedChunk(cx, cy, origin) {
   // Cuellilargos del lago: sólo en el sistema de lagos del noreste.
   seedLakeCuellilargos(cx, cy, origin, list);
 
+  // Manada del Claro del Lobo Negro: cuatro puestos fijos (siempre los mismos).
+  seedWolfGlade(cx, cy, origin, list);
+
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
     faunaChunks.delete(firstKey);
   }
   faunaChunks.set(key, list);
   return list;
+}
+
+/**
+ * Manada del Claro del Lobo Negro. Se llama en todos los chunks (es barato: primero
+ * descarta por distancia) y sólo siembra los puestos fijos de WOLF_GLADE_PACK que
+ * caen en este chunk. Los lobos negros son siempre los mismos: mismo id (por
+ * coordenada) y mismo puesto, así el guardado y el respawn se comportan igual
+ * que con el resto de la fauna.
+ */
+function seedWolfGlade(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  if (!getWolfGladeZoneAt(center.lat, center.lon)) return;
+  const dLon = ((WOLF_GLADE.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((WOLF_GLADE.lat - origin.lat) * 111320) / TILE_METERS);
+  WOLF_GLADE_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isWolfGladeSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `wgl_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('wolf_black', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
 }
 
 function getVisibleFauna(origin, playerX, playerY, townLayout = null) {
@@ -20158,9 +20465,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -21577,6 +21884,258 @@ function drawMountCuellilargoE(c, step) { egBlitPix(c, egCuellilargoSprite('E', 
 function drawMountCuellilargoS(c, step) { egBlitPix(c, egCuellilargoSprite('S', step ? 1 : 0, true, 48)); }
 function drawMountCuellilargoN(c, step) { egBlitPix(c, egCuellilargoSprite('N', step ? 1 : 0, true, 48)); }
 /* ------------------------------------------------------------------ */
+/* Lobo negro — montura especial del claro del Lago Negro. 40×40, base fila 38. */
+/* Pelaje carbón con luces grises (mismo criterio que el lobo negro salvaje), */
+/* ojos ámbar rojizo, manta carmesí, silla de cuero, cincha y estribos. */
+/* ------------------------------------------------------------------ */
+const BLACKWOLF_MOUNT_PAL = {
+  fur: '#26282c', mid: '#33363b', dark: '#1c1e21', light: '#42464c',
+  hi: '#535960', hi2: '#6a7178', pale: '#868e95', deep: '#0d0e10', shade: '#111316',
+  eye: '#ff6a1a', fang: '#d7dce0', nose: '#060708', outline: '#0a0b0d'
+};
+
+function blackwolfMountE(c, step, saddle) {
+  const P = BLACKWOLF_MOUNT_PAL, G = MOUNT_GEAR;
+  // Patas del lado lejano (más oscuras)
+  if (step === 0) {
+    mountPx(c, 14, 24, 3, 12, P.dark); mountPx(c, 13, 36, 5, 2, P.deep);
+    mountPx(c, 22, 24, 3, 12, P.dark); mountPx(c, 21, 36, 5, 2, P.deep);
+  } else {
+    // zancada: trasera lejana adelantada, delantera lejana recogida
+    mountPx(c, 16, 24, 3, 12, P.dark); mountPx(c, 16, 36, 5, 2, P.deep);
+    mountPx(c, 20, 24, 3, 9, P.dark); mountPx(c, 19, 33, 5, 2, P.deep);
+  }
+  // Cola tupida
+  mountPx(c, 4, 11, 4, 6, P.mid);
+  mountPx(c, 2, 8, 4, 5, P.light);
+  mountPx(c, 2, 13, 4, 8, P.fur);
+  mountPx(c, 4, 21, 3, 4, P.dark);
+  mountPx(c, 1, 7, 3, 3, P.pale);
+  mountPx(c, 2, 9, 1, 3, P.hi2);
+  mountPx(c, 6, 17, 2, 4, P.dark);
+  // Cuerpo
+  mountPx(c, 7, 15, 8, 10, P.fur);
+  mountPx(c, 12, 16, 15, 9, P.fur);
+  mountPx(c, 24, 15, 6, 10, P.fur);
+  mountPx(c, 8, 14, 7, 2, P.light);
+  mountPx(c, 15, 15, 10, 1, P.light);
+  mountPx(c, 11, 23, 15, 2, P.dark);
+  mountPx(c, 7, 18, 2, 6, P.dark);
+  mountPx(c, 25, 17, 4, 3, P.light);
+  mountPx(c, 19, 18, 5, 1, P.mid);
+  // Cuello y melena erizada
+  mountPx(c, 26, 10, 5, 7, P.fur);
+  mountPx(c, 28, 7, 5, 5, P.fur);
+  mountPx(c, 28, 7, 2, 6, P.light);
+  mountPx(c, 27, 13, 1, 3, P.dark);
+  mountPx(c, 24, 8, 2, 3, P.dark);
+  mountPx(c, 25, 6, 2, 3, P.mid);
+  mountPx(c, 23, 11, 2, 4, P.dark);
+  mountPx(c, 24, 10, 1, 2, P.hi);
+  // Cabeza
+  mountPx(c, 30, 5, 6, 7, P.fur);
+  mountPx(c, 35, 7, 4, 4, P.mid);
+  mountPx(c, 35, 7, 3, 1, P.light);
+  mountPx(c, 33, 10, 5, 2, P.hi2);
+  mountPx(c, 31, 6, 4, 1, P.light);
+  // Orejas
+  mountPx(c, 30, 2, 2, 4, P.fur);
+  mountPx(c, 30, 3, 1, 2, P.dark);
+  mountPx(c, 32, 2, 2, 3, P.dark);
+  mountPx(c, 31, 2, 1, 2, P.hi);
+  // Patas del lado cercano
+  if (step === 0) {
+    mountPx(c, 10, 24, 3, 12, P.fur); mountPx(c, 10, 24, 1, 11, P.light); mountPx(c, 10, 36, 4, 2, P.deep);
+    mountPx(c, 25, 24, 3, 12, P.fur); mountPx(c, 25, 24, 1, 11, P.light); mountPx(c, 25, 36, 4, 2, P.deep);
+  } else {
+    mountPx(c, 11, 24, 3, 12, P.fur); mountPx(c, 11, 24, 1, 11, P.light); mountPx(c, 11, 36, 4, 2, P.deep);
+    mountPx(c, 26, 24, 3, 8, P.fur); mountPx(c, 26, 24, 1, 8, P.light);
+    mountPx(c, 27, 32, 3, 3, P.fur); mountPx(c, 28, 35, 3, 2, P.deep);
+  }
+  if (saddle) {
+    // Manta
+    mountPx(c, 13, 15, 13, 5, G.blanket);
+    mountPx(c, 13, 15, 13, 1, G.blanketLight);
+    mountPx(c, 13, 19, 13, 1, G.trim);
+    mountPx(c, 13, 20, 13, 1, G.blanketDark);
+    // Asiento
+    mountPx(c, 16, 12, 8, 4, G.leather);
+    mountPx(c, 16, 12, 8, 1, G.leatherLight);
+    mountPx(c, 14, 10, 3, 4, G.leather);
+    mountPx(c, 14, 10, 3, 1, G.leatherLight);
+    mountPx(c, 23, 10, 2, 4, G.leather);
+    mountPx(c, 23, 10, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    mountPx(c, 20, 19, 2, 6, G.leather);
+    mountPx(c, 18, 22, 2, 6, G.leatherDark);
+    mountPx(c, 17, 28, 4, 2, G.metal);
+    mountPx(c, 17, 28, 1, 3, G.metalDark);
+    mountPx(c, 20, 28, 1, 3, G.metalDark);
+    mountPx(c, 17, 30, 4, 1, G.metalDark);
+    // Riendas y cabezada
+    mountPx(c, 32, 5, 1, 5, G.leatherDark);
+    mountPx(c, 35, 7, 1, 4, G.leatherDark);
+    mountPx(c, 31, 10, 5, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  // Ojo, hocico y colmillos
+  mountPx(c, 32, 7, 3, 1, P.deep);
+  mountPx(c, 33, 7, 2, 2, P.nose);
+  mountPx(c, 33, 7, 1, 1, P.eye);
+  mountPx(c, 38, 8, 1, 2, P.nose);
+  mountPx(c, 34, 11, 5, 1, P.dark);
+  mountPx(c, 34, 12, 1, 1, P.fang);
+  mountPx(c, 36, 12, 1, 1, P.fang);
+  // Mechones claros
+  mountPx(c, 9, 15, 2, 1, P.hi);
+  mountPx(c, 17, 16, 3, 1, P.hi);
+  mountPx(c, 21, 17, 2, 1, P.hi2);
+  mountPx(c, 11, 26, 1, 4, P.hi);
+  mountPx(c, 26, 26, 1, 4, P.hi2);
+  if (saddle) {
+    mountPx(c, 15, 11, 1, 2, G.leatherDark);
+    mountPx(c, 21, 13, 2, 1, G.leatherDark);
+    mountPx(c, 18, 29, 1, 1, '#f1f5f9');
+  }
+}
+
+function blackwolfMountS(c, step, saddle) {
+  const P = BLACKWOLF_MOUNT_PAL, G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 40 - x - w, y, w, h, col); };
+  // Patas delanteras: una sola pareja visible de frente
+  if (step === 0) {
+    M(13, 24, 3, 12, P.fur); M(13, 24, 1, 11, P.light); M(12, 36, 5, 2, P.deep);
+  } else {
+    mountPx(c, 13, 24, 3, 9, P.fur); mountPx(c, 13, 24, 1, 9, P.light); mountPx(c, 12, 33, 5, 2, P.deep);
+    mountPx(c, 24, 24, 3, 12, P.fur); mountPx(c, 26, 24, 1, 11, P.light); mountPx(c, 23, 36, 5, 2, P.deep);
+  }
+  // Cola asomando detrás, entre las patas
+  mountPx(c, 18, 22, 4, 10, P.dark);
+  mountPx(c, 19, 30, 2, 3, P.hi2);
+  // Cuerpo y pecho
+  mountPx(c, 11, 15, 18, 6, P.fur);
+  mountPx(c, 12, 20, 16, 5, P.fur);
+  mountPx(c, 15, 24, 10, 1, P.fur);
+  mountPx(c, 15, 16, 10, 6, P.light);
+  mountPx(c, 19, 16, 2, 7, P.mid);
+  mountPx(c, 11, 15, 2, 6, P.dark);
+  mountPx(c, 27, 15, 2, 6, P.dark);
+  // Melena del pecho
+  M(13, 21, 3, 3, P.mid);
+  mountPx(c, 17, 22, 6, 3, P.hi);
+  if (saddle) {
+    // Manta a los costados (el cuello tapa el centro)
+    M(10, 15, 6, 5, G.blanket); M(10, 15, 6, 1, G.blanketLight); M(10, 19, 6, 1, G.trim); M(10, 20, 6, 1, G.blanketDark);
+    // Asiento y pomo
+    mountPx(c, 15, 11, 10, 5, G.leather);
+    mountPx(c, 15, 11, 10, 1, G.leatherLight);
+    mountPx(c, 17, 10, 6, 1, G.leather);
+    M(15, 12, 2, 3, G.leatherDark);
+    // Estribos
+    M(10, 21, 2, 5, G.leatherDark);
+    M(10, 26, 4, 2, G.metal); M(10, 28, 4, 1, G.metalDark);
+  }
+  // Cuello
+  mountPx(c, 15, 10, 10, 7, P.fur);
+  mountPx(c, 16, 11, 8, 5, P.light);
+  mountPx(c, 15, 11, 1, 6, P.dark);
+  mountPx(c, 24, 11, 1, 6, P.dark);
+  // Cabeza
+  mountPx(c, 13, 3, 14, 8, P.fur);
+  mountPx(c, 15, 4, 10, 2, P.light);
+  // Mejillas erizadas
+  M(11, 8, 3, 5, P.mid);
+  M(10, 10, 2, 3, P.dark);
+  // Orejas
+  M(12, 0, 3, 5, P.fur); M(13, 1, 1, 2, P.dark);
+  // Hocico
+  mountPx(c, 16, 9, 8, 5, P.hi2);
+  mountPx(c, 17, 8, 6, 3, P.mid);
+  mountPx(c, 19, 11, 2, 2, P.nose);
+  mountPx(c, 16, 13, 8, 1, P.dark);
+  // Colmillos
+  mountPx(c, 16, 12, 1, 2, P.fang);
+  mountPx(c, 23, 12, 1, 2, P.fang);
+  mountPxOutline(c, P.outline);
+  // Ojos, nariz y pelo
+  M(14, 6, 3, 1, P.dark);
+  M(14, 7, 2, 2, P.deep);
+  mountPx(c, 14, 7, 1, 1, P.eye);
+  mountPx(c, 25, 7, 1, 1, P.eye);
+  mountPx(c, 19, 11, 2, 1, P.nose);
+  mountPx(c, 19, 3, 2, 3, P.hi);
+  M(11, 9, 2, 2, P.hi);
+  M(10, 11, 1, 2, P.mid);
+  // Pecho y patas: mechones claros
+  mountPx(c, 16, 18, 2, 4, P.hi2);
+  mountPx(c, 22, 18, 2, 4, P.hi2);
+  mountPx(c, 19, 19, 2, 3, P.hi);
+  M(14, 26, 1, 4, P.mid);
+  M(12, 36, 2, 1, P.hi);
+  if (saddle) M(11, 27, 1, 1, '#f1f5f9');
+}
+
+function blackwolfMountN(c, step, saddle) {
+  const P = BLACKWOLF_MOUNT_PAL, G = MOUNT_GEAR;
+  const M = (x, y, w, h, col) => { mountPx(c, x, y, w, h, col); mountPx(c, 40 - x - w, y, w, h, col); };
+  // Patas traseras visibles
+  if (step === 0) {
+    M(13, 24, 3, 12, P.fur); M(13, 24, 1, 11, P.light); M(12, 36, 5, 2, P.deep);
+  } else {
+    mountPx(c, 13, 24, 3, 12, P.fur); mountPx(c, 13, 24, 1, 11, P.light); mountPx(c, 12, 36, 5, 2, P.deep);
+    mountPx(c, 24, 24, 3, 9, P.fur); mountPx(c, 26, 24, 1, 9, P.light); mountPx(c, 23, 33, 5, 2, P.deep);
+  }
+  // Grupa redonda y muslos
+  mountPx(c, 12, 15, 16, 6, P.fur);
+  mountPx(c, 13, 21, 14, 3, P.fur);
+  mountPx(c, 15, 24, 10, 1, P.fur);
+  mountPx(c, 15, 15, 10, 2, P.light);
+  mountPx(c, 16, 17, 8, 4, P.light);
+  mountPx(c, 12, 17, 2, 4, P.dark);
+  mountPx(c, 26, 17, 2, 4, P.dark);
+  mountPx(c, 19, 19, 2, 5, P.dark);
+  // Lomo y nuca de espaldas
+  mountPx(c, 16, 9, 8, 7, P.fur);
+  mountPx(c, 16, 9, 8, 1, P.light);
+  // Cabeza de espaldas, orejas y melena
+  mountPx(c, 15, 3, 10, 7, P.mid);
+  mountPx(c, 17, 2, 6, 2, P.mid);
+  M(13, 0, 3, 5, P.fur); M(14, 1, 1, 2, P.dark);
+  mountPx(c, 18, 3, 4, 4, P.light);
+  mountPx(c, 19, 2, 2, 3, P.hi);
+  // Melena del cuello
+  mountPx(c, 15, 9, 2, 3, P.dark);
+  mountPx(c, 23, 9, 2, 3, P.dark);
+  // Cola tupida
+  mountPx(c, 17, 14, 6, 10, P.mid);
+  mountPx(c, 16, 17, 8, 7, P.fur);
+  mountPx(c, 18, 15, 2, 8, P.light);
+  mountPx(c, 16, 22, 1, 4, P.dark);
+  mountPx(c, 23, 22, 1, 4, P.dark);
+  mountPx(c, 18, 24, 4, 4, P.hi2);
+  mountPx(c, 19, 27, 2, 3, P.pale);
+  if (saddle) {
+    // Manta a los costados
+    M(10, 15, 6, 5, G.blanket); M(10, 15, 6, 1, G.blanketLight); M(10, 19, 6, 1, G.trim); M(10, 20, 6, 1, G.blanketDark);
+    // Asiento y borrén trasero
+    mountPx(c, 15, 11, 10, 5, G.leather);
+    mountPx(c, 15, 11, 10, 1, G.leatherLight);
+    mountPx(c, 16, 10, 8, 1, G.leather);
+    mountPx(c, 19, 12, 2, 3, G.leatherDark);
+    // Estribos
+    M(10, 21, 2, 5, G.leatherDark);
+    M(10, 26, 4, 2, G.metal); M(10, 28, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  if (saddle) M(11, 27, 1, 1, '#f1f5f9');
+  // Mechones del lomo y la cola
+  mountPx(c, 17, 16, 2, 2, P.hi);
+  mountPx(c, 21, 17, 2, 1, P.hi2);
+  mountPx(c, 14, 26, 1, 4, P.hi);
+  mountPx(c, 25, 26, 1, 4, P.hi);
+}
+
+/* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
 const MOUNT_DRAWERS = {
@@ -21624,9 +22183,14 @@ const MOUNT_DRAWERS = {
     E: [drawMountCuellilargoE, (c) => drawMountCuellilargoE(c, 1)],
     S: [drawMountCuellilargoS, (c) => drawMountCuellilargoS(c, 1)],
     N: [drawMountCuellilargoN, (c) => drawMountCuellilargoN(c, 1)]
+  },
+  mount_blackwolf: {
+    E: [(c) => blackwolfMountE(c, 0, true), (c) => blackwolfMountE(c, 1, true)],
+    S: [(c) => blackwolfMountS(c, 0, true), (c) => blackwolfMountS(c, 1, true)],
+    N: [(c) => blackwolfMountN(c, 0, true), (c) => blackwolfMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -32743,7 +33307,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
@@ -37324,7 +37888,7 @@ function openNpcModal(npc, feedback = null) {
     const active = getActiveMount(state);
     const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
-    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro.`;
     actions = [
       {
         label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
@@ -37335,6 +37899,7 @@ function openNpcModal(npc, feedback = null) {
       ...(active && active.where === 'out' ? [{
         label: `🐎 Montar a ${active.name} ahora`,
         run: () => {
+          if (isMountSpooked(active)) return { ok: false, msg: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo.` };
           const rc = canRideHere(state, getActiveLayout());
           if (!rc.ok) return { ok: false, msg: rc.reason };
           state.mounts.riding = true;
@@ -37371,7 +37936,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto) o a una araña gigante (bosques oscuros y cuevas) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) o a un lobo negro (claro escondido de la taiga, junto al Lago Negro) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -37654,6 +38219,9 @@ function getMountContextAction(townLayout = null) {
     const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
     if (d <= 1.9) {
       const rc = canRideHere(state, townLayout);
+      if (isMountSpooked(active)) {
+        return { kind: 'mount', mount: active, icon: '🐺', title: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo` };
+      }
       return { kind: 'mount', mount: active, icon: '🐎', title: rc.ok ? `Montar a ${active.name}` : rc.reason };
     }
   }
@@ -37679,6 +38247,12 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'mount') {
+    if (isMountSpooked(act.mount)) {
+      const msg = `🐺 ${act.mount.name} está agitado: esperá ${spookSecondsLeft(act.mount)} s para volver a montarlo.`;
+      addLog(msg, 'warn');
+      showToast(msg);
+      return;
+    }
     const rc = canRideHere(state, townLayout);
     if (!rc.ok) {
       addLog(rc.reason + '.', 'warn');
@@ -38514,7 +39088,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -38609,7 +39183,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -38633,7 +39207,7 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
@@ -38664,8 +39238,9 @@ function renderMountModal() {
     }
     if (m.where === 'out') {
       const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
-      const canMount = rc.ok && d <= 3.5;
-      const why = !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
+      const spooked = isMountSpooked(m);
+      const canMount = rc.ok && d <= 3.5 && !spooked;
+      const why = spooked ? `${m.name} está agitado: esperá ${spookSecondsLeft(m)} s para volver a montarlo` : !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
       btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
@@ -38697,6 +39272,12 @@ function renderMountModal() {
     }
     if (isSwimMount(m)) {
       storeNote += `<div class="mount-meta">🌊 Nada en cualquier agua: lagos, mar abierto y océano (×${getMountFactorFor(m, true).toFixed(2)}), y sale a la orilla donde quieras. En tierra se arrastra (×${getMountFactorFor(m, false).toFixed(2)}): conviene bajarse. Para viajar lejos y rápido sigue estando el barco.</div>`;
+    }
+    if (m.kind === 'blackwolf') {
+      storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
+      if (isMountSpooked(m)) {
+        storeNote += `<div class="mount-meta">⏳ Agitado ahora mismo: faltan ${spookSecondsLeft(m)} s para poder montarlo de nuevo.</div>`;
+      }
     }
     return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : m.where === 'den' ? 'is-den' : m.where === 'laguna' ? 'is-laguna' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
@@ -39317,12 +39898,15 @@ function updateZonePill() {
     if (zone.lakeId && zone.lakeTagline) {
       addLog(`🏞️ Llegaste a ${zone.label}. ${zone.lakeTagline}`, 'info');
       showToast(`🏞️ ${zone.label}`);
+    } else if (zone.gladeId && zone.gladeTagline) {
+      addLog(`🐺 Llegaste al ${zone.label}. ${zone.gladeTagline}`, 'info');
+      showToast(`🐺 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -40148,6 +40732,22 @@ function stepAlongAutoGoal(goalTx, goalTy, goalKey) {
 }
 
 /** Respawn en el templo tras caer en combate o por veneno (cura el veneno al despertar). */
+// Lobo negro (y cualquier montura con spooksWhenHurt): si recibe daño estando montado,
+// se encabrita, te obliga a bajar y queda agitado unos segundos sin dejarse montar.
+function spookRidingMountOnHurt() {
+  if (state.viewMode !== 'local' || !state.mounts || !state.mounts.riding) return false;
+  const m = getActiveMount(state);
+  if (!m) return false;
+  const spec = MOUNT_SPECS[m.kind];
+  if (!spec || !spec.spooksWhenHurt) return false;
+  dismountActiveMount(getActiveLayout());
+  spookMount(m);
+  const secs = spookSecondsLeft(m);
+  spawnFloatingText('🐺 ¡Se encabritó!', '#fca5a5', { combat: true });
+  addLog(`🐺 ${m.name} recibió el golpe, se encabritó y te obligó a bajar. Queda agitado ${secs} s: esperá para volver a montarlo.`, 'warn');
+  showToast(`🐺 ¡${m.name} se encabritó! Te bajó · agitado ${secs} s`);
+  return true;
+}
 function handlePlayerDeath(reason = 'combate') {
   // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
   const rp = state.player.respawnPoint;
@@ -40344,6 +40944,7 @@ function tick(now) {
           spawnFloatingText(`-${netAoe} 🔥`, '#fb923c', { combat: true });
           addLog(`🔥 ${hit.name} te alcanzó con su ${hit.spell} (-${netAoe} ❤️).`, 'warn');
           faunaMoved = true;
+          if (state.player.hp > 0) spookRidingMountOnHurt();
           if (state.player.hp <= 0) {
             handlePlayerDeath('aliento');
             break;
@@ -40370,6 +40971,7 @@ function tick(now) {
         spawnFloatingText(`-${netDmg} ❤️`, '#ef4444', { combat: true });
         addLog(`${fRes.attackerName} te atacó (-${netDmg} ❤️).`, 'warn');
         faunaMoved = true;
+        if (state.player.hp > 0) spookRidingMountOnHurt();
         // Veneno del atacante (serpiente / araña / escorpión): una tirada por mordisco, sin acumularse.
         if (fRes.attackerPoison && state.player.hp > 0) {
           const pDef = POISONS[fRes.attackerPoison];
@@ -40409,6 +41011,7 @@ function tick(now) {
           spawnFloatingText(`-${pEvent.dmg} 🧪`, '#4ade80', { combat: true });
           addLog(`🧪 ${pEvent.name}: -${pEvent.dmg} ❤️ (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'warn');
           faunaMoved = true;
+          if (state.player.hp > 0) spookRidingMountOnHurt();
           if (state.player.hp <= 0) {
             handlePlayerDeath('veneno');
           }

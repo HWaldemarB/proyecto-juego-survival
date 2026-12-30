@@ -6,6 +6,7 @@ import { ZONE_MAX_LEVEL, getOrcCampChance, getOrcCampRoster, getSpeciesLevel, ge
 import { tickCreaturePoison } from './poison.js';
 import { ENDGAME_ZONES } from './endgame.js';
 import { LAKE_EXPEDITION_LANDING } from './seaRoutes.js';
+import { WOLF_GLADE, WOLF_GLADE_PACK, getWolfGladeZoneAt, isInWolfGlade } from './wolfglade.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -283,9 +284,21 @@ export const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'piel_lobo', qty: 2, chance: 0.9 },
-      { id: 'colmillo', qty: 2, chance: 0.85 }
+      { id: 'colmillo', qty: 2, chance: 0.85 },
+      { id: 'cria_lobo_negro', qty: 1, chance: 0.13 }
     ],
-    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional']
+    biomes: ['Bosque Templado', 'Taiga Boreal', 'Estepa Fría', 'Alta Montaña', 'Bosque Estacional'],
+    // Montura especial: el más rápido en tierra (×1.85), no herbívoro (va al criadero).
+    // Se doma igual que la araña: lazo de cuero + montura de cuero, con compasión.
+    capturable: {
+      mount: 'blackwolf',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.3,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
   },
   bear: {
     id: 'fa_oso',
@@ -940,6 +953,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   const sp = FAUNA_SPECIES[speciesKey];
   if (!sp || !tile) return false;
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
+  if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -950,6 +964,29 @@ function isTileValidForSpecies(tile, speciesKey) {
   // 0.64: incluye los pases de montaña caminables (la sierra de Forja Alta queda en 0.52–0.64),
   // así las cabras y la fauna de farmeo de la montaña tienen dónde aparecer.
   return onLand && tile.elev <= 0.64 && tile.walkable && !tile.isRiver && !tile.isLake && tile.feature !== 'rock';
+}
+
+/* ---------------------------------------------------------------------------
+ * Lobo negro: vive SOLO en el Claro del Lobo Negro (wolfglade.js), el pasto
+ * escondido en la taiga junto al Lago Negro. No aparece en ningún pueblo, ni
+ * en los bosques de Lórien, ni en la montaña, ni en los lagos del noreste.
+ * ------------------------------------------------------------------------- */
+const wolfGladeSpotCache = new Map();
+
+/** ¿Tile válido para un lobo negro salvaje? Sólo el pasto del claro. */
+export function isWolfGladeSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = wolfGladeSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInWolfGlade(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Taiga Boreal';
+  }
+  if (wolfGladeSpotCache.size > 4000) wolfGladeSpotCache.clear();
+  wolfGladeSpotCache.set(key, ok);
+  return ok;
 }
 
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -1100,6 +1137,9 @@ function seedChunk(cx, cy, origin) {
 
     // Ni un bicho salvaje nace dentro del casco de un pueblo (ahí manda la guardia, no la fauna).
     if (townLayoutAtTile(origin, tx, ty)) continue;
+    // El Claro del Lobo Negro tiene su propia manada fija (seedWolfGlade): ahí no sale
+    // ninguna otra criatura, así el claro es sólo de los lobos negros.
+    if (getWolfGladeZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -1225,12 +1265,52 @@ function seedChunk(cx, cy, origin) {
   // Cuellilargos del lago: sólo en el sistema de lagos del noreste.
   seedLakeCuellilargos(cx, cy, origin, list);
 
+  // Manada del Claro del Lobo Negro: cuatro puestos fijos (siempre los mismos).
+  seedWolfGlade(cx, cy, origin, list);
+
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
     faunaChunks.delete(firstKey);
   }
   faunaChunks.set(key, list);
   return list;
+}
+
+/**
+ * Manada del Claro del Lobo Negro. Se llama en todos los chunks (es barato: primero
+ * descarta por distancia) y sólo siembra los puestos fijos de WOLF_GLADE_PACK que
+ * caen en este chunk. Los lobos negros son siempre los mismos: mismo id (por
+ * coordenada) y mismo puesto, así el guardado y el respawn se comportan igual
+ * que con el resto de la fauna.
+ */
+function seedWolfGlade(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  if (!getWolfGladeZoneAt(center.lat, center.lon)) return;
+  const dLon = ((WOLF_GLADE.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((WOLF_GLADE.lat - origin.lat) * 111320) / TILE_METERS);
+  WOLF_GLADE_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isWolfGladeSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `wgl_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('wolf_black', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
 }
 
 export function getVisibleFauna(origin, playerX, playerY, townLayout = null) {

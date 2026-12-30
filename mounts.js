@@ -79,8 +79,43 @@ export const MOUNT_SPECS = {
     aquatic: true,
     fem: false,
     desc: 'Criatura mansa de los lagos profundos: cuello largo, caparazón redondo donde te subís y aletas de remo. Domada con lazo de cuero, nada rápido en lagos y mar abierto (×1.90) y en tierra se arrastra (×0.85). Vive en la laguna.'
+  },
+  blackwolf: {
+    kind: 'blackwolf',
+    name: 'Lobo negro',
+    sprite: 'mount_blackwolf',
+    // El más rápido en tierra (×1.85). No herbívoro: va al criadero.
+    // Particularidad: si lo lastiman mientras lo montás, se encabrita, te obliga a
+    // bajar y queda agitado unos segundos (no se lo puede volver a montar ya mismo).
+    speedMult: 0.5405,
+    price: 0,
+    herbivore: false,
+    spooksWhenHurt: true,
+    desc: 'Lobo negro del claro escondido de la taiga, domado con lazo de cuero. El más rápido en tierra (×1.85) y el más arisco: si lo lastiman mientras lo montás, se encabrita y te obliga a bajar. Vive en el criadero.'
   }
 };
+
+/* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
+export const BLACKWOLF_SPOOK_MS = 20000;
+
+/* ¿La montura está agitada (no se deja montar por unos segundos)? */
+export function isMountSpooked(m, nowMs = Date.now()) {
+  const spec = m && MOUNT_SPECS[m.kind];
+  return Boolean(spec && spec.spooksWhenHurt && Number.isFinite(m.spookUntil) && m.spookUntil > nowMs);
+}
+
+/* Deja la montura agitada por BLACKWOLF_SPOOK_MS a partir de ahora. */
+export function spookMount(m, nowMs = Date.now()) {
+  if (!m || !MOUNT_SPECS[m.kind]) return 0;
+  m.spookUntil = nowMs + BLACKWOLF_SPOOK_MS;
+  return BLACKWOLF_SPOOK_MS;
+}
+
+/* Segundos que le quedan de agitada (0 si no lo está). */
+export function spookSecondsLeft(m, nowMs = Date.now()) {
+  if (!isMountSpooked(m, nowMs)) return 0;
+  return Math.ceil((m.spookUntil - nowMs) / 1000);
+}
 
 /* Mejoras de montura: se instalan en la caballeriza y consumen el ítem fabricado. */
 export const MOUNT_UPGRADES = {
@@ -612,11 +647,19 @@ export function mountStatusText(state, onWater = false) {
   }
   if (state.mounts.riding) {
     const f = getMountSpeedFactor(state, onWater);
+    if (isMountSpooked(active)) {
+      const s = spookSecondsLeft(active);
+      return { state: 'riding', mount: active, text: `🐺 ${active.name} · agitado ${s} s · tocá para desmontar`, spooked: true };
+    }
     if (isSwimMount(active)) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
+  }
+  if (isMountSpooked(active)) {
+    const s = spookSecondsLeft(active);
+    return { state: 'out', mount: active, spooked: true, text: `🐺 ${active.name} agitado · esperá ${s} s para montarlo` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }

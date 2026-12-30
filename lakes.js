@@ -116,7 +116,7 @@ export const NAMED_LAKES = [
     region: 'Krag-Mor',
     biome: 'Estepa Fría',
     tagline: 'Una laguna fría y oscura en la estepa, donde bajan los cuervos y los lobos negros.',
-    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    roster: ['heron', 'fish', 'scorpion'],
     fish: { trucha: 20, carpa: 14, lucio: 8, bagre: 6, esturion: 0.8 }
   },
   {
@@ -129,7 +129,7 @@ export const NAMED_LAKES = [
     region: 'Colmillo Gris',
     biome: 'Estepa Fría',
     tagline: 'El viento peina el agua todo el día; en invierno, la orilla amanece blanca.',
-    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    roster: ['heron', 'fish', 'scorpion'],
     fish: { trucha: 20, carpa: 12, lucio: 8, salmon: 6, esturion: 0.7 }
   },
   {
@@ -168,7 +168,7 @@ export const NAMED_LAKES = [
     region: 'Yunque Oscuro',
     biome: 'Taiga Boreal',
     tagline: 'Aguas negras y profundas en la taiga, donde los salmones suben a desovar.',
-    roster: ['heron', 'fish', 'wolf', 'spider', 'wolf_black'],
+    roster: ['heron', 'fish', 'wolf', 'spider'],
     fish: { trucha: 16, carpa: 10, lucio: 10, salmon: 8, salmon_real: 4, esturion: 0.7 }
   }
 ];

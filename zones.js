@@ -2,14 +2,16 @@ import { TILE_METERS } from './config.js';
 import { haversineKm, metersToLatLon } from './coords.js';
 import { sampleLocalTile } from './worldGen.js';
 import { getNamedLakeZoneAt } from './lakes.js';
+import { getWolfGladeZoneAt } from './wolfglade.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
  * En este RPG cada criatura vale siempre lo mismo (un lobo gris es Nv.5 en
  * cualquier parte del mapa, como en Tibia). Lo que cambia al viajar es QUÉ
  * especies aparecen en cada región: cerca de Puerto Alba viven bichos Nv.1–3,
- * en los bosques de Lórien aparecen lobos, arañas y lobos negros, en la
- * montaña de Forja Alta osos y escorpiones, y en Krag-Mor los orcos.
+ * en los bosques de Lórien aparecen lobos y arañas, en la montaña de Forja
+ * Alta osos y escorpiones, y en Krag-Mor los orcos. El lobo negro (Nv.10) es
+ * la excepción: vive sólo en el Claro del Lobo Negro, junto al Lago Negro.
  *
  * Alrededor de cada asentamiento hay tres anillos medidos en tiles:
  *   Campiña  (0–40 tiles)  → el campo de farmeo seguro pegado al pueblo
@@ -127,23 +129,23 @@ export const ZONE_BANDS = {
     icon: '🌲',
     rosters: [
       ['deer', 'boar', 'wolf', 'spider'],
-      ['wolf', 'spider', 'wolf_black'],
-      ['wolf_black', 'bear', 'spider']
+      ['wolf', 'spider'],
+      ['bear', 'spider']
     ]
   },
   dwarves_town: {
     icon: '⛰️',
     rosters: [
       ['goat', 'wolf', 'spider'],
-      ['spider', 'wolf_black', 'bear'],
+      ['spider', 'bear'],
       ['bear', 'scorpion', 'orc_scout']
     ]
   },
   orcs_town: {
     icon: '🪓',
     rosters: [
-      ['wolf_black', 'orc_scout'],
-      ['orc_scout', 'wolf_black', 'bear'],
+      ['orc_scout'],
+      ['orc_scout', 'bear'],
       ['orc_warrior', 'orc_scout', 'bear']
     ]
   },
@@ -152,29 +154,29 @@ export const ZONE_BANDS = {
     rosters: [
       ['deer', 'heron', 'boar', 'snake', 'wolf_thin'],
       ['boar', 'wolf_thin', 'wolf', 'gator'],
-      ['wolf', 'spider', 'wolf_black']
+      ['wolf', 'spider']
     ]
   },
   elves_village: {
     icon: '🍃',
     rosters: [
       ['deer', 'boar', 'wolf', 'spider'],
-      ['wolf', 'spider', 'wolf_black'],
-      ['wolf_black', 'bear', 'spider']
+      ['wolf', 'spider'],
+      ['bear', 'spider']
     ]
   },
   dwarves_village: {
     icon: '⛏️',
     rosters: [
       ['goat', 'wolf', 'spider'],
-      ['wolf_black', 'bear', 'spider'],
+      ['bear', 'spider'],
       ['bear', 'scorpion']
     ]
   },
   orcs_camp: {
     icon: '🏕️',
     rosters: [
-      ['orc_scout', 'wolf_black'],
+      ['orc_scout'],
       ['orc_scout', 'orc_warrior', 'bear'],
       ['orc_warrior', 'orc_scout', 'scorpion']
     ]
@@ -183,8 +185,8 @@ export const ZONE_BANDS = {
     icon: '🌵',
     rosters: [
       ['wolf', 'spider', 'boar', 'wolf_thin'],
-      ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
-      ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
+      ['bear', 'spider', 'scorpion', 'wolf'],
+      ['bear', 'scorpion', 'orc_scout', 'orc_warrior']
     ]
   },
   /* Lagos del noreste: agua dulce mansa, sin bichos de nivel alto en la orilla.
@@ -193,6 +195,14 @@ export const ZONE_BANDS = {
     icon: '💧',
     rosters: [
       ['heron', 'crab', 'fish', 'snake', 'deer', 'cuellilargo']
+    ]
+  },
+  /* Claro del Lobo Negro: el único lugar del mundo con lobos negros salvajes.
+     La lista sale de la definición del claro (wolfglade.js). */
+  glade: {
+    icon: '🐺',
+    rosters: [
+      ['wolf_black']
     ]
   }
 };
@@ -260,12 +270,24 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     settlement: settlement || null,
     distKm: Number.isFinite(distKm) ? distKm : null,
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
-    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {})
+    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
+    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {})
   };
 }
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 export function getZoneAt(lat, lon) {
+  const glade = getWolfGladeZoneAt(lat, lon);
+  if (glade) {
+    return buildZone('glade', 0, null, Infinity, Infinity, {
+      key: `glade:${glade.id}:0`,
+      label: glade.name,
+      icon: glade.icon || '🐺',
+      roster: glade.roster,
+      gladeId: glade.id,
+      gladeTagline: glade.tagline
+    });
+  }
   const namedLake = getNamedLakeZoneAt(lat, lon);
   if (namedLake) {
     return buildZone('lake', 0, null, Infinity, Infinity, {

@@ -5,6 +5,7 @@ import { getHydrology } from './hydrology.js';
 import { classifyBiome } from './biomes.js';
 import { wrapLon } from './coords.js';
 import { getNamedLakeFeature } from './lakes.js';
+import { getWolfGladeFeature, wolfGladeTuft } from './wolfglade.js';
 
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
@@ -193,6 +194,23 @@ export function sampleLocalTile(lat, lon) {
     } else if (base.elev > 0 && !base.isAnomaly && !base.isRiver) {
       walkable = true;
       feature = named.reeds ? 'reeds' : 'none';
+    }
+  }
+
+  // Claro del Lobo Negro: un pasto escondido en la taiga con un anillo de pinos
+  // y un sendero que baja a la orilla del Lago Negro. Sólo pisa tierra firme
+  // (nunca agua, río ni anomalía); afuera del claro no se toca nada.
+  const glade = getWolfGladeFeature(lat, wLon);
+  if (glade && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    walkable = true;
+    isPass = false;
+    if (glade.part === 'clearing') {
+      const h = wolfGladeTuft(gx, gy);
+      feature = h < 0.42 ? 'grass' : h > 0.95 ? 'pebble' : 'none';
+    } else if (glade.part === 'trail') {
+      feature = 'none';
+    } else {
+      feature = 'pine';
     }
   }
 

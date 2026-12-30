@@ -45,6 +45,10 @@ import {
   isSwimMount,
   describeMountSpeed,
   mountStatusText,
+  isMountSpooked,
+  spookMount,
+  spookSecondsLeft,
+  BLACKWOLF_SPOOK_MS,
   normalizeCorralMounts,
   saddleHatchling,
   sendCorralMountsToStable,
@@ -3005,7 +3009,7 @@ function openNpcModal(npc, feedback = null) {
     const active = getActiveMount(state);
     const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
-    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje y camello— se doman en el campo con señuelos.`;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro.`;
     actions = [
       {
         label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
@@ -3016,6 +3020,7 @@ function openNpcModal(npc, feedback = null) {
       ...(active && active.where === 'out' ? [{
         label: `🐎 Montar a ${active.name} ahora`,
         run: () => {
+          if (isMountSpooked(active)) return { ok: false, msg: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo.` };
           const rc = canRideHere(state, getActiveLayout());
           if (!rc.ok) return { ok: false, msg: rc.reason };
           state.mounts.riding = true;
@@ -3052,7 +3057,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto) o a una araña gigante (bosques oscuros y cuevas) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) o a un lobo negro (claro escondido de la taiga, junto al Lago Negro) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -3335,6 +3340,9 @@ function getMountContextAction(townLayout = null) {
     const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
     if (d <= 1.9) {
       const rc = canRideHere(state, townLayout);
+      if (isMountSpooked(active)) {
+        return { kind: 'mount', mount: active, icon: '🐺', title: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo` };
+      }
       return { kind: 'mount', mount: active, icon: '🐎', title: rc.ok ? `Montar a ${active.name}` : rc.reason };
     }
   }
@@ -3360,6 +3368,12 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'mount') {
+    if (isMountSpooked(act.mount)) {
+      const msg = `🐺 ${act.mount.name} está agitado: esperá ${spookSecondsLeft(act.mount)} s para volver a montarlo.`;
+      addLog(msg, 'warn');
+      showToast(msg);
+      return;
+    }
     const rc = canRideHere(state, townLayout);
     if (!rc.ok) {
       addLog(rc.reason + '.', 'warn');
@@ -4195,7 +4209,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -4290,7 +4304,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -4314,7 +4328,7 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
@@ -4345,8 +4359,9 @@ function renderMountModal() {
     }
     if (m.where === 'out') {
       const d = state.viewMode === 'local' ? Math.hypot(m.tx - state.player.x, m.ty - state.player.y) : 99;
-      const canMount = rc.ok && d <= 3.5;
-      const why = !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
+      const spooked = isMountSpooked(m);
+      const canMount = rc.ok && d <= 3.5 && !spooked;
+      const why = spooked ? `${m.name} está agitado: esperá ${spookSecondsLeft(m)} s para volver a montarlo` : !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
       btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
@@ -4378,6 +4393,12 @@ function renderMountModal() {
     }
     if (isSwimMount(m)) {
       storeNote += `<div class="mount-meta">🌊 Nada en cualquier agua: lagos, mar abierto y océano (×${getMountFactorFor(m, true).toFixed(2)}), y sale a la orilla donde quieras. En tierra se arrastra (×${getMountFactorFor(m, false).toFixed(2)}): conviene bajarse. Para viajar lejos y rápido sigue estando el barco.</div>`;
+    }
+    if (m.kind === 'blackwolf') {
+      storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
+      if (isMountSpooked(m)) {
+        storeNote += `<div class="mount-meta">⏳ Agitado ahora mismo: faltan ${spookSecondsLeft(m)} s para poder montarlo de nuevo.</div>`;
+      }
     }
     return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : m.where === 'den' ? 'is-den' : m.where === 'laguna' ? 'is-laguna' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
@@ -4998,12 +5019,15 @@ function updateZonePill() {
     if (zone.lakeId && zone.lakeTagline) {
       addLog(`🏞️ Llegaste a ${zone.label}. ${zone.lakeTagline}`, 'info');
       showToast(`🏞️ ${zone.label}`);
+    } else if (zone.gladeId && zone.gladeTagline) {
+      addLog(`🐺 Llegaste al ${zone.label}. ${zone.gladeTagline}`, 'info');
+      showToast(`🐺 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -5829,6 +5853,22 @@ function stepAlongAutoGoal(goalTx, goalTy, goalKey) {
 }
 
 /** Respawn en el templo tras caer en combate o por veneno (cura el veneno al despertar). */
+// Lobo negro (y cualquier montura con spooksWhenHurt): si recibe daño estando montado,
+// se encabrita, te obliga a bajar y queda agitado unos segundos sin dejarse montar.
+function spookRidingMountOnHurt() {
+  if (state.viewMode !== 'local' || !state.mounts || !state.mounts.riding) return false;
+  const m = getActiveMount(state);
+  if (!m) return false;
+  const spec = MOUNT_SPECS[m.kind];
+  if (!spec || !spec.spooksWhenHurt) return false;
+  dismountActiveMount(getActiveLayout());
+  spookMount(m);
+  const secs = spookSecondsLeft(m);
+  spawnFloatingText('🐺 ¡Se encabritó!', '#fca5a5', { combat: true });
+  addLog(`🐺 ${m.name} recibió el golpe, se encabritó y te obligó a bajar. Queda agitado ${secs} s: esperá para volver a montarlo.`, 'warn');
+  showToast(`🐺 ¡${m.name} se encabritó! Te bajó · agitado ${secs} s`);
+  return true;
+}
 function handlePlayerDeath(reason = 'combate') {
   // Nota: el respawn cambia de sector; el cadáver del jugador queda para una pasada futura
   const rp = state.player.respawnPoint;
@@ -6025,6 +6065,7 @@ function tick(now) {
           spawnFloatingText(`-${netAoe} 🔥`, '#fb923c', { combat: true });
           addLog(`🔥 ${hit.name} te alcanzó con su ${hit.spell} (-${netAoe} ❤️).`, 'warn');
           faunaMoved = true;
+          if (state.player.hp > 0) spookRidingMountOnHurt();
           if (state.player.hp <= 0) {
             handlePlayerDeath('aliento');
             break;
@@ -6051,6 +6092,7 @@ function tick(now) {
         spawnFloatingText(`-${netDmg} ❤️`, '#ef4444', { combat: true });
         addLog(`${fRes.attackerName} te atacó (-${netDmg} ❤️).`, 'warn');
         faunaMoved = true;
+        if (state.player.hp > 0) spookRidingMountOnHurt();
         // Veneno del atacante (serpiente / araña / escorpión): una tirada por mordisco, sin acumularse.
         if (fRes.attackerPoison && state.player.hp > 0) {
           const pDef = POISONS[fRes.attackerPoison];
@@ -6090,6 +6132,7 @@ function tick(now) {
           spawnFloatingText(`-${pEvent.dmg} 🧪`, '#4ade80', { combat: true });
           addLog(`🧪 ${pEvent.name}: -${pEvent.dmg} ❤️ (quedan ${Math.max(1, Math.ceil(pEvent.remainingMs / 1000))} s).`, 'warn');
           faunaMoved = true;
+          if (state.player.hp > 0) spookRidingMountOnHurt();
           if (state.player.hp <= 0) {
             handlePlayerDeath('veneno');
           }
