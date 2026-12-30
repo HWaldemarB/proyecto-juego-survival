@@ -1,6 +1,7 @@
 import { TILE_METERS } from './config.js';
 import { haversineKm, metersToLatLon } from './coords.js';
 import { sampleLocalTile } from './worldGen.js';
+import { getNamedLakeZoneAt } from './lakes.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
@@ -234,21 +235,23 @@ export function getOrcCampRoster(zone) {
   return list && list.length ? list : null;
 }
 
-function buildZone(bandKey, ring, settlement, distKm, distTiles) {
+function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
   const band = ZONE_BANDS[bandKey] || ZONE_BANDS.wild;
-  const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
+  const roster = (extra && extra.roster && extra.roster.length ? extra.roster : null)
+    || (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
   const [lo, hi] = rosterRange(roster);
   const isWild = bandKey === 'wild';
-  const label = bandKey === 'lake'
-    ? LAKE_ZONE_LABEL
-    : isWild
-      ? ZONE_WILD_NAMES[ring]
-      : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  const label = (extra && extra.label)
+    || (bandKey === 'lake'
+      ? LAKE_ZONE_LABEL
+      : isWild
+        ? ZONE_WILD_NAMES[ring]
+        : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`);
   return {
-    key: bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    key: (extra && extra.key) || (bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`),
     bandKey,
     isWild,
-    icon: band.icon,
+    icon: (extra && extra.icon) || band.icon,
     label,
     ring,
     lo,
@@ -256,12 +259,25 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
     roster,
     settlement: settlement || null,
     distKm: Number.isFinite(distKm) ? distKm : null,
-    distTiles: Number.isFinite(distTiles) ? distTiles : null
+    distTiles: Number.isFinite(distTiles) ? distTiles : null,
+    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {})
   };
 }
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 export function getZoneAt(lat, lon) {
+  const namedLake = getNamedLakeZoneAt(lat, lon);
+  if (namedLake) {
+    return buildZone('lake', 0, null, Infinity, Infinity, {
+      key: `lake:${namedLake.id}:0`,
+      label: namedLake.name,
+      icon: namedLake.icon || '🏞️',
+      roster: namedLake.roster,
+      lakeId: namedLake.id,
+      lakeTagline: namedLake.tagline,
+      lakeArticle: namedLake.article
+    });
+  }
   if (isLakeBasinAt(lat, lon)) return buildZone('lake', 0, null, Infinity, Infinity);
   const settlements = (settlementsProvider && settlementsProvider()) || [];
   let best = null;

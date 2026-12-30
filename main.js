@@ -53,6 +53,7 @@ import {
   storeActiveMount
 } from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
+import { getNamedLakePhrase } from './lakes.js';
 import {
   BASE_CHEST_SLOTS,
   BASE_CHEST_STACK,
@@ -4928,7 +4929,7 @@ function updateActionFab(currTile) {
     ? (node.depleted
       ? 'Punto de pesca agotado (regenera en 6 h de juego)'
       : rodDef
-        ? `Pescar en ${FISHING_WATER_PHRASES[getFishingWaterType(target)] || 'el agua'} con ${rodName} · ${node.usesLeft} intento${node.usesLeft === 1 ? '' : 's'} en este punto${rodDef.alcance >= 2 ? ' · alcance 2' : ''}`
+        ? `Pescar en ${getNamedLakePhrase(target && target.namedLake) || FISHING_WATER_PHRASES[getFishingWaterType(target)] || 'el agua'} con ${rodName} · ${node.usesLeft} intento${node.usesLeft === 1 ? '' : 's'} en este punto${rodDef.alcance >= 2 ? ' · alcance 2' : ''}`
         : 'Necesitás una caña de pescar (Tomás, muelle de Puerto Alba)')
     : (node.depleted ? 'Recurso agotado' : 'Recolectar recurso');
   fab.setAttribute('aria-label', fab.title);
@@ -4994,11 +4995,15 @@ function updateZonePill() {
     const prevKey = lastZoneKey;
     lastZoneKey = zone.key;
     const nowMs = performance.now();
+    if (zone.lakeId && zone.lakeTagline) {
+      addLog(`🏞️ Llegaste a ${zone.label}. ${zone.lakeTagline}`, 'info');
+      showToast(`🏞️ ${zone.label}`);
+    }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }

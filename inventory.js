@@ -131,6 +131,12 @@ export const ITEMS = {
   pez_hielo: { id: 'pez_hielo', name: 'Pez de Hielo', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 24, desc: 'Pez pálido que sólo pica en la banquisa.', sellPrice: 30 },
   esturion: { id: 'esturion', name: 'Esturión Ancestral', icon: '🐋', category: 'consumable', healHp: 36, feedHunger: 32, desc: 'Esturión enorme de río y lago: pieza codiciada.', sellPrice: 80 },
   pez_luna: { id: 'pez_luna', name: 'Pez Luna', icon: '🌕', category: 'consumable', healHp: 38, feedHunger: 32, desc: 'Pez luna gigante de mar abierto: la captura más rara.', sellPrice: 90 },
+  /* Peces exclusivos de las lagunas y lagos con nombre (cada uno pica sólo en su lago) */
+  mojarra_plateada: { id: 'mojarra_plateada', name: 'Mojarra Plateada', icon: '🐟', category: 'consumable', healHp: 16, feedHunger: 18, desc: 'Mojarra chica y plateada de las lagunas de juncos. Pica todo el año en la Laguna del Juncal.', sellPrice: 6 },
+  trucha_arcoiris: { id: 'trucha_arcoiris', name: 'Trucha Arcoíris', icon: '🐠', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Trucha de lomo pintado de las lagunas de altura. Sólo pica en la Laguna del Cóndor.', sellPrice: 32 },
+  salmon_real: { id: 'salmon_real', name: 'Salmón Real', icon: '🐠', category: 'consumable', healHp: 28, feedHunger: 28, desc: 'Salmón grande de la taiga, de carne roja y firme. Sólo sube al Lago Negro.', sellPrice: 20 },
+  dorado_real: { id: 'dorado_real', name: 'Dorado Real', icon: '🐠', category: 'consumable', healHp: 32, feedHunger: 30, desc: 'El rey de las aguas dulces: un dorado enorme que sólo pica en el Lago del Dorado.', sellPrice: 42 },
+  pez_fantasma: { id: 'pez_fantasma', name: 'Pez Fantasma', icon: '👻', category: 'consumable', healHp: 40, feedHunger: 34, desc: 'Pez pálido y traslúcido que sólo aparece en el Lago Espejo de Lórien. Casi nadie lo vio dos veces.', sellPrice: 110 },
   sardina_asada: { id: 'sardina_asada', name: 'Sardinas a la Brasa', icon: '🍽️', category: 'consumable', healHp: 24, feedHunger: 26, sellPrice: 6 },
   trucha_asada: { id: 'trucha_asada', name: 'Trucha Asada', icon: '🍽️', category: 'consumable', healHp: 36, feedHunger: 40, sellPrice: 9 },
   carpa_asada: { id: 'carpa_asada', name: 'Carpa al Horno', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 38, sellPrice: 8 },
@@ -146,6 +152,11 @@ export const ITEMS = {
   pez_hielo_asado: { id: 'pez_hielo_asado', name: 'Pez de Hielo Asado', icon: '🍽️', category: 'consumable', healHp: 55, feedHunger: 50, sellPrice: 38 },
   esturion_asado: { id: 'esturion_asado', name: 'Esturión Ancestral Asado', icon: '🍽️', category: 'consumable', healHp: 80, feedHunger: 70, sellPrice: 95 },
   pez_luna_asado: { id: 'pez_luna_asado', name: 'Pez Luna Asado', icon: '🍽️', category: 'consumable', healHp: 85, feedHunger: 70, sellPrice: 105 },
+  mojarra_asada: { id: 'mojarra_asada', name: 'Mojarra a la Brasa', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 36, sellPrice: 9, desc: 'Mojarra dorada a la brasa (+34 ❤️ +36 🍖)' },
+  trucha_arcoiris_asada: { id: 'trucha_arcoiris_asada', name: 'Trucha Arcoíris al Horno', icon: '🍽️', category: 'consumable', healHp: 58, feedHunger: 56, sellPrice: 42, desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)' },
+  salmon_real_asado: { id: 'salmon_real_asado', name: 'Salmón Real al Horno', icon: '🍽️', category: 'consumable', healHp: 62, feedHunger: 58, sellPrice: 30, desc: 'Salmón real horneado (+62 ❤️ +58 🍖)' },
+  dorado_real_asado: { id: 'dorado_real_asado', name: 'Dorado Real a la Brasa', icon: '🍽️', category: 'consumable', healHp: 70, feedHunger: 64, sellPrice: 56, desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)' },
+  pez_fantasma_asado: { id: 'pez_fantasma_asado', name: 'Pez Fantasma al Vapor', icon: '🍽️', category: 'consumable', healHp: 92, feedHunger: 80, sellPrice: 140, desc: 'Pez fantasma cocido al vapor (+92 ❤️ +80 🍖)' },
   guiso_marinero: { id: 'guiso_marinero', name: 'Guiso Marinero de Puerto', icon: '🍲', category: 'consumable', healHp: 75, feedHunger: 70, sellPrice: 18, desc: 'Guiso espeso de pescado, hongos y juncos, receta de Tomás.' },
   alga: { id: 'alga', name: 'Alga de Río', icon: '🌿', category: 'material', desc: 'Alga enredada en el anzuelo. Se vende por poco.', sellPrice: 1 },
   botella_vieja: { id: 'botella_vieja', name: 'Botella Vieja', icon: '🍾', category: 'material', desc: 'Botella gastada que alguien tiró al agua.', sellPrice: 2 },
@@ -857,6 +868,56 @@ export const CRAFT_RECIPES = [
     cost: { pez_luna: 1, ramita: 1 }
   },
   {
+    id: 'mojarra_asada',
+    name: 'Mojarra a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Mojarra a la brasa (+34 ❤️ +36 🍖)',
+    cost: { mojarra_plateada: 1, ramita: 1 }
+  },
+  {
+    id: 'trucha_arcoiris_asada',
+    name: 'Trucha Arcoíris al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)',
+    cost: { trucha_arcoiris: 1, ramita: 1 }
+  },
+  {
+    id: 'salmon_real_asado',
+    name: 'Salmón Real al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Salmón real horneado (+62 ❤️ +58 🍖)',
+    cost: { salmon_real: 1, ramita: 1 }
+  },
+  {
+    id: 'dorado_real_asado',
+    name: 'Dorado Real a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)',
+    cost: { dorado_real: 1, ramita: 1 }
+  },
+  {
+    id: 'pez_fantasma_asado',
+    name: 'Pez Fantasma al Vapor',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pez fantasma al vapor (+92 ❤️ +80 🍖)',
+    cost: { pez_fantasma: 1, ramita: 1 }
+  },
+  {
     id: 'guiso_marinero',
     name: 'Guiso Marinero de Puerto',
     icon: '🍲',
@@ -1198,6 +1259,7 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
         perlaTxt = ' + 1 🐚 Perla del Coral';
       }
       if (player) grantTradeXp(player, 'fishing', rar.xp);
+      const whereTxt = roll.lakeName ? ` en ${roll.waterPhrase}` : '';
       return {
         ...base,
         outcome: 'fish',
@@ -1206,7 +1268,7 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
         rarity: roll.rarity,
         color: rar.color,
         floatTxt: `${def.icon} +${roll.qty} ${def.name}`,
-        msg: `🎣 ¡Pescaste ${roll.qty} ${def.icon} ${def.name}! (${rar.label}${perlaTxt}) · ${rodTxt}${usesTxt}`
+        msg: `🎣 ¡Pescaste ${roll.qty} ${def.icon} ${def.name}${whereTxt}! (${rar.label}${perlaTxt}) · ${rodTxt}${usesTxt}`
       };
     }
 

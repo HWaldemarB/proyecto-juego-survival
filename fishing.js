@@ -3,6 +3,7 @@
  * cañas con mecánicas propias, cebos opcionales y basura como resultado de reserva.
  * Los ítems (nombres, iconos, precios, recetas) viven en inventory.js; acá sólo está la lógica.
  */
+import { getNamedLakeById } from './lakes.js';
 
 export const FISHING_WATER_LABELS = {
   costa: 'Costa',
@@ -64,7 +65,14 @@ export const FISHING_SPECIES = [
   { id: 'pez_espada', rarity: 'raro', weights: { mar: 4, costa: 1 } },
   { id: 'pez_hielo', rarity: 'raro', weights: { banquisa: 4 } },
   { id: 'esturion', rarity: 'epico', weights: { rio: 0.9, lago: 0.8 } },
-  { id: 'pez_luna', rarity: 'epico', weights: { mar: 0.9, costa: 0.3 } }
+  { id: 'pez_luna', rarity: 'epico', weights: { mar: 0.9, costa: 0.3 } },
+  // Peces exclusivos de las lagunas y lagos con nombre: sin pesos generales, sólo
+  // pican donde la lista curada de lakes.js los incluye.
+  { id: 'mojarra_plateada', rarity: 'comun', weights: {} },
+  { id: 'salmon_real', rarity: 'raro', weights: {} },
+  { id: 'trucha_arcoiris', rarity: 'raro', weights: {} },
+  { id: 'dorado_real', rarity: 'epico', weights: {} },
+  { id: 'pez_fantasma', rarity: 'epico', weights: {} }
 ];
 
 /** Basura: sólo sale cuando falla la tirada de todas las especies. */
@@ -141,6 +149,8 @@ function pickWeighted(list, water, rng) {
 export function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
   const water = getFishingWaterType(tile);
   if (!water) return null;
+  // Lagos y lagunas con nombre: tienen su propia lista de peces y se anuncian con su nombre.
+  const lake = tile && tile.namedLake ? getNamedLakeById(tile.namedLake) : null;
   const rodId = getFishingRodId(inv) || 'cana_pescar';
   const rod = FISHING_RODS[rodId] || FISHING_RODS.cana_pescar;
   const baitId = getFishingBaitId(inv);
@@ -148,7 +158,13 @@ export function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
   const lvl = Math.max(1, fishingLevel || 1);
   const fallo = Math.max(0.04, Math.min(0.85, rod.fallo - Math.min(0.10, (lvl - 1) * 0.012) - (bait ? bait.fallo : 0)));
   const rareMult = rod.raros * (bait ? bait.raros : 1) * (1 + Math.min(1.2, (lvl - 1) * 0.08));
-  const base = { water, waterLabel: FISHING_WATER_LABELS[water], waterPhrase: FISHING_WATER_PHRASES[water] || FISHING_WATER_LABELS[water], rodId, baitId, fallo, rareMult };
+  const base = {
+    water,
+    waterLabel: lake ? lake.name : FISHING_WATER_LABELS[water],
+    waterPhrase: lake ? `${lake.article} ${lake.name}` : (FISHING_WATER_PHRASES[water] || FISHING_WATER_LABELS[water]),
+    ...(lake ? { lakeId: lake.id, lakeName: lake.name } : {}),
+    rodId, baitId, fallo, rareMult
+  };
 
   if (rng() < fallo) {
     if (rng() < 0.55) {
@@ -158,9 +174,20 @@ export function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
     return { ...base, outcome: 'nothing' };
   }
 
-  const pool = FISHING_SPECIES
-    .filter(s => (s.weights[water] || 0) > 0)
-    .map(s => ({ ...s, w: s.weights[water] * (s.rarity === 'comun' ? 1 : rareMult) }));
+  let pool;
+  if (lake && lake.fish) {
+    // Pesca propia del lago: los pesos salen de su lista (los comunes valen tal cual,
+    // los poco comunes/raros/épicos se multiplican por caña, cebo y nivel de Pesca).
+    pool = Object.keys(lake.fish).map(id => {
+      const sp = FISHING_SPECIES.find(s => s.id === id);
+      if (!sp || !(lake.fish[id] > 0)) return null;
+      return { ...sp, w: lake.fish[id] * (sp.rarity === 'comun' ? 1 : rareMult) };
+    }).filter(Boolean);
+  } else {
+    pool = FISHING_SPECIES
+      .filter(s => (s.weights[water] || 0) > 0)
+      .map(s => ({ ...s, w: s.weights[water] * (s.rarity === 'comun' ? 1 : rareMult) }));
+  }
   let total = 0;
   for (const s of pool) total += s.w;
   if (total <= 0) return { ...base, outcome: 'nothing' };
@@ -178,8 +205,16 @@ export function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
 }
 
 /** Tabla legible para mensajes/ayuda: especies de un agua ordenadas de común a épica. */
-export function getFishingSpeciesForWater(water) {
+export function getFishingSpeciesForWater(water, lakeId = null) {
   const order = { comun: 0, poco_comun: 1, raro: 2, epico: 3 };
+  const lake = lakeId ? getNamedLakeById(lakeId) : null;
+  if (lake && lake.fish) {
+    return Object.keys(lake.fish)
+      .map(id => FISHING_SPECIES.find(s => s.id === id))
+      .filter(Boolean)
+      .sort((a, b) => order[a.rarity] - order[b.rarity] || (lake.fish[b.id] || 0) - (lake.fish[a.id] || 0))
+      .map(s => s.id);
+  }
   return FISHING_SPECIES
     .filter(s => (s.weights[water] || 0) > 0)
     .sort((a, b) => order[a.rarity] - order[b.rarity] || b.weights[water] - a.weights[water])

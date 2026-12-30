@@ -12880,3 +12880,36 @@ export function drawSpiceBush(ctx, x, y, s) {
   ctx.fillStyle = '#facc15';
   ctx.fillRect(x + u * 7.2, y + u * 8.8, u * 1.4, u * 1.4);
 }
+// Nenúfar de las lagunas y lagos con nombre: hoja redonda con muesca flotando en el agua
+// y, en algunas, una flor rosada. seed (0..2) corre un poco la hoja para que no queden en fila.
+export function drawLilyPad(ctx, x, y, s, withBloom = false, seed = 0) {
+  const u = s / 16;
+  const cx = x + s * 0.5 + (seed - 1) * u * 1.1;
+  const cy = y + s * 0.5 + ((seed * 7) % 3 - 1) * u * 0.8;
+  const rx = u * 4.6, ry = u * 3.5;
+  // sombra suave sobre el agua
+  ctx.fillStyle = 'rgba(8, 38, 60, 0.32)';
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.45, cy + u * 0.75, rx * 1.02, ry * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+  // hoja verde con la muesca abierta hacia el este
+  ctx.fillStyle = '#2f7d4f';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0.38, Math.PI * 2 - 0.38);
+  ctx.lineTo(cx, cy);
+  ctx.closePath();
+  ctx.fill();
+  // luz de la hoja
+  ctx.fillStyle = '#57ad72';
+  ctx.beginPath(); ctx.ellipse(cx - rx * 0.3, cy - ry * 0.34, rx * 0.46, ry * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+  // nervadura central
+  ctx.fillStyle = '#236240';
+  ctx.fillRect(Math.round(cx - u * 0.35), Math.round(cy - ry * 0.55), Math.max(1, Math.round(u * 0.7)), Math.max(2, Math.round(ry * 1.05)));
+  if (withBloom) {
+    const bx = cx + u * 1.2, by = cy - u * 1.1;
+    ctx.fillStyle = '#f9a8d4';
+    ctx.beginPath(); ctx.ellipse(bx, by, u * 2.1, u * 1.7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fce7f3';
+    ctx.beginPath(); ctx.ellipse(bx - u * 0.4, by - u * 0.3, u * 1.1, u * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(Math.round(bx - u * 0.45), Math.round(by - u * 0.35), Math.max(1, Math.round(u * 0.95)), Math.max(1, Math.round(u * 0.75)));
+  }
+}

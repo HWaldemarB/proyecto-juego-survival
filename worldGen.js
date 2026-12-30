@@ -4,6 +4,7 @@ import { getClimate } from './climate.js';
 import { getHydrology } from './hydrology.js';
 import { classifyBiome } from './biomes.js';
 import { wrapLon } from './coords.js';
+import { getNamedLakeFeature } from './lakes.js';
 
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
@@ -29,7 +30,21 @@ export function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
   elevData.lat = lat;
   const climateData = getClimate(lat, wLon, elevData);
   const hydroData = getHydrology(lat, wLon, zoom);
-  const { biome, color } = classifyBiome(elevData, climateData, hydroData);
+  let { biome, color } = classifyBiome(elevData, climateData, hydroData);
+
+  // Lagos y lagunas con nombre: sólo pisan tierra firme adentro de su elipse
+  // (nunca el mar, ni un río, ni un lago que ya existía, ni una anomalía).
+  let isLake = hydroData.isLake;
+  let isRiver = hydroData.isRiver;
+  let namedLake = null;
+  const named = getNamedLakeFeature(lat, wLon);
+  if (named && named.water && elevData.elev > 0 && !elevData.isAnomaly) {
+    isLake = true;
+    isRiver = false;
+    biome = 'Lago Interior';
+    color = [36, 126, 184];
+    namedLake = named.id;
+  }
 
   const res = {
     elev: elevData.elev,
@@ -37,11 +52,12 @@ export function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
     isAnomaly: elevData.isAnomaly,
     tempC: climateData.tempC,
     moisture: climateData.moisture,
-    isRiver: hydroData.isRiver,
-    isLake: hydroData.isLake,
+    isRiver,
+    isLake,
     flow: hydroData.flow,
     biome,
-    color
+    color,
+    namedLake
   };
 
   if (worldCache.size >= MAX_WORLD_CACHE) {
@@ -161,6 +177,23 @@ export function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Alta Montaña' || base.biome === 'Estepa Fría' || base.biome === 'Tundra') {
     if (micro > 0.80) feature = 'rock';
     else if (micro2 < 0.07) feature = 'pebble';
+  }
+
+  // Lagos y lagunas con nombre: el agua se pinta como lago interior (con
+  // nenúfares cerca de la orilla) y la orilla queda siempre pisable y despejada,
+  // con juncos acá y allá. Afuera de la orilla no se toca nada.
+  const named = getNamedLakeFeature(lat, wLon);
+  if (named) {
+    if (named.water) {
+      if (base.elev > 0 && !base.isAnomaly) {
+        walkable = false;
+        isPass = false;
+        feature = named.lily ? 'lily' : (micro > 0.86 ? 'wave' : 'none');
+      }
+    } else if (base.elev > 0 && !base.isAnomaly && !base.isRiver) {
+      walkable = true;
+      feature = named.reeds ? 'reeds' : 'none';
+    }
   }
 
   const res = { ...base, tileKey: key, feature, walkable, isPass, micro };

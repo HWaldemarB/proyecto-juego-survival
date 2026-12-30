@@ -3630,6 +3630,285 @@ function classifyBiome(elevData, climateData, hydroData) {
 }
 
 
+// === lakes.js ===
+
+/**
+ * Lagunas y lagos con nombre.
+ *
+ * Lista curada: uno por región, siempre a un paseo corto del pueblo más cercano
+ * (entre 0,8 y 1,6 km del centro, tierra adentro y lejos del mar y de los Lagos
+ * del Noreste). Cada uno tiene su nombre, su pesca y su fauna propias, y se
+ * dibuja como una laguna de verdad: agua, orilla pisable y despejada, juncos en
+ * la orilla y nenúfares en el agua.
+ *
+ * El sembrado es determinista (función pura de lat/lon) y sólo pisa lo que ya
+ * era tierra firme adentro de la elipse del lago: no toca el mar, ni los ríos,
+ * ni los lagos que ya existían, ni los pueblos, ni el terreno que queda afuera
+ * de la orilla. Así el mundo ya recorrido y los guardados viejos no se mueven.
+ */
+
+
+/** Ancho de la orilla pisable alrededor del agua (en tiles). */
+const NAMED_LAKE_SHORE_TILES = 2.2;
+/** Radio de la "zona del lago" (píldora, fauna y aviso de llegada), en tiles desde el agua. */
+const NAMED_LAKE_ZONE_TILES = 12;
+
+/**
+ * La lista. `lat`/`lon` es el centro del agua; `rx`/`ry` son los semiejes en tiles
+ * (el este-oeste y el norte-sur); `seed` desfasa el contorno irregular del lago;
+ * `fish` son los pesos de pesca propios (los comunes valen tal cual, los raros se
+ * multiplican por la caña y el nivel como en cualquier lago); `roster` es la fauna
+ * que aparece en el agua y la orilla.
+ */
+const NAMED_LAKES = [
+  {
+    id: 'laguna_del_sauce',
+    name: 'Laguna del Sauce',
+    article: 'la',
+    icon: '🏞️',
+    lat: -35.057803, lon: -62.459203,
+    rx: 10, ry: 7, seed: 1.7,
+    region: 'Vado del Sauce',
+    biome: 'Pradera / Pampa',
+    tagline: 'Una laguna mansa entre pastos, donde bajan los caballos a beber y las garzas a pescar.',
+    roster: ['heron', 'fish', 'deer', 'boar', 'wild_horse', 'wolf_thin'],
+    fish: { carpa: 26, trucha: 14, pescado_crudo: 16, lucio: 4, dorado: 3, esturion: 0.7 }
+  },
+  {
+    id: 'laguna_del_juncal',
+    name: 'Laguna del Juncal',
+    article: 'la',
+    icon: '🏞️',
+    lat: -35.61078, lon: -50.540261,
+    rx: 9, ry: 6, seed: 3.4,
+    region: 'Puerto Alba',
+    biome: 'Pantano / Humedal',
+    tagline: 'Aguas quietas entre juncos y sauces, con garzas, serpientes y yacarés tomando sol.',
+    roster: ['heron', 'fish', 'snake', 'deer', 'boar', 'gator', 'crab'],
+    fish: { carpa: 22, bagre: 18, anguila: 12, pescado_crudo: 14, lucio: 6, mojarra_plateada: 16 }
+  },
+  {
+    id: 'lago_del_dorado',
+    name: 'Lago del Dorado',
+    article: 'el',
+    icon: '🏞️',
+    lat: 42.987603, lon: 8.594841,
+    rx: 10, ry: 7, seed: 5.1,
+    region: 'Villa Trigal',
+    biome: 'Bosque Húmedo',
+    tagline: 'Un lago tibio y generoso, famoso por el dorado que pelea al final del anzuelo.',
+    roster: ['heron', 'fish', 'snake', 'deer', 'boar', 'gator', 'wolf_thin'],
+    fish: { carpa: 18, trucha: 16, bagre: 8, lucio: 8, dorado: 5, dorado_real: 3.5, esturion: 0.6 }
+  },
+  {
+    id: 'lago_espejo_lorien',
+    name: 'Lago Espejo de Lórien',
+    article: 'el',
+    icon: '🏞️',
+    lat: -4.512397, lon: -56.003785,
+    rx: 9, ry: 6, seed: 7.3,
+    region: 'Lórien del Sur',
+    biome: 'Bosque Estacional',
+    tagline: 'El espejo de los elfos: agua clara entre árboles viejos, donde dicen que nada un pez que no es de este mundo.',
+    roster: ['heron', 'fish', 'deer', 'boar', 'wolf', 'spider'],
+    fish: { trucha: 18, carpa: 16, lucio: 8, dorado: 3, esturion: 1, pez_fantasma: 0.9 }
+  },
+  {
+    id: 'laguna_luciernagas',
+    name: 'Laguna de las Luciérnagas',
+    article: 'la',
+    icon: '🏞️',
+    lat: 46.487603, lon: 17.994519,
+    rx: 9, ry: 6, seed: 9.2,
+    region: 'Copa Eterna',
+    biome: 'Bosque Templado',
+    tagline: 'De noche, miles de luciérnagas bailan sobre el agua y el bosque se queda callado.',
+    roster: ['heron', 'fish', 'deer', 'boar', 'wolf', 'spider'],
+    fish: { carpa: 20, trucha: 18, lucio: 8, dorado: 4, esturion: 0.8 }
+  },
+  {
+    id: 'laguna_esmeralda',
+    name: 'Laguna Esmeralda',
+    article: 'la',
+    icon: '🏞️',
+    lat: -39.012397, lon: -67.554855,
+    rx: 9, ry: 6, seed: 11.6,
+    region: 'Claro Esmeralda',
+    biome: 'Bosque Templado',
+    tagline: 'Agua verde y transparente en el corazón del claro, con truchas gordas bajo los nenúfares.',
+    roster: ['heron', 'fish', 'deer', 'boar', 'wolf', 'spider'],
+    fish: { trucha: 20, carpa: 16, lucio: 9, dorado: 4, esturion: 0.9 }
+  },
+  {
+    id: 'laguna_del_cuervo',
+    name: 'Laguna del Cuervo',
+    article: 'la',
+    icon: '🏞️',
+    lat: -31.603208, lon: -56.595241,
+    rx: 9, ry: 6, seed: 13.8,
+    region: 'Krag-Mor',
+    biome: 'Estepa Fría',
+    tagline: 'Una laguna fría y oscura en la estepa, donde bajan los cuervos y los lobos negros.',
+    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    fish: { trucha: 20, carpa: 14, lucio: 8, bagre: 6, esturion: 0.8 }
+  },
+  {
+    id: 'laguna_viento_blanco',
+    name: 'Laguna del Viento Blanco',
+    article: 'la',
+    icon: '🏞️',
+    lat: 23.987603, lon: 50.99587,
+    rx: 9, ry: 6, seed: 15.2,
+    region: 'Colmillo Gris',
+    biome: 'Estepa Fría',
+    tagline: 'El viento peina el agua todo el día; en invierno, la orilla amanece blanca.',
+    roster: ['heron', 'fish', 'scorpion', 'wolf_black'],
+    fish: { trucha: 20, carpa: 12, lucio: 8, salmon: 6, esturion: 0.7 }
+  },
+  {
+    id: 'laguna_caldera',
+    name: 'Laguna de la Caldera',
+    article: 'la',
+    icon: '🏞️',
+    lat: -32.00512, lon: -68.643009,
+    rx: 9, ry: 6, seed: 17.5,
+    region: 'Forja Alta',
+    biome: 'Alta Montaña',
+    tagline: 'Una taza de agua helada entre las rocas de la montaña, cerca del calor de la forja.',
+    roster: ['heron', 'fish', 'goat', 'wolf', 'spider'],
+    fish: { trucha: 22, carpa: 12, lucio: 8, esturion: 0.9 }
+  },
+  {
+    id: 'laguna_del_condor',
+    name: 'Laguna del Cóndor',
+    article: 'la',
+    icon: '🏞️',
+    lat: 38.007007, lon: -107.999658,
+    rx: 9, ry: 6, seed: 19.4,
+    region: 'Pico de Hierro',
+    biome: 'Alta Montaña',
+    tagline: 'Allá arriba, donde planean los cóndores, el agua refleja las cumbres y cría truchas arcoíris.',
+    roster: ['heron', 'fish', 'goat', 'wolf', 'spider'],
+    fish: { trucha: 18, carpa: 14, lucio: 8, trucha_arcoiris: 4, esturion: 0.9 }
+  },
+  {
+    id: 'lago_negro',
+    name: 'Lago Negro',
+    article: 'el',
+    icon: '🏞️',
+    lat: 62.037603, lon: 19.99195,
+    rx: 10, ry: 7, seed: 21.9,
+    region: 'Yunque Oscuro',
+    biome: 'Taiga Boreal',
+    tagline: 'Aguas negras y profundas en la taiga, donde los salmones suben a desovar.',
+    roster: ['heron', 'fish', 'wolf', 'spider', 'wolf_black'],
+    fish: { trucha: 16, carpa: 10, lucio: 10, salmon: 8, salmon_real: 4, esturion: 0.7 }
+  }
+];
+
+const LAKE_BY_ID = new Map();
+const LAKE_GEO = NAMED_LAKES.map(lake => {
+  LAKE_BY_ID.set(lake.id, lake);
+  const cosLat = Math.cos((lake.lat * Math.PI) / 180);
+  const mDeg = (Math.max(lake.rx, lake.ry) * 1.45 + NAMED_LAKE_SHORE_TILES + NAMED_LAKE_ZONE_TILES + 2) * TILE_METERS / 111320;
+  return {
+    lake,
+    cosLat,
+    latMin: lake.lat - mDeg,
+    latMax: lake.lat + mDeg,
+    lonMin: -(mDeg / Math.max(0.05, cosLat)),
+    lonMax: (mDeg / Math.max(0.05, cosLat))
+  };
+});
+
+/** Definición de un lago por id (null si no existe). */
+function getNamedLakeById(id) {
+  return (id && LAKE_BY_ID.get(id)) || null;
+}
+
+/** "el Lago Negro", "la Laguna del Sauce" (null si el id no es de un lago con nombre). */
+function getNamedLakePhrase(id) {
+  const lake = getNamedLakeById(id);
+  return lake ? `${lake.article} ${lake.name}` : null;
+}
+
+/**
+ * Radio del agua en la dirección (dx, dy) medido en tiles desde el centro, con
+ * el contorno irregular del lago (dos o tres ondas suaves según su semilla).
+ */
+function lakeEdge(lake, dx, dy) {
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-6) return { dist, edge: Math.min(lake.rx, lake.ry) };
+  const th = Math.atan2(dy, dx);
+  const base = 1 / Math.hypot(Math.cos(th) / lake.rx, Math.sin(th) / lake.ry);
+  const ang = Math.atan2(dy / lake.ry, dx / lake.rx);
+  const wob = 1
+    + 0.11 * Math.sin(ang * 3 + lake.seed * 2.1)
+    + 0.07 * Math.sin(ang * 5 + lake.seed * 4.3)
+    + 0.05 * Math.sin(ang * 2 + lake.seed * 6.7);
+  return { dist, edge: base * wob };
+}
+
+/** Paso común: ¿esta coordenada cae en el agua o la orilla de algún lago con nombre? */
+function lakeAt(lat, lon, extraTiles) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  for (let i = 0; i < LAKE_GEO.length; i++) {
+    const g = LAKE_GEO[i];
+    if (lat < g.latMin || lat > g.latMax) continue;
+    const dLon = ((lon - g.lake.lon + 540) % 360) - 180;
+    if (dLon < g.lonMin || dLon > g.lonMax) continue;
+    const dx = (dLon * 111320 * g.cosLat) / TILE_METERS;
+    const dy = ((lat - g.lake.lat) * 111320) / TILE_METERS;
+    const { dist, edge } = lakeEdge(g.lake, dx, dy);
+    if (dist <= edge + extraTiles) return { lake: g.lake, dist, edge };
+  }
+  return null;
+}
+
+/**
+ * Huella de un lago con nombre sobre un tile: null si está lejos, o
+ * { id, water, shore, lily, reeds }. `lily` = nenúfar en el agua; `reeds` = juncos
+ * en la orilla. Se llama desde worldGen.js para cada tile (barato: 11 cajas).
+ */
+function getNamedLakeFeature(lat, lon) {
+  const hit = lakeAt(lat, lon, NAMED_LAKE_SHORE_TILES);
+  if (!hit) return null;
+  const { lake, dist, edge } = hit;
+  const qLat = Math.round(lat * 100000);
+  const qLon = Math.round(lon * 100000);
+  const h = hash2(qLat * 0.00071 + lake.seed * 3.1, qLon * 0.00093 - lake.seed * 5.7);
+  if (dist <= edge) {
+    // Nenúfares: bancos cerca de la orilla (y alguno suelto en el centro).
+    const lily = h < (dist >= edge * 0.5 ? 0.16 : 0.05);
+    return { id: lake.id, water: true, shore: false, lily, reeds: false };
+  }
+  return { id: lake.id, water: false, shore: true, lily: false, reeds: h < 0.3 };
+}
+
+/**
+ * Zona del lago (agua + orilla + anillo de NAMED_LAKE_ZONE_TILES): devuelve la
+ * definición del lago o null. La usa zones.js para la píldora, el aviso de
+ * llegada y la fauna propia del lugar.
+ */
+const zoneCache = new Map();
+function getNamedLakeZoneAt(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const key = `${Math.round(lat * 2000)}:${Math.round(lon * 2000)}`;
+  const cached = zoneCache.get(key);
+  if (cached !== undefined) return cached;
+  const hit = lakeAt(lat, lon, NAMED_LAKE_ZONE_TILES);
+  const lake = hit ? hit.lake : null;
+  if (zoneCache.size > 4000) zoneCache.clear();
+  zoneCache.set(key, lake);
+  return lake;
+}
+
+/** ¿Este tile es agua de un lago con nombre? (para pesca, render y pruebas) */
+function isNamedLakeWater(tile) {
+  return Boolean(tile && tile.namedLake && tile.isLake);
+}
+
+
 // === worldGen.js ===
 
 const worldCache = new Map();
@@ -3656,7 +3935,21 @@ function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
   elevData.lat = lat;
   const climateData = getClimate(lat, wLon, elevData);
   const hydroData = getHydrology(lat, wLon, zoom);
-  const { biome, color } = classifyBiome(elevData, climateData, hydroData);
+  let { biome, color } = classifyBiome(elevData, climateData, hydroData);
+
+  // Lagos y lagunas con nombre: sólo pisan tierra firme adentro de su elipse
+  // (nunca el mar, ni un río, ni un lago que ya existía, ni una anomalía).
+  let isLake = hydroData.isLake;
+  let isRiver = hydroData.isRiver;
+  let namedLake = null;
+  const named = getNamedLakeFeature(lat, wLon);
+  if (named && named.water && elevData.elev > 0 && !elevData.isAnomaly) {
+    isLake = true;
+    isRiver = false;
+    biome = 'Lago Interior';
+    color = [36, 126, 184];
+    namedLake = named.id;
+  }
 
   const res = {
     elev: elevData.elev,
@@ -3664,11 +3957,12 @@ function sampleWorld(lat, lon, detailOctaves = 5, zoom = 1) {
     isAnomaly: elevData.isAnomaly,
     tempC: climateData.tempC,
     moisture: climateData.moisture,
-    isRiver: hydroData.isRiver,
-    isLake: hydroData.isLake,
+    isRiver,
+    isLake,
     flow: hydroData.flow,
     biome,
-    color
+    color,
+    namedLake
   };
 
   if (worldCache.size >= MAX_WORLD_CACHE) {
@@ -3788,6 +4082,23 @@ function sampleLocalTile(lat, lon) {
   } else if (base.biome === 'Alta Montaña' || base.biome === 'Estepa Fría' || base.biome === 'Tundra') {
     if (micro > 0.80) feature = 'rock';
     else if (micro2 < 0.07) feature = 'pebble';
+  }
+
+  // Lagos y lagunas con nombre: el agua se pinta como lago interior (con
+  // nenúfares cerca de la orilla) y la orilla queda siempre pisable y despejada,
+  // con juncos acá y allá. Afuera de la orilla no se toca nada.
+  const named = getNamedLakeFeature(lat, wLon);
+  if (named) {
+    if (named.water) {
+      if (base.elev > 0 && !base.isAnomaly) {
+        walkable = false;
+        isPass = false;
+        feature = named.lily ? 'lily' : (micro > 0.86 ? 'wave' : 'none');
+      }
+    } else if (base.elev > 0 && !base.isAnomaly && !base.isRiver) {
+      walkable = true;
+      feature = named.reeds ? 'reeds' : 'none';
+    }
   }
 
   const res = { ...base, tileKey: key, feature, walkable, isPass, micro };
@@ -6548,7 +6859,14 @@ const FISHING_SPECIES = [
   { id: 'pez_espada', rarity: 'raro', weights: { mar: 4, costa: 1 } },
   { id: 'pez_hielo', rarity: 'raro', weights: { banquisa: 4 } },
   { id: 'esturion', rarity: 'epico', weights: { rio: 0.9, lago: 0.8 } },
-  { id: 'pez_luna', rarity: 'epico', weights: { mar: 0.9, costa: 0.3 } }
+  { id: 'pez_luna', rarity: 'epico', weights: { mar: 0.9, costa: 0.3 } },
+  // Peces exclusivos de las lagunas y lagos con nombre: sin pesos generales, sólo
+  // pican donde la lista curada de lakes.js los incluye.
+  { id: 'mojarra_plateada', rarity: 'comun', weights: {} },
+  { id: 'salmon_real', rarity: 'raro', weights: {} },
+  { id: 'trucha_arcoiris', rarity: 'raro', weights: {} },
+  { id: 'dorado_real', rarity: 'epico', weights: {} },
+  { id: 'pez_fantasma', rarity: 'epico', weights: {} }
 ];
 
 /** Basura: sólo sale cuando falla la tirada de todas las especies. */
@@ -6625,6 +6943,8 @@ function pickWeighted(list, water, rng) {
 function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
   const water = getFishingWaterType(tile);
   if (!water) return null;
+  // Lagos y lagunas con nombre: tienen su propia lista de peces y se anuncian con su nombre.
+  const lake = tile && tile.namedLake ? getNamedLakeById(tile.namedLake) : null;
   const rodId = getFishingRodId(inv) || 'cana_pescar';
   const rod = FISHING_RODS[rodId] || FISHING_RODS.cana_pescar;
   const baitId = getFishingBaitId(inv);
@@ -6632,7 +6952,13 @@ function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
   const lvl = Math.max(1, fishingLevel || 1);
   const fallo = Math.max(0.04, Math.min(0.85, rod.fallo - Math.min(0.10, (lvl - 1) * 0.012) - (bait ? bait.fallo : 0)));
   const rareMult = rod.raros * (bait ? bait.raros : 1) * (1 + Math.min(1.2, (lvl - 1) * 0.08));
-  const base = { water, waterLabel: FISHING_WATER_LABELS[water], waterPhrase: FISHING_WATER_PHRASES[water] || FISHING_WATER_LABELS[water], rodId, baitId, fallo, rareMult };
+  const base = {
+    water,
+    waterLabel: lake ? lake.name : FISHING_WATER_LABELS[water],
+    waterPhrase: lake ? `${lake.article} ${lake.name}` : (FISHING_WATER_PHRASES[water] || FISHING_WATER_LABELS[water]),
+    ...(lake ? { lakeId: lake.id, lakeName: lake.name } : {}),
+    rodId, baitId, fallo, rareMult
+  };
 
   if (rng() < fallo) {
     if (rng() < 0.55) {
@@ -6642,9 +6968,20 @@ function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
     return { ...base, outcome: 'nothing' };
   }
 
-  const pool = FISHING_SPECIES
-    .filter(s => (s.weights[water] || 0) > 0)
-    .map(s => ({ ...s, w: s.weights[water] * (s.rarity === 'comun' ? 1 : rareMult) }));
+  let pool;
+  if (lake && lake.fish) {
+    // Pesca propia del lago: los pesos salen de su lista (los comunes valen tal cual,
+    // los poco comunes/raros/épicos se multiplican por caña, cebo y nivel de Pesca).
+    pool = Object.keys(lake.fish).map(id => {
+      const sp = FISHING_SPECIES.find(s => s.id === id);
+      if (!sp || !(lake.fish[id] > 0)) return null;
+      return { ...sp, w: lake.fish[id] * (sp.rarity === 'comun' ? 1 : rareMult) };
+    }).filter(Boolean);
+  } else {
+    pool = FISHING_SPECIES
+      .filter(s => (s.weights[water] || 0) > 0)
+      .map(s => ({ ...s, w: s.weights[water] * (s.rarity === 'comun' ? 1 : rareMult) }));
+  }
   let total = 0;
   for (const s of pool) total += s.w;
   if (total <= 0) return { ...base, outcome: 'nothing' };
@@ -6662,8 +6999,16 @@ function rollFishing(tile, inv, fishingLevel = 1, rng = Math.random) {
 }
 
 /** Tabla legible para mensajes/ayuda: especies de un agua ordenadas de común a épica. */
-function getFishingSpeciesForWater(water) {
+function getFishingSpeciesForWater(water, lakeId = null) {
   const order = { comun: 0, poco_comun: 1, raro: 2, epico: 3 };
+  const lake = lakeId ? getNamedLakeById(lakeId) : null;
+  if (lake && lake.fish) {
+    return Object.keys(lake.fish)
+      .map(id => FISHING_SPECIES.find(s => s.id === id))
+      .filter(Boolean)
+      .sort((a, b) => order[a.rarity] - order[b.rarity] || (lake.fish[b.id] || 0) - (lake.fish[a.id] || 0))
+      .map(s => s.id);
+  }
   return FISHING_SPECIES
     .filter(s => (s.weights[water] || 0) > 0)
     .sort((a, b) => order[a.rarity] - order[b.rarity] || b.weights[water] - a.weights[water])
@@ -9234,6 +9579,12 @@ const ITEMS = {
   pez_hielo: { id: 'pez_hielo', name: 'Pez de Hielo', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 24, desc: 'Pez pálido que sólo pica en la banquisa.', sellPrice: 30 },
   esturion: { id: 'esturion', name: 'Esturión Ancestral', icon: '🐋', category: 'consumable', healHp: 36, feedHunger: 32, desc: 'Esturión enorme de río y lago: pieza codiciada.', sellPrice: 80 },
   pez_luna: { id: 'pez_luna', name: 'Pez Luna', icon: '🌕', category: 'consumable', healHp: 38, feedHunger: 32, desc: 'Pez luna gigante de mar abierto: la captura más rara.', sellPrice: 90 },
+  /* Peces exclusivos de las lagunas y lagos con nombre (cada uno pica sólo en su lago) */
+  mojarra_plateada: { id: 'mojarra_plateada', name: 'Mojarra Plateada', icon: '🐟', category: 'consumable', healHp: 16, feedHunger: 18, desc: 'Mojarra chica y plateada de las lagunas de juncos. Pica todo el año en la Laguna del Juncal.', sellPrice: 6 },
+  trucha_arcoiris: { id: 'trucha_arcoiris', name: 'Trucha Arcoíris', icon: '🐠', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Trucha de lomo pintado de las lagunas de altura. Sólo pica en la Laguna del Cóndor.', sellPrice: 32 },
+  salmon_real: { id: 'salmon_real', name: 'Salmón Real', icon: '🐠', category: 'consumable', healHp: 28, feedHunger: 28, desc: 'Salmón grande de la taiga, de carne roja y firme. Sólo sube al Lago Negro.', sellPrice: 20 },
+  dorado_real: { id: 'dorado_real', name: 'Dorado Real', icon: '🐠', category: 'consumable', healHp: 32, feedHunger: 30, desc: 'El rey de las aguas dulces: un dorado enorme que sólo pica en el Lago del Dorado.', sellPrice: 42 },
+  pez_fantasma: { id: 'pez_fantasma', name: 'Pez Fantasma', icon: '👻', category: 'consumable', healHp: 40, feedHunger: 34, desc: 'Pez pálido y traslúcido que sólo aparece en el Lago Espejo de Lórien. Casi nadie lo vio dos veces.', sellPrice: 110 },
   sardina_asada: { id: 'sardina_asada', name: 'Sardinas a la Brasa', icon: '🍽️', category: 'consumable', healHp: 24, feedHunger: 26, sellPrice: 6 },
   trucha_asada: { id: 'trucha_asada', name: 'Trucha Asada', icon: '🍽️', category: 'consumable', healHp: 36, feedHunger: 40, sellPrice: 9 },
   carpa_asada: { id: 'carpa_asada', name: 'Carpa al Horno', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 38, sellPrice: 8 },
@@ -9249,6 +9600,11 @@ const ITEMS = {
   pez_hielo_asado: { id: 'pez_hielo_asado', name: 'Pez de Hielo Asado', icon: '🍽️', category: 'consumable', healHp: 55, feedHunger: 50, sellPrice: 38 },
   esturion_asado: { id: 'esturion_asado', name: 'Esturión Ancestral Asado', icon: '🍽️', category: 'consumable', healHp: 80, feedHunger: 70, sellPrice: 95 },
   pez_luna_asado: { id: 'pez_luna_asado', name: 'Pez Luna Asado', icon: '🍽️', category: 'consumable', healHp: 85, feedHunger: 70, sellPrice: 105 },
+  mojarra_asada: { id: 'mojarra_asada', name: 'Mojarra a la Brasa', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 36, sellPrice: 9, desc: 'Mojarra dorada a la brasa (+34 ❤️ +36 🍖)' },
+  trucha_arcoiris_asada: { id: 'trucha_arcoiris_asada', name: 'Trucha Arcoíris al Horno', icon: '🍽️', category: 'consumable', healHp: 58, feedHunger: 56, sellPrice: 42, desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)' },
+  salmon_real_asado: { id: 'salmon_real_asado', name: 'Salmón Real al Horno', icon: '🍽️', category: 'consumable', healHp: 62, feedHunger: 58, sellPrice: 30, desc: 'Salmón real horneado (+62 ❤️ +58 🍖)' },
+  dorado_real_asado: { id: 'dorado_real_asado', name: 'Dorado Real a la Brasa', icon: '🍽️', category: 'consumable', healHp: 70, feedHunger: 64, sellPrice: 56, desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)' },
+  pez_fantasma_asado: { id: 'pez_fantasma_asado', name: 'Pez Fantasma al Vapor', icon: '🍽️', category: 'consumable', healHp: 92, feedHunger: 80, sellPrice: 140, desc: 'Pez fantasma cocido al vapor (+92 ❤️ +80 🍖)' },
   guiso_marinero: { id: 'guiso_marinero', name: 'Guiso Marinero de Puerto', icon: '🍲', category: 'consumable', healHp: 75, feedHunger: 70, sellPrice: 18, desc: 'Guiso espeso de pescado, hongos y juncos, receta de Tomás.' },
   alga: { id: 'alga', name: 'Alga de Río', icon: '🌿', category: 'material', desc: 'Alga enredada en el anzuelo. Se vende por poco.', sellPrice: 1 },
   botella_vieja: { id: 'botella_vieja', name: 'Botella Vieja', icon: '🍾', category: 'material', desc: 'Botella gastada que alguien tiró al agua.', sellPrice: 2 },
@@ -9960,6 +10316,56 @@ const CRAFT_RECIPES = [
     cost: { pez_luna: 1, ramita: 1 }
   },
   {
+    id: 'mojarra_asada',
+    name: 'Mojarra a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Mojarra a la brasa (+34 ❤️ +36 🍖)',
+    cost: { mojarra_plateada: 1, ramita: 1 }
+  },
+  {
+    id: 'trucha_arcoiris_asada',
+    name: 'Trucha Arcoíris al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)',
+    cost: { trucha_arcoiris: 1, ramita: 1 }
+  },
+  {
+    id: 'salmon_real_asado',
+    name: 'Salmón Real al Horno',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Salmón real horneado (+62 ❤️ +58 🍖)',
+    cost: { salmon_real: 1, ramita: 1 }
+  },
+  {
+    id: 'dorado_real_asado',
+    name: 'Dorado Real a la Brasa',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)',
+    cost: { dorado_real: 1, ramita: 1 }
+  },
+  {
+    id: 'pez_fantasma_asado',
+    name: 'Pez Fantasma al Vapor',
+    icon: '🐟',
+    trade: 'cooking',
+    craftCat: 'pesca',
+    repeatable: true,
+    desc: 'Pez fantasma al vapor (+92 ❤️ +80 🍖)',
+    cost: { pez_fantasma: 1, ramita: 1 }
+  },
+  {
     id: 'guiso_marinero',
     name: 'Guiso Marinero de Puerto',
     icon: '🍲',
@@ -10301,6 +10707,7 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
         perlaTxt = ' + 1 🐚 Perla del Coral';
       }
       if (player) grantTradeXp(player, 'fishing', rar.xp);
+      const whereTxt = roll.lakeName ? ` en ${roll.waterPhrase}` : '';
       return {
         ...base,
         outcome: 'fish',
@@ -10309,7 +10716,7 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
         rarity: roll.rarity,
         color: rar.color,
         floatTxt: `${def.icon} +${roll.qty} ${def.name}`,
-        msg: `🎣 ¡Pescaste ${roll.qty} ${def.icon} ${def.name}! (${rar.label}${perlaTxt}) · ${rodTxt}${usesTxt}`
+        msg: `🎣 ¡Pescaste ${roll.qty} ${def.icon} ${def.name}${whereTxt}! (${rar.label}${perlaTxt}) · ${rodTxt}${usesTxt}`
       };
     }
 
@@ -11295,21 +11702,23 @@ function getOrcCampRoster(zone) {
   return list && list.length ? list : null;
 }
 
-function buildZone(bandKey, ring, settlement, distKm, distTiles) {
+function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
   const band = ZONE_BANDS[bandKey] || ZONE_BANDS.wild;
-  const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
+  const roster = (extra && extra.roster && extra.roster.length ? extra.roster : null)
+    || (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
   const [lo, hi] = rosterRange(roster);
   const isWild = bandKey === 'wild';
-  const label = bandKey === 'lake'
-    ? LAKE_ZONE_LABEL
-    : isWild
-      ? ZONE_WILD_NAMES[ring]
-      : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  const label = (extra && extra.label)
+    || (bandKey === 'lake'
+      ? LAKE_ZONE_LABEL
+      : isWild
+        ? ZONE_WILD_NAMES[ring]
+        : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`);
   return {
-    key: bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    key: (extra && extra.key) || (bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`),
     bandKey,
     isWild,
-    icon: band.icon,
+    icon: (extra && extra.icon) || band.icon,
     label,
     ring,
     lo,
@@ -11317,12 +11726,25 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
     roster,
     settlement: settlement || null,
     distKm: Number.isFinite(distKm) ? distKm : null,
-    distTiles: Number.isFinite(distTiles) ? distTiles : null
+    distTiles: Number.isFinite(distTiles) ? distTiles : null,
+    ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {})
   };
 }
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 function getZoneAt(lat, lon) {
+  const namedLake = getNamedLakeZoneAt(lat, lon);
+  if (namedLake) {
+    return buildZone('lake', 0, null, Infinity, Infinity, {
+      key: `lake:${namedLake.id}:0`,
+      label: namedLake.name,
+      icon: namedLake.icon || '🏞️',
+      roster: namedLake.roster,
+      lakeId: namedLake.id,
+      lakeTagline: namedLake.tagline,
+      lakeArticle: namedLake.article
+    });
+  }
   if (isLakeBasinAt(lat, lon)) return buildZone('lake', 0, null, Infinity, Infinity);
   const settlements = (settlementsProvider && settlementsProvider()) || [];
   let best = null;
@@ -31556,6 +31978,39 @@ function drawSpiceBush(ctx, x, y, s) {
   ctx.fillStyle = '#facc15';
   ctx.fillRect(x + u * 7.2, y + u * 8.8, u * 1.4, u * 1.4);
 }
+// Nenúfar de las lagunas y lagos con nombre: hoja redonda con muesca flotando en el agua
+// y, en algunas, una flor rosada. seed (0..2) corre un poco la hoja para que no queden en fila.
+function drawLilyPad(ctx, x, y, s, withBloom = false, seed = 0) {
+  const u = s / 16;
+  const cx = x + s * 0.5 + (seed - 1) * u * 1.1;
+  const cy = y + s * 0.5 + ((seed * 7) % 3 - 1) * u * 0.8;
+  const rx = u * 4.6, ry = u * 3.5;
+  // sombra suave sobre el agua
+  ctx.fillStyle = 'rgba(8, 38, 60, 0.32)';
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.45, cy + u * 0.75, rx * 1.02, ry * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+  // hoja verde con la muesca abierta hacia el este
+  ctx.fillStyle = '#2f7d4f';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0.38, Math.PI * 2 - 0.38);
+  ctx.lineTo(cx, cy);
+  ctx.closePath();
+  ctx.fill();
+  // luz de la hoja
+  ctx.fillStyle = '#57ad72';
+  ctx.beginPath(); ctx.ellipse(cx - rx * 0.3, cy - ry * 0.34, rx * 0.46, ry * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+  // nervadura central
+  ctx.fillStyle = '#236240';
+  ctx.fillRect(Math.round(cx - u * 0.35), Math.round(cy - ry * 0.55), Math.max(1, Math.round(u * 0.7)), Math.max(2, Math.round(ry * 1.05)));
+  if (withBloom) {
+    const bx = cx + u * 1.2, by = cy - u * 1.1;
+    ctx.fillStyle = '#f9a8d4';
+    ctx.beginPath(); ctx.ellipse(bx, by, u * 2.1, u * 1.7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fce7f3';
+    ctx.beginPath(); ctx.ellipse(bx - u * 0.4, by - u * 0.3, u * 1.1, u * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(Math.round(bx - u * 0.45), Math.round(by - u * 0.35), Math.max(1, Math.round(u * 0.95)), Math.max(1, Math.round(u * 0.75)));
+  }
+}
 
 
 // === atlasRenderer.js ===
@@ -33507,6 +33962,10 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             break;
           case 'reeds':
             if (!nodeState.depleted) drawReeds(ctx, screenX, screenY, tileSize);
+            break;
+          case 'lily':
+            // Nenúfares de lagos y lagunas con nombre: hoja flotante y, en algunas, flor.
+            drawLilyPad(ctx, screenX, screenY, tileSize, ((tx * 7 + ty * 13) % 5) === 0, (tx * 3 + ty * 5) % 3);
             break;
           case 'berryBush':
             drawBerryBush(ctx, screenX, screenY, tileSize, nodeState.depleted);
@@ -38789,7 +39248,7 @@ function updateActionFab(currTile) {
     ? (node.depleted
       ? 'Punto de pesca agotado (regenera en 6 h de juego)'
       : rodDef
-        ? `Pescar en ${FISHING_WATER_PHRASES[getFishingWaterType(target)] || 'el agua'} con ${rodName} · ${node.usesLeft} intento${node.usesLeft === 1 ? '' : 's'} en este punto${rodDef.alcance >= 2 ? ' · alcance 2' : ''}`
+        ? `Pescar en ${getNamedLakePhrase(target && target.namedLake) || FISHING_WATER_PHRASES[getFishingWaterType(target)] || 'el agua'} con ${rodName} · ${node.usesLeft} intento${node.usesLeft === 1 ? '' : 's'} en este punto${rodDef.alcance >= 2 ? ' · alcance 2' : ''}`
         : 'Necesitás una caña de pescar (Tomás, muelle de Puerto Alba)')
     : (node.depleted ? 'Recurso agotado' : 'Recolectar recurso');
   fab.setAttribute('aria-label', fab.title);
@@ -38855,11 +39314,15 @@ function updateZonePill() {
     const prevKey = lastZoneKey;
     lastZoneKey = zone.key;
     const nowMs = performance.now();
+    if (zone.lakeId && zone.lakeTagline) {
+      addLog(`🏞️ Llegaste a ${zone.label}. ${zone.lakeTagline}`, 'info');
+      showToast(`🏞️ ${zone.label}`);
+    }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }

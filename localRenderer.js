@@ -37,6 +37,7 @@ import {
   drawFaunaSprite,
   faunaSpriteExtent,
   drawFlaxPlant,
+  drawLilyPad,
   drawMushroom,
   drawPebble,
   drawReeds,
@@ -1343,6 +1344,10 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             break;
           case 'reeds':
             if (!nodeState.depleted) drawReeds(ctx, screenX, screenY, tileSize);
+            break;
+          case 'lily':
+            // Nenúfares de lagos y lagunas con nombre: hoja flotante y, en algunas, flor.
+            drawLilyPad(ctx, screenX, screenY, tileSize, ((tx * 7 + ty * 13) % 5) === 0, (tx * 3 + ty * 5) % 3);
             break;
           case 'berryBush':
             drawBerryBush(ctx, screenX, screenY, tileSize, nodeState.depleted);
