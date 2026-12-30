@@ -125,7 +125,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
@@ -310,9 +310,10 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
   // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
   // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
   const dirR = p.dir || 'S';
-  const riderS = tileSize * 0.66;
-  const riderCy = baseY - tileSize * (dirR === 'S' || dirR === 'N' ? 0.60 : 0.68);
-  const riderDx = dirR === 'E' ? -tileSize * 0.05 : dirR === 'W' ? tileSize * 0.05 : 0;
+  const riderS = tileSize * (spec.riderS || 0.66);
+  const riderLift = dirR === 'S' || dirR === 'N' ? (spec.riderLift || 0.60) : (spec.riderLiftSide || 0.68);
+  const riderCy = baseY - tileSize * riderLift;
+  const riderDx = dirR === 'E' ? -tileSize * (spec.riderDx ?? 0.05) : dirR === 'W' ? tileSize * (spec.riderDx ?? 0.05) : 0;
   drawCharacterAppearance(ctx, cx + riderDx, riderCy, riderS, p, tile, isNight, activeAppearance, { noShadow: true, noLabel: true });
 }
 

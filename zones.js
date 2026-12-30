@@ -3,6 +3,7 @@ import { haversineKm, metersToLatLon } from './coords.js';
 import { sampleLocalTile } from './worldGen.js';
 import { getNamedLakeZoneAt } from './lakes.js';
 import { getWolfGladeZoneAt } from './wolfglade.js';
+import { getBearCubilZoneAt } from './osocubil.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
@@ -88,6 +89,7 @@ export const SPECIES_LEVEL = {
   // Nv.7–13: bosque profundo y montaña.
   spider: 7,
   wolf_black: 10,
+  bear_peak: 15,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -204,6 +206,14 @@ export const ZONE_BANDS = {
     rosters: [
       ['wolf_black']
     ]
+  },
+  /* Cubil del Oso de las Cumbres: el único lugar del mundo con osos de las
+     cumbres salvajes, en la Alta Montaña al nordeste de Pico de Hierro. */
+  cubil: {
+    icon: '🐻',
+    rosters: [
+      ['bear_peak']
+    ]
   }
 };
 
@@ -271,7 +281,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     distKm: Number.isFinite(distKm) ? distKm : null,
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
-    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {})
+    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
+    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {})
   };
 }
 
@@ -286,6 +297,17 @@ export function getZoneAt(lat, lon) {
       roster: glade.roster,
       gladeId: glade.id,
       gladeTagline: glade.tagline
+    });
+  }
+  const cubil = getBearCubilZoneAt(lat, lon);
+  if (cubil) {
+    return buildZone('cubil', 0, null, Infinity, Infinity, {
+      key: `cubil:${cubil.id}:0`,
+      label: cubil.name,
+      icon: cubil.icon || '🐻',
+      roster: cubil.roster,
+      cubilId: cubil.id,
+      cubilTagline: cubil.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);

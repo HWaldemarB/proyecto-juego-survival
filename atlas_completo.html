@@ -3775,6 +3775,145 @@ function wolfGladeTuft(gx, gy) {
 }
 
 
+// === osocubil.js ===
+
+/**
+ * Cubil del Oso de las Cumbres — el único lugar del mundo donde vive el oso de
+ * las cumbres salvaje (la montura especial de Pico de Hierro).
+ *
+ * Es un hueco de Alta Montaña a un paseo corto del campamento enano de Pico de
+ * Hierro: un piso de roca pisable, rodeado por un anillo de paredes de roca
+ * (cliff_wall, que sí bloquea el paso) y con una única boca: un sendero angosto
+ * que baja hacia el campamento. Adentro viven tres osos de las cumbres, siempre
+ * en los mismos puestos: se los puede herir y domar con lazo de cuero, y la cría
+ * cae como botín al matarlos.
+ *
+ * Igual que el Claro del Lobo Negro (wolfglade.js) y las lagunas con nombre
+ * (lakes.js), el sembrado es determinista (función pura de lat/lon) y sólo pisa
+ * tierra firme: no toca agua, ríos, pueblos ni caminos, así que lo ya recorrido
+ * y los guardados viejos no se mueven.
+ */
+
+
+/** Radio de la "zona del cubil" (píldora, fauna y aviso de llegada), en tiles desde el borde. */
+const BEAR_CUBIL_ZONE_TILES = 7;
+/** Ancho del anillo de roca que cierra el cubil (en tiles, medido desde su borde). */
+const BEAR_CUBIL_RING_TILES = 2.4;
+/** Ancho del sendero que entra al cubil desde el campamento de Pico de Hierro (en tiles). */
+const BEAR_CUBIL_TRAIL_HALF = 0.8;
+const BEAR_CUBIL = {
+  id: 'cubil_oso_cumbres',
+  name: 'Cubil del Oso de las Cumbres',
+  article: 'el',
+  icon: '🐻',
+  // A 24 tiles (unos 360 m) al nordeste del campamento de Pico de Hierro (lat 38.0, lon -108.0).
+  lat: 38.001617, lon: -107.996409,
+  rx: 5.4, ry: 4.4,
+  seed: 6.7,
+  // Boca del sendero: el borde del campamento de Pico de Hierro.
+  trail: { lat: 38.000674, lon: -107.998461 },
+  region: 'Pico de Hierro',
+  biome: 'Alta Montaña',
+  tagline: 'Un hueco de roca en la ladera, cercado por paredones y con huellas enormes: acá vive el oso de las cumbres, el amo de la montaña.',
+  roster: ['bear_peak']
+};
+const BC_G = BEAR_CUBIL;
+const BC_LAT_PER_TILE = TILE_METERS / 111320;
+const BC_COS_LAT = Math.cos((BC_G.lat * Math.PI) / 180);
+const BC_LON_PER_TILE = BC_LAT_PER_TILE / Math.max(0.05, BC_COS_LAT);
+// El sendero, en tiles relativos al centro del cubil (dx al este, dy al sur).
+const BC_TRAIL_A = { x: 0, y: BC_G.ry * 0.82 };
+const BC_TRAIL_B = { x: (BC_G.trail.lon - BC_G.lon) / BC_LON_PER_TILE, y: -(BC_G.trail.lat - BC_G.lat) / BC_LAT_PER_TILE };
+/** ¿Esta coordenada cae en la caja del cubil (con margen para el anillo y la zona)? */
+function bcInBox(lat, lon, extraTiles) {
+  const maxTiles = Math.max(BC_G.rx, BC_G.ry) + BEAR_CUBIL_RING_TILES + extraTiles + 2;
+  const latSpan = maxTiles * BC_LAT_PER_TILE;
+  if (lat < BC_G.lat - latSpan || lat > BC_G.lat + latSpan) return false;
+  const lonSpan = maxTiles * BC_LON_PER_TILE;
+  const dLon = ((lon - BC_G.lon + 540) % 360) - 180;
+  return dLon >= -lonSpan && dLon <= lonSpan;
+}
+/** Coordenadas en tiles relativas al centro del cubil (dx al este, dy al sur). */
+function bearCubilLocal(lat, lon) {
+  const dLon = ((lon - BC_G.lon + 540) % 360) - 180;
+  return { dx: dLon / BC_LON_PER_TILE, dy: -(lat - BC_G.lat) / BC_LAT_PER_TILE };
+}
+/** Distancia (en tiles) a la elipse del cubil: <= 1 adentro del piso. */
+function bcEllipseMetric(dx, dy) {
+  const th = Math.atan2(dy, dx);
+  const wob = 1 + 0.07 * Math.sin(th * 3 + BC_G.seed * 2.1) + 0.05 * Math.sin(th * 5 + BC_G.seed * 4.3);
+  return Math.hypot(dx / (BC_G.rx * wob), dy / (BC_G.ry * wob));
+}
+/** Distancia (en tiles) al sendero que entra al cubil. */
+function bcTrailDistance(dx, dy) {
+  const ax = BC_TRAIL_A.x, ay = BC_TRAIL_A.y, bx = BC_TRAIL_B.x, by = BC_TRAIL_B.y;
+  const vx = bx - ax, vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  let t = ((dx - ax) * vx + (dy - ay) * vy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(dx - (ax + vx * t), dy - (ay + vy * t));
+}
+/**
+ * Huella del cubil sobre un tile: null si está lejos, o { id, part } con
+ * part = 'clearing' (piso de roca pisable) | 'ring' (paredón de roca que lo cierra) |
+ * 'trail' (sendero angosto desde el campamento). Se llama desde worldGen.js en cada tile.
+ */
+function getBearCubilFeature(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!bcInBox(lat, lon, 0)) return null;
+  const { dx, dy } = bearCubilLocal(lat, lon);
+  const m = bcEllipseMetric(dx, dy);
+  if (m <= 1) return { id: BC_G.id, part: 'clearing' };
+  if (bcTrailDistance(dx, dy) <= BEAR_CUBIL_TRAIL_HALF) return { id: BC_G.id, part: 'trail' };
+  // El anillo se mide en tiles reales desde el borde del cubil.
+  const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+  if (edgeTiles <= BEAR_CUBIL_RING_TILES) return { id: BC_G.id, part: 'ring' };
+  return null;
+}
+/** ¿La coordenada está adentro del piso del cubil? */
+function isInBearCubil(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (!bcInBox(lat, lon, 0)) return false;
+  const { dx, dy } = bearCubilLocal(lat, lon);
+  return bcEllipseMetric(dx, dy) <= 1;
+}
+const bearCubilZoneCache = new Map();
+/**
+ * Zona del cubil (píldora de zona, aviso de llegada y exclusión de la fauna normal):
+ * el piso, el anillo, unos tiles alrededor y el sendero. null si está lejos.
+ */
+function getBearCubilZoneAt(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const key = `${Math.round(lat * 2000)}:${Math.round(lon * 2000)}`;
+  const cached = bearCubilZoneCache.get(key);
+  if (cached !== undefined) return cached;
+  let hit = null;
+  if (bcInBox(lat, lon, BEAR_CUBIL_ZONE_TILES)) {
+    const { dx, dy } = bearCubilLocal(lat, lon);
+    const m = bcEllipseMetric(dx, dy);
+    const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+    if (m <= 1 || edgeTiles <= BEAR_CUBIL_ZONE_TILES || bcTrailDistance(dx, dy) <= BEAR_CUBIL_TRAIL_HALF) hit = BC_G;
+  }
+  if (bearCubilZoneCache.size > 4000) bearCubilZoneCache.clear();
+  bearCubilZoneCache.set(key, hit);
+  return hit;
+}
+/**
+ * Puestos fijos de los osos, en tiles relativos al centro del cubil: el viejo
+ * del fondo (al norte), uno al oeste y otro al este. Siempre los mismos (mismo
+ * guardado, mismas coordenadas). Se usa desde fauna.js para sembrarlos.
+ */
+const BEAR_CUBIL_PACK = [
+  { dx: 0.4, dy: -1.2, dir: 'S' },
+  { dx: -2.4, dy: 0.6, dir: 'E' },
+  { dx: 2.2, dy: 1.1, dir: 'W' }
+];
+/** Variación determinista para el piso del cubil (piedritas, matas secas). */
+function bearCubilTuft(gx, gy) {
+  return hash2(gx * 1.7 - 5.3, gy * 2.3 + 9.1);
+}
+
+
 // === lakes.js ===
 
 /**
@@ -4260,6 +4399,28 @@ function sampleLocalTile(lat, lon) {
       feature = 'none';
     } else {
       feature = 'pine';
+    }
+  }
+
+  // Cubil del Oso de las Cumbres: un hueco de roca en Alta Montaña, cerrado por un
+  // anillo de paredones (cliff_wall, que bloquea el paso) y con un sendero angosto
+  // que baja hasta el campamento de Pico de Hierro. El piso y el sendero quedan
+  // siempre pisables (isPass) y sólo pisa tierra firme; afuera no se toca nada.
+  const cubil = getBearCubilFeature(lat, wLon);
+  if (cubil && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    if (cubil.part === 'clearing') {
+      walkable = true;
+      isPass = true;
+      const h = bearCubilTuft(gx, gy);
+      feature = h < 0.30 ? 'pebble' : h > 0.96 ? 'rock' : 'none';
+    } else if (cubil.part === 'trail') {
+      walkable = true;
+      isPass = true;
+      feature = 'none';
+    } else {
+      walkable = false;
+      isPass = false;
+      feature = 'cliff_wall';
     }
   }
 
@@ -7267,8 +7428,32 @@ const MOUNT_SPECS = {
     herbivore: false,
     spooksWhenHurt: true,
     desc: 'Lobo negro del claro escondido de la taiga, domado con lazo de cuero. El más rápido en tierra (×1.85) y el más arisco: si lo lastiman mientras lo montás, se encabrita y te obliga a bajar. Vive en el criadero.'
+  },
+  peakbear: {
+    kind: 'peakbear',
+    name: 'Oso de las Cumbres',
+    sprite: 'mount_peakbear',
+    // Fuerte en cualquier lado (×1.60) y el mejor de todos en la montaña (×1.80):
+    // en Alta Montaña, Estepa Fría y Tundra pisa firme como si nada. No herbívoro:
+    // va al criadero. No se encabrita (es de los más duros que hay).
+    speedMult: 0.625,
+    speedMultMountain: 0.5556,
+    price: 0,
+    herbivore: false,
+    desc: 'Oso gigante del Cubil de las Cumbres, en la Alta Montaña de Pico de Hierro, domado con lazo de cuero. Fuerte en tierra firme (×1.60) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×1.80. No se encabrita. Vive en el criadero.'
   }
 };
+
+/* Biomas donde el Oso de las Cumbres saca su ventaja de montaña (×1.80). */
+const MOUNTAIN_MOUNT_BIOMES = ['Alta Montaña', 'Estepa Fría', 'Tundra'];
+function isMountainMountBiome(biome) {
+  return MOUNTAIN_MOUNT_BIOMES.includes(biome);
+}
+/* ¿Esta montura tiene ventaja en la montaña (el Oso de las Cumbres)? */
+function hasMountainBonus(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.speedMultMountain);
+}
 
 /* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
 const BLACKWOLF_SPOOK_MS = 20000;
@@ -7496,10 +7681,11 @@ function isRidingMount(state) {
 /* Factor de velocidad (×) de una montura concreta: 1 / cadencia, con sus mejoras.
    `onWater`: true si el jugador está sobre agua abierta (solo el cuellilargo puede):
    ahí nada a ×1.90; en tierra se arrastra a ×0.85 (más lento que a pie). */
-function getMountFactorFor(m, onWater = false) {
+function getMountFactorFor(m, onWater = false, onMountain = false) {
   const spec = MOUNT_SPECS[m.kind];
   if (!spec) return 1;
   let mult = (spec.swims && !onWater && spec.speedMultLand) ? spec.speedMultLand : spec.speedMult;
+  if (spec.speedMultMountain && onMountain && !onWater) mult = spec.speedMultMountain;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
@@ -7507,24 +7693,28 @@ function getMountFactorFor(m, onWater = false) {
 }
 
 /* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
-function getMountSpeedMult(state, onWater = false) {
+function getMountSpeedMult(state, onWater = false, onMountain = false) {
   if (!isRidingMount(state)) return 1;
   const m = getActiveMount(state);
-  return m ? 1 / getMountFactorFor(m, onWater) : 1;
+  return m ? 1 / getMountFactorFor(m, onWater, onMountain) : 1;
 }
 
 /* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72, ×1.90 nadando, ×0.85 en tierra...). */
-function getMountSpeedFactor(state, onWater = false) {
-  const mult = getMountSpeedMult(state, onWater);
+function getMountSpeedFactor(state, onWater = false, onMountain = false) {
+  const mult = getMountSpeedMult(state, onWater, onMountain);
   return mult > 0 ? 1 / mult : 1;
 }
 
 /* Texto corto de velocidad para la tarjeta del modal 🐎 Monturas. Las que nadan
    muestran las dos velocidades: en el agua y en tierra. */
-function describeMountSpeed(m) {
+function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
+  }
+  if (spec && spec.speedMultMountain) {
+    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now})`;
   }
   return `×${getMountFactorFor(m, false).toFixed(2)}`;
 }
@@ -7806,7 +7996,7 @@ function stableMountOnTravel(state) {
   state.mounts.activeId = null;
   return active;
 }
-function mountStatusText(state, onWater = false) {
+function mountStatusText(state, onWater = false, onMountain = false) {
   ensureMountState(state);
   const active = getActiveMount(state);
   if (!active) {
@@ -7821,7 +8011,8 @@ function mountStatusText(state, onWater = false) {
     return null;
   }
   if (state.mounts.riding) {
-    const f = getMountSpeedFactor(state, onWater);
+    const f = getMountSpeedFactor(state, onWater, onMountain);
+    const mSpec = MOUNT_SPECS[active.kind];
     if (isMountSpooked(active)) {
       const s = spookSecondsLeft(active);
       return { state: 'riding', mount: active, text: `🐺 ${active.name} · agitado ${s} s · tocá para desmontar`, spooked: true };
@@ -7829,6 +8020,9 @@ function mountStatusText(state, onWater = false) {
     if (isSwimMount(active)) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
+    }
+    if (mSpec && mSpec.speedMultMountain && onMountain) {
+      return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
   }
@@ -8231,6 +8425,7 @@ const ISLAND_HATCHLINGS = {
   camello: { item: 'cria_camello', mount: 'camel', herbivore: true, habitat: 'corral', days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
   arana: { item: 'cria_arana', mount: 'spider', herbivore: false, habitat: 'den', days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' },
   lobonegro: { item: 'cria_lobo_negro', mount: 'blackwolf', herbivore: false, habitat: 'den', days: 5, icon: '🐺', name: 'Cría de lobo negro', adult: 'Lobo negro' },
+  osocumbres: { item: 'cria_oso_cumbres', mount: 'peakbear', herbivore: false, habitat: 'den', days: 6, icon: '🐻', name: 'Cría de oso de las cumbres', adult: 'Oso de las Cumbres' },
   cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
@@ -9829,6 +10024,7 @@ const ITEMS = {
   cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
   cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
   cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
+  cria_oso_cumbres: { id: 'cria_oso_cumbres', name: 'Cría de Oso de las Cumbres', icon: '🐻', category: 'material', desc: 'Osezno del Cubil de las Cumbres de Pico de Hierro. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.60 en tierra firme y ×1.80 en la montaña).', sellPrice: 28 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
   kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
   piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
@@ -11761,6 +11957,7 @@ const SPECIES_LEVEL = {
   // Nv.7–13: bosque profundo y montaña.
   spider: 7,
   wolf_black: 10,
+  bear_peak: 15,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -11877,6 +12074,14 @@ const ZONE_BANDS = {
     rosters: [
       ['wolf_black']
     ]
+  },
+  /* Cubil del Oso de las Cumbres: el único lugar del mundo con osos de las
+     cumbres salvajes, en la Alta Montaña al nordeste de Pico de Hierro. */
+  cubil: {
+    icon: '🐻',
+    rosters: [
+      ['bear_peak']
+    ]
   }
 };
 
@@ -11944,7 +12149,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     distKm: Number.isFinite(distKm) ? distKm : null,
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
-    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {})
+    ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
+    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {})
   };
 }
 
@@ -11959,6 +12165,17 @@ function getZoneAt(lat, lon) {
       roster: glade.roster,
       gladeId: glade.id,
       gladeTagline: glade.tagline
+    });
+  }
+  const cubil = getBearCubilZoneAt(lat, lon);
+  if (cubil) {
+    return buildZone('cubil', 0, null, Infinity, Infinity, {
+      key: `cubil:${cubil.id}:0`,
+      label: cubil.name,
+      icon: cubil.icon || '🐻',
+      roster: cubil.roster,
+      cubilId: cubil.id,
+      cubilTagline: cubil.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);
@@ -12770,6 +12987,37 @@ const FAUNA_SPECIES = {
       exhaustedRatio: 0.3
     }
   },
+  // Oso de las Cumbres: el amo de Pico de Hierro (Nv.15). Vive sólo en el Cubil
+  // del Oso de las Cumbres, en la Alta Montaña al nordeste del campamento.
+  // Montura especial: ×1.60 en tierra firme y ×1.80 en la montaña (Alta Montaña,
+  // Estepa Fría, Tundra). No herbívoro: la cría y la montura van al criadero.
+  bear_peak: {
+    id: 'fa_oso_cumbres',
+    name: 'Oso de las Cumbres',
+    temperament: 'Territorial',
+    habitat: 'land',
+    maxHp: 150,
+    atk: 17,
+    xp: 130,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_oso', qty: 2, chance: 0.95 },
+      { id: 'carne', qty: 4, chance: 0.9 },
+      { id: 'colmillo', qty: 2, chance: 0.7 },
+      { id: 'cria_oso_cumbres', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Alta Montaña'],
+    capturable: {
+      mount: 'peakbear',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.25,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
+  },
   bear: {
     id: 'fa_oso',
     name: 'Oso pardo',
@@ -13063,6 +13311,14 @@ const FAUNA_AI = {
     alert: '🐺 ¡Aúlla a la manada negra!', alertColor: '#e5e7eb',
     log: '🐺 Un lobo negro aúlla y te marca como presa.',
     packLog: '🐺 La manada negra responde al aullido.'
+  },
+  // Oso de las Cumbres: el oso más grande y pesado; embiste tres pasos y aguanta más.
+  bear_peak: {
+    kind: 'territorial', detect: 4.6, leash: 10.0, memoryMs: 4500, stepMs: 1500, returnMs: 850,
+    chaseMs: 800, attackMs: 1900, persistMs: 9000, reaggroMs: 3200,
+    chargeSteps: 3, chargeMs: 380, chargeEveryMs: 3800,
+    alert: '🐻 ¡Se alza y ruge en la cumbre!', alertColor: '#cbd5e1',
+    log: '🐻 El oso de las cumbres se alza y ruge: la montaña es suya.'
   },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
@@ -13424,6 +13680,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (!sp || !tile) return false;
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
+  if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -13456,6 +13713,28 @@ function isWolfGladeSpot(tile) {
   }
   if (wolfGladeSpotCache.size > 4000) wolfGladeSpotCache.clear();
   wolfGladeSpotCache.set(key, ok);
+  return ok;
+}
+
+/* ---------------------------------------------------------------------------
+ * Oso de las Cumbres: vive SOLO en el Cubil del Oso de las Cumbres (osocubil.js),
+ * el hueco de roca en la Alta Montaña al nordeste de Pico de Hierro.
+ * ------------------------------------------------------------------------- */
+const bearCubilSpotCache = new Map();
+
+/** ¿Tile válido para un oso de las cumbres salvaje? Sólo el piso del cubil. */
+function isBearCubilSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = bearCubilSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInBearCubil(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Alta Montaña';
+  }
+  if (bearCubilSpotCache.size > 4000) bearCubilSpotCache.clear();
+  bearCubilSpotCache.set(key, ok);
   return ok;
 }
 
@@ -13610,6 +13889,8 @@ function seedChunk(cx, cy, origin) {
     // El Claro del Lobo Negro tiene su propia manada fija (seedWolfGlade): ahí no sale
     // ninguna otra criatura, así el claro es sólo de los lobos negros.
     if (getWolfGladeZoneAt(lat, lon)) continue;
+    // El Cubil del Oso de las Cumbres también tiene su osamenta fija (seedBearCubil).
+    if (getBearCubilZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -13738,6 +14019,9 @@ function seedChunk(cx, cy, origin) {
   // Manada del Claro del Lobo Negro: cuatro puestos fijos (siempre los mismos).
   seedWolfGlade(cx, cy, origin, list);
 
+  // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
+  seedBearCubil(cx, cy, origin, list);
+
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
     faunaChunks.delete(firstKey);
@@ -13771,6 +14055,40 @@ function seedWolfGlade(cx, cy, origin, list) {
     const id = `wgl_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
     if (isFaunaDeadPending(id)) return;
     list.push(makeFaunaAnimal('wolf_black', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
+
+/**
+ * Osos del Cubil de las Cumbres. Igual que la manada del claro: se llama en todos
+ * los chunks, descarta por distancia y sólo siembra los puestos fijos de
+ * BEAR_CUBIL_PACK que caen en este chunk (mismos ids por coordenada).
+ */
+function seedBearCubil(cx, cy, origin, list) {
+  const dLon = ((BEAR_CUBIL.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((BEAR_CUBIL.lat - origin.lat) * 111320) / TILE_METERS);
+  // Sólo los chunks que tocan el cubil pueden sembrar osos (el cubil cae a caballo
+  // entre dos chunks, así que se mira el chunk de cada puesto y no el centro del chunk).
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  BEAR_CUBIL_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isBearCubilSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `bcu_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('bear_peak', {
       id,
       chunkKey: `${cx},${cy}`,
       tx,
@@ -20465,9 +20783,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -22135,6 +22453,240 @@ function blackwolfMountN(c, step, saddle) {
   mountPx(c, 25, 26, 1, 4, P.hi);
 }
 
+/* --------------------------- Oso de las Cumbres --------------------------- */
+/* El amo de la montaña de Pico de Hierro (Nv.15): más grande que el oso pardo, pelaje
+   gris pizarra con la joroba y el lomo plateados, melena tupida en el cuello y los
+   hombros, hocico pálido y ojos ámbar. Lienzo lógico 40×40, base en la fila 38.
+   Las mismas funciones sirven para la montura (44×44, desplazadas 2,4 y con recado). */
+const PEAKBEAK_PAL = {
+  fur: '#5d6773', mid: '#6f7a87', light: '#8792a0', hi: '#a6b0bc', hi2: '#c4ccd6',
+  pale: '#d7dde4', dark: '#414a54', deep: '#262c33', shade: '#333a42',
+  nose: '#0f1317', eye: '#ffb02e', claw: '#eef2f6', outline: '#12161b'
+};
+/* Perfil este (mirando a la derecha): local 40×40. */
+function peakbearBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Patas lejanas (en sombra)
+  r(6 - sb, 26, 4, 9, P.dark); r(5 - sb, 35, 6, 3, P.deep);
+  r(22 + sb, 26, 4, 9, P.dark); r(21 + sb, 35, 6, 3, P.deep);
+  // Cola corta y tupida
+  r(3, 17, 4, 5, P.dark); r(2, 15, 3, 4, P.mid); r(2, 18, 2, 3, P.fur); r(4, 21, 2, 2, P.deep);
+  // Cuerpo macizo
+  r(5, 15, 25, 12, P.fur);
+  r(6, 24, 23, 3, P.dark);
+  r(7, 21, 21, 3, P.mid);
+  r(6, 16, 4, 8, P.shade);
+  r(8, 17, 5, 6, P.mid); r(9, 18, 3, 3, P.fur);
+  // Joroba alta con el lomo plateado y mechones que rompen la silueta
+  r(9, 11, 17, 5, P.mid);
+  r(10, 9, 3, 2, P.mid); r(14, 8, 4, 2, P.mid); r(19, 7, 4, 2, P.mid); r(23, 8, 3, 2, P.mid); r(25, 10, 3, 2, P.mid);
+  r(12, 9, 3, 1, P.light); r(16, 8, 3, 1, P.light); r(20, 7, 3, 1, P.light); r(23, 9, 2, 1, P.light);
+  r(17, 7, 3, 1, P.hi); r(21, 8, 2, 1, P.hi);
+  // Hombros y cuello
+  r(22, 12, 7, 8, P.mid); r(23, 11, 5, 2, P.light); r(24, 13, 4, 2, P.hi);
+  r(27, 11, 6, 10, P.fur); r(28, 12, 3, 3, P.light); r(29, 15, 3, 4, P.mid);
+  r(29, 18, 4, 5, P.mid); r(30, 20, 3, 3, P.light); r(31, 22, 2, 2, P.hi);
+  // Patas cercanas
+  r(10 + sb, 26, 5, 9, P.fur); r(10 + sb, 26, 1, 8, P.light); r(14 + sb, 26, 1, 8, P.shade); r(9 + sb, 35, 6, 3, P.deep);
+  r(26 - sb, 26, 5, 9, P.fur); r(26 - sb, 26, 1, 8, P.light); r(30 - sb, 26, 1, 8, P.shade); r(25 - sb, 35, 6, 3, P.deep);
+  // Cabeza
+  r(28, 8, 8, 9, P.fur);
+  r(29, 7, 6, 1, P.fur);
+  r(30, 7, 4, 1, P.light);
+  r(28, 12, 4, 5, P.mid);
+  // Orejas redondas
+  r(30, 3, 2, 1, P.fur); r(29, 4, 4, 3, P.fur); r(30, 7, 2, 1, P.fur); r(30, 5, 2, 2, P.pale);
+  r(33, 4, 3, 3, P.dark); r(34, 5, 1, 1, P.mid);
+  // Mechón de la frente
+  r(32, 6, 2, 1, P.hi2); r(35, 7, 2, 1, P.light);
+  // Hocico pálido (corto y romo) y mandíbula
+  r(34, 11, 4, 4, P.hi2); r(34, 10, 3, 1, P.pale);
+  r(33, 15, 4, 2, P.mid);
+  // Pelaje: mechones claros del lomo y del vientre
+  r(8, 19, 2, 1, P.hi); r(17, 17, 3, 1, P.hi); r(24, 18, 2, 1, P.hi2);
+  r(11, 28, 1, 3, P.mid); r(28, 28, 1, 3, P.mid);
+  // Garras
+  r(13 + sb, 37, 1, 1, P.claw); r(29 - sb, 37, 1, 1, P.claw);
+  r(9 - sb, 37, 1, 1, P.claw); r(25 + sb, 37, 1, 1, P.claw);
+}
+function peakbearHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(36, 11, 2, 2, P.nose);
+  r(34, 14, 3, 1, P.dark);
+  r(31, 9, 4, 1, P.dark);
+  r(32, 10, 2, 2, P.deep); r(33, 11, 1, 1, P.eye);
+}
+/* Frente (sur): cuerpo angosto, una sola pareja de patas, cabeza de frente. */
+function peakbearBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas delanteras (una pareja)
+  if (!step) {
+    m(10, 26, 5, 9, P.fur); m(10, 26, 1, 8, P.light); m(9, 35, 6, 3, P.deep);
+  } else {
+    r(10, 26, 5, 9, P.fur); r(10, 26, 1, 8, P.light); r(9, 35, 6, 3, P.deep);
+    r(25, 26, 5, 7, P.fur); r(29, 26, 1, 6, P.light); r(24, 33, 6, 3, P.deep);
+  }
+  // Hombros y cuerpo
+  r(9, 16, 22, 5, P.fur); r(10, 21, 20, 7, P.fur);
+  r(11, 26, 18, 2, P.dark);
+  m(8, 16, 3, 5, P.dark); m(9, 15, 3, 2, P.mid);
+  // Pecho
+  r(12, 18, 16, 7, P.mid); r(14, 20, 12, 5, P.light);
+  r(15, 25, 10, 1, P.mid);
+  // Melena del pecho
+  m(13, 22, 3, 3, P.hi); r(19, 21, 2, 4, P.hi2); r(18, 24, 4, 2, P.hi);
+  // Orejas redondas
+  m(10, 3, 2, 1, P.fur); m(9, 4, 4, 3, P.fur); m(10, 7, 2, 1, P.fur); m(10, 5, 2, 2, P.light);
+  // Cabeza
+  r(11, 6, 18, 12, P.fur);
+  r(13, 6, 14, 2, P.light);
+  r(14, 8, 12, 2, P.mid);
+  m(9, 10, 4, 6, P.mid); m(9, 12, 3, 3, P.light);
+  // Mechones de la cabeza
+  m(15, 5, 2, 2, P.hi2); r(19, 4, 2, 2, P.hi2);
+  // Hocico pálido (más corto y sin colmillos)
+  r(17, 14, 6, 5, P.hi2); r(18, 13, 4, 1, P.pale); r(16, 18, 8, 1, P.mid);
+  // Garras
+  m(12, 37, 1, 1, P.claw); m(14, 37, 1, 1, P.claw);
+}
+function peakbearHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  r(18, 15, 4, 2, P.nose);
+  r(19, 18, 2, 1, P.dark);
+  m(13, 10, 3, 1, P.dark);
+  m(13, 11, 2, 2, P.deep); m(13, 12, 1, 1, P.eye);
+}
+/* Espaldas (norte): joroba, grupa, orejas y cola; sin cara. */
+function peakbearBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas traseras
+  if (!step) {
+    m(10, 26, 5, 9, P.fur); m(10, 26, 1, 8, P.light); m(9, 35, 6, 3, P.deep);
+  } else {
+    r(10, 26, 5, 9, P.fur); r(10, 26, 1, 8, P.light); r(9, 35, 6, 3, P.deep);
+    r(25, 26, 5, 7, P.fur); r(29, 26, 1, 6, P.light); r(24, 33, 6, 3, P.deep);
+  }
+  // Grupa y lomo
+  r(9, 15, 22, 13, P.fur);
+  r(12, 18, 16, 8, P.mid);
+  r(14, 16, 12, 3, P.light);
+  r(11, 26, 18, 2, P.dark);
+  // Joroba plateada con mechones
+  r(9, 11, 22, 5, P.mid);
+  r(10, 9, 3, 2, P.mid); r(14, 8, 4, 2, P.mid); r(19, 7, 4, 2, P.mid); r(23, 8, 3, 2, P.mid); r(25, 10, 3, 2, P.mid);
+  r(12, 9, 3, 1, P.light); r(16, 8, 3, 1, P.light); r(20, 7, 3, 1, P.light); r(23, 9, 2, 1, P.light);
+  r(17, 7, 3, 1, P.hi); r(21, 8, 2, 1, P.hi);
+  // Orejas redondas
+  m(9, 3, 3, 1, P.fur); m(8, 4, 5, 3, P.fur); m(9, 7, 3, 1, P.fur); m(9, 5, 2, 2, P.mid);
+  // Nuca (sin cara)
+  r(12, 6, 16, 9, P.mid);
+  r(14, 5, 12, 2, P.light);
+  r(19, 7, 2, 6, P.dark);
+  // Melena
+  m(12, 12, 3, 4, P.light); r(18, 13, 4, 4, P.hi);
+  m(13, 22, 2, 3, P.light); r(21, 23, 2, 2, P.light);
+  // Cola tupida
+  r(17, 22, 6, 7, P.mid); r(16, 25, 8, 5, P.fur);
+  r(18, 27, 4, 3, P.light); r(19, 28, 2, 2, P.hi2);
+  // Garras
+  m(12, 37, 1, 1, P.claw); m(14, 37, 1, 1, P.claw);
+}
+function drawFaunaPixelBearPeak(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  peakbearHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelBearPeakFront(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  peakbearHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelBearPeakBack(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+}
+/* Montura: el mismo oso (44×44, desplazado 2,4) con manta, silla, cincha, estribos y brida. */
+const PEAKBEAK_MOUNT_PAL = {
+  fur: '#586270', mid: '#6a7582', light: '#828d9b', hi: '#a1abb8', hi2: '#bfc8d2',
+  pale: '#d2d8e0', dark: '#3c454f', deep: '#232930', shade: '#2f363e',
+  nose: '#0d1115', eye: '#ffb02e', claw: '#e9eef4', outline: '#10141a'
+};
+function peakbearMountE(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  peakbearBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta bajo la silla
+    r(9, 15, 14, 6, G.blanket); r(9, 15, 14, 1, G.blanketLight);
+    r(9, 20, 14, 1, G.trim); r(9, 21, 14, 1, G.blanketDark);
+    // Asiento con pomo y borrén
+    r(11, 11, 9, 5, G.leather); r(11, 11, 9, 1, G.leatherLight);
+    r(9, 10, 3, 4, G.leather); r(9, 10, 3, 1, G.leatherLight);
+    r(19, 10, 2, 4, G.leather); r(19, 10, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(15, 19, 2, 7, G.leather); r(13, 23, 2, 6, G.leatherDark);
+    r(12, 29, 4, 2, G.metal); r(12, 29, 1, 3, G.metalDark); r(15, 29, 1, 3, G.metalDark);
+    r(12, 31, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(31, 8, 1, 7, G.leatherDark); r(34, 12, 4, 1, G.leatherDark);
+    r(26, 16, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  peakbearHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(11, 12, 1, 2, G.leatherDark); r(17, 14, 2, 1, G.leatherDark);
+    r(13, 30, 1, 1, '#f1f5f9');
+  }
+}
+function peakbearMountS(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  peakbearBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho queda al medio)
+    m(8, 16, 5, 5, G.blanket); m(8, 16, 5, 1, G.blanketLight);
+    m(8, 20, 5, 1, G.trim); m(8, 21, 5, 1, G.blanketDark);
+    // Asiento y pomo
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(17, 10, 6, 1, G.leather);
+    m(15, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(8, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  peakbearHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+function peakbearMountN(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  peakbearBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(8, 16, 5, 5, G.blanket); m(8, 16, 5, 1, G.blanketLight);
+    m(8, 20, 5, 1, G.trim); m(8, 21, 5, 1, G.blanketDark);
+    // Asiento y borrén trasero
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(16, 10, 8, 1, G.leather);
+    r(19, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(8, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -22188,9 +22740,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => blackwolfMountE(c, 0, true), (c) => blackwolfMountE(c, 1, true)],
     S: [(c) => blackwolfMountS(c, 0, true), (c) => blackwolfMountS(c, 1, true)],
     N: [(c) => blackwolfMountN(c, 0, true), (c) => blackwolfMountN(c, 1, true)]
+  },
+  mount_peakbear: {
+    E: [(c) => peakbearMountE(c, 0, true), (c) => peakbearMountE(c, 1, true)],
+    S: [(c) => peakbearMountS(c, 0, true), (c) => peakbearMountS(c, 1, true)],
+    N: [(c) => peakbearMountN(c, 0, true), (c) => peakbearMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -22211,6 +22768,7 @@ const FAUNA_PIXEL_DRAWERS = {
   wolf_thin: { E: drawFaunaPixelWolfThin, S: drawFaunaPixelWolfThinFront, N: drawFaunaPixelWolfThinBack },
   wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
+  bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
@@ -22341,7 +22899,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWater = f
   const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.
@@ -33307,7 +33865,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
@@ -33492,9 +34050,10 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
   // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
   // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
   const dirR = p.dir || 'S';
-  const riderS = tileSize * 0.66;
-  const riderCy = baseY - tileSize * (dirR === 'S' || dirR === 'N' ? 0.60 : 0.68);
-  const riderDx = dirR === 'E' ? -tileSize * 0.05 : dirR === 'W' ? tileSize * 0.05 : 0;
+  const riderS = tileSize * (spec.riderS || 0.66);
+  const riderLift = dirR === 'S' || dirR === 'N' ? (spec.riderLift || 0.60) : (spec.riderLiftSide || 0.68);
+  const riderCy = baseY - tileSize * riderLift;
+  const riderDx = dirR === 'E' ? -tileSize * (spec.riderDx ?? 0.05) : dirR === 'W' ? tileSize * (spec.riderDx ?? 0.05) : 0;
   drawCharacterAppearance(ctx, cx + riderDx, riderCy, riderS, p, tile, isNight, activeAppearance, { noShadow: true, noLabel: true });
 }
 
@@ -36213,6 +36772,12 @@ function playerOnOpenWater() {
   if (pier && pier.tiles.has(`${state.player.x},${state.player.y}`)) return false;
   return true;
 }
+/* ¿El jugador está en un bioma de montaña (Alta Montaña, Estepa Fría, Tundra) donde
+   el Oso de las Cumbres corre a ×1.80? */
+function playerOnMountainForMount() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
+  return isMountainMountBiome(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
+}
 /* ¿Está montando una montura que nada (el cuellilargo manso)? */
 function isRidingSwimMount() {
   if (!isRidingMount(state)) return false;
@@ -36346,7 +36911,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.moveAnimStart = performance.now();
   // Velocidad de animación: nadando (agua abierta de verdad) ×1.90, en tierra ×0.85 si es nadadora.
   const nextIsOpenWater = isOpenWaterTile(nextTile) && !nextTownTile && !nextPierTile;
-  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater));
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, isMountainMountBiome(nextTile.biome)));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -37906,7 +38471,7 @@ function openNpcModal(npc, feedback = null) {
           active.where = 'ridden';
           active.tx = state.player.x;
           active.ty = state.player.y;
-          const f = getMountSpeedFactor(state, playerOnOpenWater());
+          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerOnMountainForMount());
           spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
           showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
           addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
@@ -38263,7 +38828,7 @@ function performMountAction(act, townLayout = null) {
     act.mount.where = 'ridden';
     act.mount.tx = state.player.x;
     act.mount.ty = state.player.y;
-    const f = getMountSpeedFactor(state);
+    const f = getMountSpeedFactor(state, false, playerOnMountainForMount());
     spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
     addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
     showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
@@ -39088,7 +39653,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -39122,6 +39687,7 @@ function renderMountModal() {
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
   const onWater = playerOnOpenWater();
+  const onMountain = playerOnMountainForMount();
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
   const corralHatch = islandHatchlingsIn(state.island, 'corral');
@@ -39183,15 +39749,15 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, y el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
   }
   let head;
   if (riding) {
-    const f = getMountSpeedFactor(state, onWater);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : '';
+    const f = getMountSpeedFactor(state, onWater, onMountain);
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : '');
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -39207,13 +39773,13 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
   statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + lagunaLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
-    const factorTxt = describeMountSpeed(m);
+    const factorTxt = describeMountSpeed(m, onMountain);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
     const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : m.where === 'laguna' ? 'laguna' : 'stored';
@@ -39272,6 +39838,9 @@ function renderMountModal() {
     }
     if (isSwimMount(m)) {
       storeNote += `<div class="mount-meta">🌊 Nada en cualquier agua: lagos, mar abierto y océano (×${getMountFactorFor(m, true).toFixed(2)}), y sale a la orilla donde quieras. En tierra se arrastra (×${getMountFactorFor(m, false).toFixed(2)}): conviene bajarse. Para viajar lejos y rápido sigue estando el barco.</div>`;
+    }
+    if (m.kind === 'peakbear') {
+      storeNote += `<div class="mount-meta">🐻 Fuerte en tierra firme (×${getMountFactorFor(m, false, false).toFixed(2)}) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×${getMountFactorFor(m, false, true).toFixed(2)}. No herbívoro: va al criadero. No se encabrita. Se doma con lazo de cuero en el Cubil del Oso de las Cumbres (Pico de Hierro).</div>`;
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -39901,12 +40470,15 @@ function updateZonePill() {
     } else if (zone.gladeId && zone.gladeTagline) {
       addLog(`🐺 Llegaste al ${zone.label}. ${zone.gladeTagline}`, 'info');
       showToast(`🐺 ${zone.label}`);
+    } else if (zone.cubilId && zone.cubilTagline) {
+      addLog(`🐻 Llegaste al ${zone.label}. ${zone.cubilTagline}`, 'info');
+      showToast(`🐻 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -39937,7 +40509,7 @@ function updateMountPill() {
   const pill = document.getElementById('mountPill');
   const txt = document.getElementById('mountText');
   if (!pill || !txt) return;
-  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater()) : null;
+  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount()) : null;
   if (!info) {
     pill.classList.add('hidden');
     return;
@@ -39953,7 +40525,7 @@ function updateMountPill() {
 }
 document.getElementById('mountPill')?.addEventListener('click', () => {
   if (state.viewMode !== 'local') return;
-  const info = mountStatusText(state, playerOnOpenWater());
+  const info = mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount());
   if (!info) return;
   const townLayout = getActiveLayout();
   if (info.state === 'riding') {
@@ -41049,7 +41621,7 @@ function tick(now) {
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
   // Montando al cuellilargo, la cadencia depende del terreno: ×1.90 nadando y ×0.85 en tierra.
-  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater());
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerOnMountainForMount());
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;

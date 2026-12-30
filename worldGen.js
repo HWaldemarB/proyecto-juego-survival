@@ -6,6 +6,7 @@ import { classifyBiome } from './biomes.js';
 import { wrapLon } from './coords.js';
 import { getNamedLakeFeature } from './lakes.js';
 import { getWolfGladeFeature, wolfGladeTuft } from './wolfglade.js';
+import { getBearCubilFeature, bearCubilTuft } from './osocubil.js';
 
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
@@ -211,6 +212,28 @@ export function sampleLocalTile(lat, lon) {
       feature = 'none';
     } else {
       feature = 'pine';
+    }
+  }
+
+  // Cubil del Oso de las Cumbres: un hueco de roca en Alta Montaña, cerrado por un
+  // anillo de paredones (cliff_wall, que bloquea el paso) y con un sendero angosto
+  // que baja hasta el campamento de Pico de Hierro. El piso y el sendero quedan
+  // siempre pisables (isPass) y sólo pisa tierra firme; afuera no se toca nada.
+  const cubil = getBearCubilFeature(lat, wLon);
+  if (cubil && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    if (cubil.part === 'clearing') {
+      walkable = true;
+      isPass = true;
+      const h = bearCubilTuft(gx, gy);
+      feature = h < 0.30 ? 'pebble' : h > 0.96 ? 'rock' : 'none';
+    } else if (cubil.part === 'trail') {
+      walkable = true;
+      isPass = true;
+      feature = 'none';
+    } else {
+      walkable = false;
+      isPass = false;
+      feature = 'cliff_wall';
     }
   }
 

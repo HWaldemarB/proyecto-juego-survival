@@ -114,6 +114,7 @@ export const ISLAND_HATCHLINGS = {
   camello: { item: 'cria_camello', mount: 'camel', herbivore: true, habitat: 'corral', days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
   arana: { item: 'cria_arana', mount: 'spider', herbivore: false, habitat: 'den', days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' },
   lobonegro: { item: 'cria_lobo_negro', mount: 'blackwolf', herbivore: false, habitat: 'den', days: 5, icon: '🐺', name: 'Cría de lobo negro', adult: 'Lobo negro' },
+  osocumbres: { item: 'cria_oso_cumbres', mount: 'peakbear', herbivore: false, habitat: 'den', days: 6, icon: '🐻', name: 'Cría de oso de las cumbres', adult: 'Oso de las Cumbres' },
   cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 export const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];

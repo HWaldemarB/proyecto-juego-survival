@@ -7,6 +7,7 @@ import { tickCreaturePoison } from './poison.js';
 import { ENDGAME_ZONES } from './endgame.js';
 import { LAKE_EXPEDITION_LANDING } from './seaRoutes.js';
 import { WOLF_GLADE, WOLF_GLADE_PACK, getWolfGladeZoneAt, isInWolfGlade } from './wolfglade.js';
+import { BEAR_CUBIL, BEAR_CUBIL_PACK, getBearCubilZoneAt, isInBearCubil } from './osocubil.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -295,6 +296,37 @@ export const FAUNA_SPECIES = {
       lure: 'lazo_cuero',
       mountItem: 'montura_cuero',
       baseChance: 0.3,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
+  },
+  // Oso de las Cumbres: el amo de Pico de Hierro (Nv.15). Vive sólo en el Cubil
+  // del Oso de las Cumbres, en la Alta Montaña al nordeste del campamento.
+  // Montura especial: ×1.60 en tierra firme y ×1.80 en la montaña (Alta Montaña,
+  // Estepa Fría, Tundra). No herbívoro: la cría y la montura van al criadero.
+  bear_peak: {
+    id: 'fa_oso_cumbres',
+    name: 'Oso de las Cumbres',
+    temperament: 'Territorial',
+    habitat: 'land',
+    maxHp: 150,
+    atk: 17,
+    xp: 130,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'piel_oso', qty: 2, chance: 0.95 },
+      { id: 'carne', qty: 4, chance: 0.9 },
+      { id: 'colmillo', qty: 2, chance: 0.7 },
+      { id: 'cria_oso_cumbres', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Alta Montaña'],
+    capturable: {
+      mount: 'peakbear',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.25,
       hpBonus: 0.4,
       hpMaxRatio: 0.3,
       exhaustedRatio: 0.3
@@ -593,6 +625,14 @@ export const FAUNA_AI = {
     alert: '🐺 ¡Aúlla a la manada negra!', alertColor: '#e5e7eb',
     log: '🐺 Un lobo negro aúlla y te marca como presa.',
     packLog: '🐺 La manada negra responde al aullido.'
+  },
+  // Oso de las Cumbres: el oso más grande y pesado; embiste tres pasos y aguanta más.
+  bear_peak: {
+    kind: 'territorial', detect: 4.6, leash: 10.0, memoryMs: 4500, stepMs: 1500, returnMs: 850,
+    chaseMs: 800, attackMs: 1900, persistMs: 9000, reaggroMs: 3200,
+    chargeSteps: 3, chargeMs: 380, chargeEveryMs: 3800,
+    alert: '🐻 ¡Se alza y ruge en la cumbre!', alertColor: '#cbd5e1',
+    log: '🐻 El oso de las cumbres se alza y ruge: la montaña es suya.'
   },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
@@ -954,6 +994,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (!sp || !tile) return false;
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
+  if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -986,6 +1027,28 @@ export function isWolfGladeSpot(tile) {
   }
   if (wolfGladeSpotCache.size > 4000) wolfGladeSpotCache.clear();
   wolfGladeSpotCache.set(key, ok);
+  return ok;
+}
+
+/* ---------------------------------------------------------------------------
+ * Oso de las Cumbres: vive SOLO en el Cubil del Oso de las Cumbres (osocubil.js),
+ * el hueco de roca en la Alta Montaña al nordeste de Pico de Hierro.
+ * ------------------------------------------------------------------------- */
+const bearCubilSpotCache = new Map();
+
+/** ¿Tile válido para un oso de las cumbres salvaje? Sólo el piso del cubil. */
+export function isBearCubilSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = bearCubilSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInBearCubil(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Alta Montaña';
+  }
+  if (bearCubilSpotCache.size > 4000) bearCubilSpotCache.clear();
+  bearCubilSpotCache.set(key, ok);
   return ok;
 }
 
@@ -1140,6 +1203,8 @@ function seedChunk(cx, cy, origin) {
     // El Claro del Lobo Negro tiene su propia manada fija (seedWolfGlade): ahí no sale
     // ninguna otra criatura, así el claro es sólo de los lobos negros.
     if (getWolfGladeZoneAt(lat, lon)) continue;
+    // El Cubil del Oso de las Cumbres también tiene su osamenta fija (seedBearCubil).
+    if (getBearCubilZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -1268,6 +1333,9 @@ function seedChunk(cx, cy, origin) {
   // Manada del Claro del Lobo Negro: cuatro puestos fijos (siempre los mismos).
   seedWolfGlade(cx, cy, origin, list);
 
+  // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
+  seedBearCubil(cx, cy, origin, list);
+
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
     faunaChunks.delete(firstKey);
@@ -1301,6 +1369,40 @@ function seedWolfGlade(cx, cy, origin, list) {
     const id = `wgl_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
     if (isFaunaDeadPending(id)) return;
     list.push(makeFaunaAnimal('wolf_black', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
+
+/**
+ * Osos del Cubil de las Cumbres. Igual que la manada del claro: se llama en todos
+ * los chunks, descarta por distancia y sólo siembra los puestos fijos de
+ * BEAR_CUBIL_PACK que caen en este chunk (mismos ids por coordenada).
+ */
+function seedBearCubil(cx, cy, origin, list) {
+  const dLon = ((BEAR_CUBIL.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((BEAR_CUBIL.lat - origin.lat) * 111320) / TILE_METERS);
+  // Sólo los chunks que tocan el cubil pueden sembrar osos (el cubil cae a caballo
+  // entre dos chunks, así que se mira el chunk de cada puesto y no el centro del chunk).
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  BEAR_CUBIL_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isBearCubilSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `bcu_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('bear_peak', {
       id,
       chunkKey: `${cx},${cy}`,
       tx,

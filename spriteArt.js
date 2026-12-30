@@ -4150,9 +4150,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -5820,6 +5820,240 @@ function blackwolfMountN(c, step, saddle) {
   mountPx(c, 25, 26, 1, 4, P.hi);
 }
 
+/* --------------------------- Oso de las Cumbres --------------------------- */
+/* El amo de la montaña de Pico de Hierro (Nv.15): más grande que el oso pardo, pelaje
+   gris pizarra con la joroba y el lomo plateados, melena tupida en el cuello y los
+   hombros, hocico pálido y ojos ámbar. Lienzo lógico 40×40, base en la fila 38.
+   Las mismas funciones sirven para la montura (44×44, desplazadas 2,4 y con recado). */
+const PEAKBEAK_PAL = {
+  fur: '#5d6773', mid: '#6f7a87', light: '#8792a0', hi: '#a6b0bc', hi2: '#c4ccd6',
+  pale: '#d7dde4', dark: '#414a54', deep: '#262c33', shade: '#333a42',
+  nose: '#0f1317', eye: '#ffb02e', claw: '#eef2f6', outline: '#12161b'
+};
+/* Perfil este (mirando a la derecha): local 40×40. */
+function peakbearBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Patas lejanas (en sombra)
+  r(6 - sb, 26, 4, 9, P.dark); r(5 - sb, 35, 6, 3, P.deep);
+  r(22 + sb, 26, 4, 9, P.dark); r(21 + sb, 35, 6, 3, P.deep);
+  // Cola corta y tupida
+  r(3, 17, 4, 5, P.dark); r(2, 15, 3, 4, P.mid); r(2, 18, 2, 3, P.fur); r(4, 21, 2, 2, P.deep);
+  // Cuerpo macizo
+  r(5, 15, 25, 12, P.fur);
+  r(6, 24, 23, 3, P.dark);
+  r(7, 21, 21, 3, P.mid);
+  r(6, 16, 4, 8, P.shade);
+  r(8, 17, 5, 6, P.mid); r(9, 18, 3, 3, P.fur);
+  // Joroba alta con el lomo plateado y mechones que rompen la silueta
+  r(9, 11, 17, 5, P.mid);
+  r(10, 9, 3, 2, P.mid); r(14, 8, 4, 2, P.mid); r(19, 7, 4, 2, P.mid); r(23, 8, 3, 2, P.mid); r(25, 10, 3, 2, P.mid);
+  r(12, 9, 3, 1, P.light); r(16, 8, 3, 1, P.light); r(20, 7, 3, 1, P.light); r(23, 9, 2, 1, P.light);
+  r(17, 7, 3, 1, P.hi); r(21, 8, 2, 1, P.hi);
+  // Hombros y cuello
+  r(22, 12, 7, 8, P.mid); r(23, 11, 5, 2, P.light); r(24, 13, 4, 2, P.hi);
+  r(27, 11, 6, 10, P.fur); r(28, 12, 3, 3, P.light); r(29, 15, 3, 4, P.mid);
+  r(29, 18, 4, 5, P.mid); r(30, 20, 3, 3, P.light); r(31, 22, 2, 2, P.hi);
+  // Patas cercanas
+  r(10 + sb, 26, 5, 9, P.fur); r(10 + sb, 26, 1, 8, P.light); r(14 + sb, 26, 1, 8, P.shade); r(9 + sb, 35, 6, 3, P.deep);
+  r(26 - sb, 26, 5, 9, P.fur); r(26 - sb, 26, 1, 8, P.light); r(30 - sb, 26, 1, 8, P.shade); r(25 - sb, 35, 6, 3, P.deep);
+  // Cabeza
+  r(28, 8, 8, 9, P.fur);
+  r(29, 7, 6, 1, P.fur);
+  r(30, 7, 4, 1, P.light);
+  r(28, 12, 4, 5, P.mid);
+  // Orejas redondas
+  r(30, 3, 2, 1, P.fur); r(29, 4, 4, 3, P.fur); r(30, 7, 2, 1, P.fur); r(30, 5, 2, 2, P.pale);
+  r(33, 4, 3, 3, P.dark); r(34, 5, 1, 1, P.mid);
+  // Mechón de la frente
+  r(32, 6, 2, 1, P.hi2); r(35, 7, 2, 1, P.light);
+  // Hocico pálido (corto y romo) y mandíbula
+  r(34, 11, 4, 4, P.hi2); r(34, 10, 3, 1, P.pale);
+  r(33, 15, 4, 2, P.mid);
+  // Pelaje: mechones claros del lomo y del vientre
+  r(8, 19, 2, 1, P.hi); r(17, 17, 3, 1, P.hi); r(24, 18, 2, 1, P.hi2);
+  r(11, 28, 1, 3, P.mid); r(28, 28, 1, 3, P.mid);
+  // Garras
+  r(13 + sb, 37, 1, 1, P.claw); r(29 - sb, 37, 1, 1, P.claw);
+  r(9 - sb, 37, 1, 1, P.claw); r(25 + sb, 37, 1, 1, P.claw);
+}
+function peakbearHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(36, 11, 2, 2, P.nose);
+  r(34, 14, 3, 1, P.dark);
+  r(31, 9, 4, 1, P.dark);
+  r(32, 10, 2, 2, P.deep); r(33, 11, 1, 1, P.eye);
+}
+/* Frente (sur): cuerpo angosto, una sola pareja de patas, cabeza de frente. */
+function peakbearBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas delanteras (una pareja)
+  if (!step) {
+    m(10, 26, 5, 9, P.fur); m(10, 26, 1, 8, P.light); m(9, 35, 6, 3, P.deep);
+  } else {
+    r(10, 26, 5, 9, P.fur); r(10, 26, 1, 8, P.light); r(9, 35, 6, 3, P.deep);
+    r(25, 26, 5, 7, P.fur); r(29, 26, 1, 6, P.light); r(24, 33, 6, 3, P.deep);
+  }
+  // Hombros y cuerpo
+  r(9, 16, 22, 5, P.fur); r(10, 21, 20, 7, P.fur);
+  r(11, 26, 18, 2, P.dark);
+  m(8, 16, 3, 5, P.dark); m(9, 15, 3, 2, P.mid);
+  // Pecho
+  r(12, 18, 16, 7, P.mid); r(14, 20, 12, 5, P.light);
+  r(15, 25, 10, 1, P.mid);
+  // Melena del pecho
+  m(13, 22, 3, 3, P.hi); r(19, 21, 2, 4, P.hi2); r(18, 24, 4, 2, P.hi);
+  // Orejas redondas
+  m(10, 3, 2, 1, P.fur); m(9, 4, 4, 3, P.fur); m(10, 7, 2, 1, P.fur); m(10, 5, 2, 2, P.light);
+  // Cabeza
+  r(11, 6, 18, 12, P.fur);
+  r(13, 6, 14, 2, P.light);
+  r(14, 8, 12, 2, P.mid);
+  m(9, 10, 4, 6, P.mid); m(9, 12, 3, 3, P.light);
+  // Mechones de la cabeza
+  m(15, 5, 2, 2, P.hi2); r(19, 4, 2, 2, P.hi2);
+  // Hocico pálido (más corto y sin colmillos)
+  r(17, 14, 6, 5, P.hi2); r(18, 13, 4, 1, P.pale); r(16, 18, 8, 1, P.mid);
+  // Garras
+  m(12, 37, 1, 1, P.claw); m(14, 37, 1, 1, P.claw);
+}
+function peakbearHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  r(18, 15, 4, 2, P.nose);
+  r(19, 18, 2, 1, P.dark);
+  m(13, 10, 3, 1, P.dark);
+  m(13, 11, 2, 2, P.deep); m(13, 12, 1, 1, P.eye);
+}
+/* Espaldas (norte): joroba, grupa, orejas y cola; sin cara. */
+function peakbearBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas traseras
+  if (!step) {
+    m(10, 26, 5, 9, P.fur); m(10, 26, 1, 8, P.light); m(9, 35, 6, 3, P.deep);
+  } else {
+    r(10, 26, 5, 9, P.fur); r(10, 26, 1, 8, P.light); r(9, 35, 6, 3, P.deep);
+    r(25, 26, 5, 7, P.fur); r(29, 26, 1, 6, P.light); r(24, 33, 6, 3, P.deep);
+  }
+  // Grupa y lomo
+  r(9, 15, 22, 13, P.fur);
+  r(12, 18, 16, 8, P.mid);
+  r(14, 16, 12, 3, P.light);
+  r(11, 26, 18, 2, P.dark);
+  // Joroba plateada con mechones
+  r(9, 11, 22, 5, P.mid);
+  r(10, 9, 3, 2, P.mid); r(14, 8, 4, 2, P.mid); r(19, 7, 4, 2, P.mid); r(23, 8, 3, 2, P.mid); r(25, 10, 3, 2, P.mid);
+  r(12, 9, 3, 1, P.light); r(16, 8, 3, 1, P.light); r(20, 7, 3, 1, P.light); r(23, 9, 2, 1, P.light);
+  r(17, 7, 3, 1, P.hi); r(21, 8, 2, 1, P.hi);
+  // Orejas redondas
+  m(9, 3, 3, 1, P.fur); m(8, 4, 5, 3, P.fur); m(9, 7, 3, 1, P.fur); m(9, 5, 2, 2, P.mid);
+  // Nuca (sin cara)
+  r(12, 6, 16, 9, P.mid);
+  r(14, 5, 12, 2, P.light);
+  r(19, 7, 2, 6, P.dark);
+  // Melena
+  m(12, 12, 3, 4, P.light); r(18, 13, 4, 4, P.hi);
+  m(13, 22, 2, 3, P.light); r(21, 23, 2, 2, P.light);
+  // Cola tupida
+  r(17, 22, 6, 7, P.mid); r(16, 25, 8, 5, P.fur);
+  r(18, 27, 4, 3, P.light); r(19, 28, 2, 2, P.hi2);
+  // Garras
+  m(12, 37, 1, 1, P.claw); m(14, 37, 1, 1, P.claw);
+}
+function drawFaunaPixelBearPeak(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  peakbearHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelBearPeakFront(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  peakbearHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelBearPeakBack(c, step) {
+  const P = PEAKBEAK_PAL;
+  peakbearBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+}
+/* Montura: el mismo oso (44×44, desplazado 2,4) con manta, silla, cincha, estribos y brida. */
+const PEAKBEAK_MOUNT_PAL = {
+  fur: '#586270', mid: '#6a7582', light: '#828d9b', hi: '#a1abb8', hi2: '#bfc8d2',
+  pale: '#d2d8e0', dark: '#3c454f', deep: '#232930', shade: '#2f363e',
+  nose: '#0d1115', eye: '#ffb02e', claw: '#e9eef4', outline: '#10141a'
+};
+function peakbearMountE(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  peakbearBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta bajo la silla
+    r(9, 15, 14, 6, G.blanket); r(9, 15, 14, 1, G.blanketLight);
+    r(9, 20, 14, 1, G.trim); r(9, 21, 14, 1, G.blanketDark);
+    // Asiento con pomo y borrén
+    r(11, 11, 9, 5, G.leather); r(11, 11, 9, 1, G.leatherLight);
+    r(9, 10, 3, 4, G.leather); r(9, 10, 3, 1, G.leatherLight);
+    r(19, 10, 2, 4, G.leather); r(19, 10, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(15, 19, 2, 7, G.leather); r(13, 23, 2, 6, G.leatherDark);
+    r(12, 29, 4, 2, G.metal); r(12, 29, 1, 3, G.metalDark); r(15, 29, 1, 3, G.metalDark);
+    r(12, 31, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(31, 8, 1, 7, G.leatherDark); r(34, 12, 4, 1, G.leatherDark);
+    r(26, 16, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  peakbearHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(11, 12, 1, 2, G.leatherDark); r(17, 14, 2, 1, G.leatherDark);
+    r(13, 30, 1, 1, '#f1f5f9');
+  }
+}
+function peakbearMountS(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  peakbearBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho queda al medio)
+    m(8, 16, 5, 5, G.blanket); m(8, 16, 5, 1, G.blanketLight);
+    m(8, 20, 5, 1, G.trim); m(8, 21, 5, 1, G.blanketDark);
+    // Asiento y pomo
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(17, 10, 6, 1, G.leather);
+    m(15, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(8, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  peakbearHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+function peakbearMountN(c, step, saddle) {
+  const P = PEAKBEAK_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  peakbearBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(8, 16, 5, 5, G.blanket); m(8, 16, 5, 1, G.blanketLight);
+    m(8, 20, 5, 1, G.trim); m(8, 21, 5, 1, G.blanketDark);
+    // Asiento y borrén trasero
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(16, 10, 8, 1, G.leather);
+    r(19, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(8, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -5873,9 +6107,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => blackwolfMountE(c, 0, true), (c) => blackwolfMountE(c, 1, true)],
     S: [(c) => blackwolfMountS(c, 0, true), (c) => blackwolfMountS(c, 1, true)],
     N: [(c) => blackwolfMountN(c, 0, true), (c) => blackwolfMountN(c, 1, true)]
+  },
+  mount_peakbear: {
+    E: [(c) => peakbearMountE(c, 0, true), (c) => peakbearMountE(c, 1, true)],
+    S: [(c) => peakbearMountS(c, 0, true), (c) => peakbearMountS(c, 1, true)],
+    N: [(c) => peakbearMountN(c, 0, true), (c) => peakbearMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -5896,6 +6135,7 @@ const FAUNA_PIXEL_DRAWERS = {
   wolf_thin: { E: drawFaunaPixelWolfThin, S: drawFaunaPixelWolfThinFront, N: drawFaunaPixelWolfThinBack },
   wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
+  bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
@@ -6026,7 +6266,7 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWa
   const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.

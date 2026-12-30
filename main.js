@@ -43,6 +43,8 @@ import {
   getStoredMounts,
   isRidingMount,
   isSwimMount,
+  isMountainMountBiome,
+  hasMountainBonus,
   describeMountSpeed,
   mountStatusText,
   isMountSpooked,
@@ -1334,6 +1336,12 @@ function playerOnOpenWater() {
   if (pier && pier.tiles.has(`${state.player.x},${state.player.y}`)) return false;
   return true;
 }
+/* ¿El jugador está en un bioma de montaña (Alta Montaña, Estepa Fría, Tundra) donde
+   el Oso de las Cumbres corre a ×1.80? */
+function playerOnMountainForMount() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
+  return isMountainMountBiome(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
+}
 /* ¿Está montando una montura que nada (el cuellilargo manso)? */
 function isRidingSwimMount() {
   if (!isRidingMount(state)) return false;
@@ -1467,7 +1475,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.moveAnimStart = performance.now();
   // Velocidad de animación: nadando (agua abierta de verdad) ×1.90, en tierra ×0.85 si es nadadora.
   const nextIsOpenWater = isOpenWaterTile(nextTile) && !nextTownTile && !nextPierTile;
-  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater));
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, isMountainMountBiome(nextTile.biome)));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -3027,7 +3035,7 @@ function openNpcModal(npc, feedback = null) {
           active.where = 'ridden';
           active.tx = state.player.x;
           active.ty = state.player.y;
-          const f = getMountSpeedFactor(state, playerOnOpenWater());
+          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerOnMountainForMount());
           spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
           showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
           addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
@@ -3384,7 +3392,7 @@ function performMountAction(act, townLayout = null) {
     act.mount.where = 'ridden';
     act.mount.tx = state.player.x;
     act.mount.ty = state.player.y;
-    const f = getMountSpeedFactor(state);
+    const f = getMountSpeedFactor(state, false, playerOnMountainForMount());
     spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
     addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
     showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
@@ -4209,7 +4217,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -4243,6 +4251,7 @@ function renderMountModal() {
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
   const onWater = playerOnOpenWater();
+  const onMountain = playerOnMountainForMount();
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
   const corralHatch = islandHatchlingsIn(state.island, 'corral');
@@ -4304,15 +4313,15 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, y el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
   }
   let head;
   if (riding) {
-    const f = getMountSpeedFactor(state, onWater);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : '';
+    const f = getMountSpeedFactor(state, onWater, onMountain);
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : '');
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -4328,13 +4337,13 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
   statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + lagunaLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
-    const factorTxt = describeMountSpeed(m);
+    const factorTxt = describeMountSpeed(m, onMountain);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
     const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : m.where === 'laguna' ? 'laguna' : 'stored';
@@ -4393,6 +4402,9 @@ function renderMountModal() {
     }
     if (isSwimMount(m)) {
       storeNote += `<div class="mount-meta">🌊 Nada en cualquier agua: lagos, mar abierto y océano (×${getMountFactorFor(m, true).toFixed(2)}), y sale a la orilla donde quieras. En tierra se arrastra (×${getMountFactorFor(m, false).toFixed(2)}): conviene bajarse. Para viajar lejos y rápido sigue estando el barco.</div>`;
+    }
+    if (m.kind === 'peakbear') {
+      storeNote += `<div class="mount-meta">🐻 Fuerte en tierra firme (×${getMountFactorFor(m, false, false).toFixed(2)}) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×${getMountFactorFor(m, false, true).toFixed(2)}. No herbívoro: va al criadero. No se encabrita. Se doma con lazo de cuero en el Cubil del Oso de las Cumbres (Pico de Hierro).</div>`;
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -5022,12 +5034,15 @@ function updateZonePill() {
     } else if (zone.gladeId && zone.gladeTagline) {
       addLog(`🐺 Llegaste al ${zone.label}. ${zone.gladeTagline}`, 'info');
       showToast(`🐺 ${zone.label}`);
+    } else if (zone.cubilId && zone.cubilTagline) {
+      addLog(`🐻 Llegaste al ${zone.label}. ${zone.cubilTagline}`, 'info');
+      showToast(`🐻 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -5058,7 +5073,7 @@ function updateMountPill() {
   const pill = document.getElementById('mountPill');
   const txt = document.getElementById('mountText');
   if (!pill || !txt) return;
-  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater()) : null;
+  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount()) : null;
   if (!info) {
     pill.classList.add('hidden');
     return;
@@ -5074,7 +5089,7 @@ function updateMountPill() {
 }
 document.getElementById('mountPill')?.addEventListener('click', () => {
   if (state.viewMode !== 'local') return;
-  const info = mountStatusText(state, playerOnOpenWater());
+  const info = mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount());
   if (!info) return;
   const townLayout = getActiveLayout();
   if (info.state === 'riding') {
@@ -6170,7 +6185,7 @@ function tick(now) {
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
   // Montando al cuellilargo, la cadencia depende del terreno: ×1.90 nadando y ×0.85 en tierra.
-  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater());
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerOnMountainForMount());
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;

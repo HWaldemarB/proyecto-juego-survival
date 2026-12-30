@@ -92,8 +92,32 @@ export const MOUNT_SPECS = {
     herbivore: false,
     spooksWhenHurt: true,
     desc: 'Lobo negro del claro escondido de la taiga, domado con lazo de cuero. El más rápido en tierra (×1.85) y el más arisco: si lo lastiman mientras lo montás, se encabrita y te obliga a bajar. Vive en el criadero.'
+  },
+  peakbear: {
+    kind: 'peakbear',
+    name: 'Oso de las Cumbres',
+    sprite: 'mount_peakbear',
+    // Fuerte en cualquier lado (×1.60) y el mejor de todos en la montaña (×1.80):
+    // en Alta Montaña, Estepa Fría y Tundra pisa firme como si nada. No herbívoro:
+    // va al criadero. No se encabrita (es de los más duros que hay).
+    speedMult: 0.625,
+    speedMultMountain: 0.5556,
+    price: 0,
+    herbivore: false,
+    desc: 'Oso gigante del Cubil de las Cumbres, en la Alta Montaña de Pico de Hierro, domado con lazo de cuero. Fuerte en tierra firme (×1.60) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×1.80. No se encabrita. Vive en el criadero.'
   }
 };
+
+/* Biomas donde el Oso de las Cumbres saca su ventaja de montaña (×1.80). */
+const MOUNTAIN_MOUNT_BIOMES = ['Alta Montaña', 'Estepa Fría', 'Tundra'];
+export function isMountainMountBiome(biome) {
+  return MOUNTAIN_MOUNT_BIOMES.includes(biome);
+}
+/* ¿Esta montura tiene ventaja en la montaña (el Oso de las Cumbres)? */
+export function hasMountainBonus(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.speedMultMountain);
+}
 
 /* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
 export const BLACKWOLF_SPOOK_MS = 20000;
@@ -321,10 +345,11 @@ export function isRidingMount(state) {
 /* Factor de velocidad (×) de una montura concreta: 1 / cadencia, con sus mejoras.
    `onWater`: true si el jugador está sobre agua abierta (solo el cuellilargo puede):
    ahí nada a ×1.90; en tierra se arrastra a ×0.85 (más lento que a pie). */
-export function getMountFactorFor(m, onWater = false) {
+export function getMountFactorFor(m, onWater = false, onMountain = false) {
   const spec = MOUNT_SPECS[m.kind];
   if (!spec) return 1;
   let mult = (spec.swims && !onWater && spec.speedMultLand) ? spec.speedMultLand : spec.speedMult;
+  if (spec.speedMultMountain && onMountain && !onWater) mult = spec.speedMultMountain;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
@@ -332,24 +357,28 @@ export function getMountFactorFor(m, onWater = false) {
 }
 
 /* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
-export function getMountSpeedMult(state, onWater = false) {
+export function getMountSpeedMult(state, onWater = false, onMountain = false) {
   if (!isRidingMount(state)) return 1;
   const m = getActiveMount(state);
-  return m ? 1 / getMountFactorFor(m, onWater) : 1;
+  return m ? 1 / getMountFactorFor(m, onWater, onMountain) : 1;
 }
 
 /* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72, ×1.90 nadando, ×0.85 en tierra...). */
-export function getMountSpeedFactor(state, onWater = false) {
-  const mult = getMountSpeedMult(state, onWater);
+export function getMountSpeedFactor(state, onWater = false, onMountain = false) {
+  const mult = getMountSpeedMult(state, onWater, onMountain);
   return mult > 0 ? 1 / mult : 1;
 }
 
 /* Texto corto de velocidad para la tarjeta del modal 🐎 Monturas. Las que nadan
    muestran las dos velocidades: en el agua y en tierra. */
-export function describeMountSpeed(m) {
+export function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
+  }
+  if (spec && spec.speedMultMountain) {
+    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now})`;
   }
   return `×${getMountFactorFor(m, false).toFixed(2)}`;
 }
@@ -631,7 +660,7 @@ export function stableMountOnTravel(state) {
   state.mounts.activeId = null;
   return active;
 }
-export function mountStatusText(state, onWater = false) {
+export function mountStatusText(state, onWater = false, onMountain = false) {
   ensureMountState(state);
   const active = getActiveMount(state);
   if (!active) {
@@ -646,7 +675,8 @@ export function mountStatusText(state, onWater = false) {
     return null;
   }
   if (state.mounts.riding) {
-    const f = getMountSpeedFactor(state, onWater);
+    const f = getMountSpeedFactor(state, onWater, onMountain);
+    const mSpec = MOUNT_SPECS[active.kind];
     if (isMountSpooked(active)) {
       const s = spookSecondsLeft(active);
       return { state: 'riding', mount: active, text: `🐺 ${active.name} · agitado ${s} s · tocá para desmontar`, spooked: true };
@@ -654,6 +684,9 @@ export function mountStatusText(state, onWater = false) {
     if (isSwimMount(active)) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
+    }
+    if (mSpec && mSpec.speedMultMountain && onMountain) {
+      return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
   }
