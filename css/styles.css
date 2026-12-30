@@ -2659,3 +2659,24 @@ html, body {
 .tame-actions { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
 .tame-actions .btn { width: 100%; padding: 11px 12px; font-size: 14px; border-radius: 12px; }
 .tame-actions .btn:disabled { opacity: 0.45; }
+/* Pistas de monturas especiales: sección 🗺️ del modal 🐎 y marca en el minimapa */
+.mount-item.hint-item { border-left: 3px solid #64748b; }
+.mount-item.hint-item.is-asked { border-color: #38bdf8; border-left-color: #38bdf8; }
+.mount-item.hint-item.is-found { border-color: #f59e0b; border-left-color: #f59e0b; background: rgba(69, 26, 3, 0.3); }
+.mount-badge.found { border-color: #f59e0b; color: #fde68a; background: rgba(120, 53, 15, 0.5); }
+.mount-badge.searching { border-color: #38bdf8; color: #bae6fd; background: rgba(12, 74, 110, 0.45); }
+.mount-badge.unknown { border-color: #64748b; color: #cbd5e1; background: rgba(30, 41, 59, 0.6); }
+.hint-text {
+  margin: 7px 0 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(253, 224, 71, 0.32);
+  color: #fef3c7;
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+.mount-item.hint-item .mount-btns { margin-top: 8px; }
+.mount-item.hint-item .mount-btns .btn { width: 100%; }
+/* La respuesta de Ramón con las cuatro pistas va una por línea, como se la contó. */
+.npc-feedback { white-space: pre-line; }

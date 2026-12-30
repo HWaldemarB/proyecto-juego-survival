@@ -83,6 +83,8 @@ export function buildSavePayload(state, factionState) {
     base: state.base ? JSON.parse(JSON.stringify(state.base)) : null,
     // Isla propia: celdas construidas (piso, paredes, muebles) y baúl de la casa.
     island: state.island ? JSON.parse(JSON.stringify(state.island)) : null,
+    // Pistas de las monturas especiales: monturas por las que ya preguntaste y lugares descubiertos.
+    hints: state.hints ? JSON.parse(JSON.stringify(state.hints)) : null,
     player: {
       name: state.player.name,
       appearance: state.player.appearance || 'base',

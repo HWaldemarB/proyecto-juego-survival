@@ -12,6 +12,7 @@ import { getEndgameLayout } from './endgame.js';
 import { getNodeState } from './inventory.js';
 import { getAnchoredPierTiles } from './seaRoutes.js';
 import { getLorienForest, lorienForestCell, lorienForestTerrain } from './lorienForest.js';
+import { foundMountSites, mountSiteTilePos } from './mountSites.js';
 import {
   drawAcacia,
   drawBerryBush,
@@ -1803,7 +1804,11 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
   const subFloor = state.player.subFloor || 0;
   const baseKey = isBaseBuilt(state.base) ? `${state.base.lat.toFixed(5)},${state.base.lon.toFixed(5)}` : '-';
   const layoutKey = townLayout ? `${townLayout.version || 0}:${townLayout.island ? 'i' : (townLayout.townType || 't')}` : '-';
-  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}:${baseKey}:${layoutKey}`;
+  // Los lugares de monturas especiales ya descubiertos se dibujan en el minimapa: entran en
+  // la clave para que el minimapa se redibuje apenas se descubre uno nuevo.
+  const sitesFound = foundMountSites(state);
+  const sitesKey = sitesFound.length ? sitesFound.map(s => s.id).sort().join(',') : '-';
+  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}:${baseKey}:${layoutKey}:${sitesKey}`;
   if (minimapKey === cachedMinimapKey) return;
   cachedMinimapKey = minimapKey;
 
@@ -1906,6 +1911,43 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
           mCtx.fillRect(mx, my, 1, 1);
         }
       }
+    }
+  }
+  // Pistas de monturas especiales (sección C, punto 13): los lugares ya descubiertos quedan
+  // marcados con una cruz blanca y el punto de color del sitio. Si el lugar está cerca pero
+  // fuera de la ventana del minimapa, la misma marca aparece pegada al borde, indicando hacia
+  // dónde queda. No se dibujan en interiores ni subterráneos (ahí el minimapa es del plano).
+  if (!subFloor && sitesFound.length) {
+    const drawSitePin = (cx, cy, col) => {
+      const x = Math.max(1, Math.min(size - 2, cx));
+      const y = Math.max(1, Math.min(size - 2, cy));
+      mCtx.fillStyle = '#ffffff';
+      mCtx.fillRect(x, y - 1, 1, 3);
+      mCtx.fillRect(x - 1, y, 3, 1);
+      mCtx.fillStyle = col || '#fb7185';
+      mCtx.fillRect(x, y, 1, 1);
+    };
+    for (const site of sitesFound) {
+      const t = mountSiteTilePos(state, site);
+      const dx = t.x - tx;
+      const dy = t.y - ty;
+      let mx = Math.round(t.x) - (tx - half);
+      let my = Math.round(t.y) - (ty - half);
+      if (!(mx >= 0 && my >= 0 && mx < size && my < size)) {
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 0 || dist > 160) continue;
+        const k = (half - 1) / Math.max(Math.abs(dx), Math.abs(dy));
+        mx = Math.round(half + dx * k);
+        my = Math.round(half + dy * k);
+      }
+      // La marca no puede quedar tapada por el cuadrito amarillo del jugador (3×3 en el centro):
+      // si el sitio cae justo debajo o al lado, la marca se corre 3 px hacia su lado.
+      if (Math.abs(mx - half) <= 2 && Math.abs(my - half) <= 2) {
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) my = half - 3;
+        else if (Math.abs(dx) >= Math.abs(dy)) mx = half + (dx >= 0 ? 3 : -3);
+        else my = half + (dy >= 0 ? 3 : -3);
+      }
+      drawSitePin(mx, my, site.color);
     }
   }
   mCtx.fillStyle = '#facc15';

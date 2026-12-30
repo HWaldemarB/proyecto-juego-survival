@@ -2662,6 +2662,27 @@ html, body {
 .tame-actions { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
 .tame-actions .btn { width: 100%; padding: 11px 12px; font-size: 14px; border-radius: 12px; }
 .tame-actions .btn:disabled { opacity: 0.45; }
+/* Pistas de monturas especiales: sección 🗺️ del modal 🐎 y marca en el minimapa */
+.mount-item.hint-item { border-left: 3px solid #64748b; }
+.mount-item.hint-item.is-asked { border-color: #38bdf8; border-left-color: #38bdf8; }
+.mount-item.hint-item.is-found { border-color: #f59e0b; border-left-color: #f59e0b; background: rgba(69, 26, 3, 0.3); }
+.mount-badge.found { border-color: #f59e0b; color: #fde68a; background: rgba(120, 53, 15, 0.5); }
+.mount-badge.searching { border-color: #38bdf8; color: #bae6fd; background: rgba(12, 74, 110, 0.45); }
+.mount-badge.unknown { border-color: #64748b; color: #cbd5e1; background: rgba(30, 41, 59, 0.6); }
+.hint-text {
+  margin: 7px 0 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(253, 224, 71, 0.32);
+  color: #fef3c7;
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+.mount-item.hint-item .mount-btns { margin-top: 8px; }
+.mount-item.hint-item .mount-btns .btn { width: 100%; }
+/* La respuesta de Ramón con las cuatro pistas va una por línea, como se la contó. */
+.npc-feedback { white-space: pre-line; }
 </style>
 </head>
 <body>
@@ -4237,6 +4258,207 @@ function whiteHartTuft(gx, gy) {
 }
 
 
+// === mountSites.js ===
+
+/**
+ * Pistas y descubrimiento de las monturas especiales (hoja de ruta, sección C, punto 13).
+ *
+ * Cada montura especial vive en un solo lugar del mundo (un claro, un cubil, un risco), y
+ * encontrarlo en un mapa tan grande es otra cosa. Este registro es la lista curada de esos
+ * lugares: qué montura vive ahí, cómo se llama el lugar, dónde queda (con un punto de
+ * referencia claro y una dirección) y de qué color se marca en el minimapa.
+ *
+ * El jugador consigue la pista al PREGUNTAR por la montura (a Ramón, el caballerizo de
+ * Puerto Alba, o desde la pantalla 🐎 Monturas) y, cuando llega al lugar, queda DESCUBIERTO
+ * y marcado en el minimapa. Sirve para las cuatro monturas especiales actuales y para las
+ * que vengan: alcanza con sumar una entrada a MOUNT_SITES con el id de la zona.
+ *
+ * El estado vive en `state.hints = { asked: { <idSitio>: true }, found: { <idSitio>: true } }`
+ * y viaja en el guardado y en exportar/importar partida (los guardados viejos sin `hints`
+ * arrancan sin pistas ni lugares descubiertos).
+ */
+
+/** Los lugares de las monturas especiales, uno por montura. */
+const MOUNT_SITES = [
+  {
+    id: 'claro_lobo_negro',
+    zoneId: 'claro_lobo_negro',
+    kind: 'blackwolf',
+    mountName: 'Lobo negro',
+    mountArticle: 'el',
+    name: 'Claro del Lobo Negro',
+    article: 'el',
+    icon: '🐺',
+    color: '#a855f7',
+    lat: 62.040702, lon: 19.992812,
+    region: 'Yunque Oscuro · Taiga Boreal',
+    landmark: 'el Lago Negro',
+    hint: 'En la taiga del Yunque Oscuro, al nordeste del mapa, está el Lago Negro (aguas negras y profundas, con salmones). En su orilla NORTE arranca un sendero entre los pinos: seguilo recto hacia el norte unas 15 casillas y llegás a un claro escondido, con huellas enormes y huesos pelados. Ahí vive la manada de lobos negros.'
+  },
+  {
+    id: 'cubil_oso_cumbres',
+    zoneId: 'cubil_oso_cumbres',
+    kind: 'peakbear',
+    mountName: 'Oso de las Cumbres',
+    mountArticle: 'el',
+    name: 'Cubil del Oso de las Cumbres',
+    article: 'el',
+    icon: '🐻',
+    color: '#f97316',
+    lat: 38.001617, lon: -107.996409,
+    region: 'Pico de Hierro · Alta Montaña',
+    landmark: 'el campamento de Pico de Hierro',
+    hint: 'En Pico de Hierro, parado en el campamento de la Alta Montaña, mirá hacia el NORDESTE: el sendero sale a unas 9 casillas al este y 5 al norte, y sube en diagonal unas 14 casillas más (en total unos 360 m) hasta un cubil de roca cercado por paredones, con huellas enormes. Ahí vive el oso de las cumbres.'
+  },
+  {
+    id: 'risco_cabra_montesa',
+    zoneId: 'risco_cabra_montesa',
+    kind: 'mountaingoat',
+    mountName: 'Cabra montesa',
+    mountArticle: 'la',
+    name: 'Risco de la Cabra',
+    article: 'el',
+    icon: '🐐',
+    color: '#22d3ee',
+    lat: -31.995553, lon: -68.648570,
+    region: 'Forja Alta · Alta Montaña',
+    landmark: 'el camino del norte de Forja Alta',
+    hint: 'Desde el centro de Forja Alta subí por el camino del NORTE unas 24 casillas, hasta donde termina el camino: ahí arranca un sendero que trepa hacia el nordeste (unas 9 casillas al este y 9 al norte) hasta una repisa de roca alta colgada sobre el pueblo, con paredones por todos lados. Ahí vive la cabra montesa.'
+  },
+  {
+    id: 'claro_ciervo_blanco',
+    zoneId: 'claro_ciervo_blanco',
+    kind: 'whitehart',
+    mountName: 'Ciervo blanco',
+    mountArticle: 'el',
+    name: 'Claro del Ciervo Blanco',
+    article: 'el',
+    icon: '🦌',
+    color: '#fb7185',
+    lat: -4.515294, lon: -56.003177,
+    region: 'Lórien del Sur · Bosque Estacional',
+    landmark: 'el Lago Espejo de Lórien',
+    hint: 'En Lórien del Sur está el Lago Espejo, el lago del bosque élfico. Desde su orilla SUR baja un sendero angosto y recto hacia el sur unas 17 casillas (unos 250 m), entre árboles cada vez más tupidos, hasta un claro redondo rodeado de árboles. Ahí espera, solo, el ciervo blanco gigante.'
+  }
+];
+
+/** Estado nuevo: pistas pedidas y lugares descubiertos (todo vacío al empezar). */
+function createMountHints() {
+  return { asked: {}, found: {} };
+}
+
+/** Normaliza `state.hints` (guardados viejos sin el campo, o con basura). */
+function ensureMountHints(state) {
+  if (!state.hints || typeof state.hints !== 'object') state.hints = createMountHints();
+  const h = state.hints;
+  if (!h.asked || typeof h.asked !== 'object') h.asked = {};
+  if (!h.found || typeof h.found !== 'object') h.found = {};
+  return h;
+}
+
+/** Sanea lo que viene del guardado: sólo cuentas booleanas de sitios conocidos. */
+function sanitizeMountHints(raw) {
+  const out = createMountHints();
+  if (!raw || typeof raw !== 'object') return out;
+  for (const site of MOUNT_SITES) {
+    if (raw.asked && raw.asked[site.id] === true) out.asked[site.id] = true;
+    if (raw.found && raw.found[site.id] === true) {
+      out.found[site.id] = true;
+      out.asked[site.id] = true; // si lo encontró, la pista ya la tiene
+    }
+  }
+  return out;
+}
+
+/** Busca un sitio por el id de su zona. */
+function mountSiteById(id) {
+  return MOUNT_SITES.find(s => s.id === id || s.zoneId === id) || null;
+}
+
+/** Sitio de montura especial que corresponde a una zona de getZoneAt (o null). */
+function getMountSiteForZone(zone) {
+  if (!zone) return null;
+  const ids = [zone.gladeId, zone.cubilId, zone.riscoId, zone.hartId].filter(Boolean);
+  // También por la clave de la zona: "glade:<id>:0", "cubil:<id>:0", "risco:<id>:0", "hart:<id>:0".
+  const parts = String(zone.key || '').split(':');
+  if (parts.length >= 2 && ['glade', 'cubil', 'risco', 'hart'].includes(parts[0])) ids.push(parts[1]);
+  for (const id of ids) {
+    const site = mountSiteById(id);
+    if (site) return site;
+  }
+  return null;
+}
+
+/** Busca el sitio de una montura especial por su tipo (kind de MOUNT_SPECS). */
+function getMountSiteByKind(kind) {
+  return MOUNT_SITES.find(s => s.kind === kind) || null;
+}
+
+/** ¿Ya le preguntaron por esta montura? */
+function isMountSiteAsked(state, site) {
+  const h = ensureMountHints(state);
+  return Boolean(site && h.asked[site.id]);
+}
+
+/** Marca la pista como pedida. Devuelve true si es la primera vez. */
+function markMountSiteAsked(state, site) {
+  if (!site) return false;
+  const h = ensureMountHints(state);
+  if (h.asked[site.id]) return false;
+  h.asked[site.id] = true;
+  return true;
+}
+
+/** Marca todas las pistas como pedidas. Devuelve las que se pidieron recién. */
+function markAllMountSitesAsked(state) {
+  const fresh = [];
+  for (const site of MOUNT_SITES) {
+    if (markMountSiteAsked(state, site)) fresh.push(site);
+  }
+  return fresh;
+}
+
+/** ¿Ya descubrió el lugar (pisó la zona)? */
+function isMountSiteFound(state, site) {
+  const h = ensureMountHints(state);
+  return Boolean(site && h.found[site.id]);
+}
+
+/** Marca el lugar como descubierto. Devuelve true si es la primera vez. */
+function markMountSiteFound(state, site) {
+  if (!site) return false;
+  const h = ensureMountHints(state);
+  if (h.found[site.id]) return false;
+  h.found[site.id] = true;
+  h.asked[site.id] = true;
+  return true;
+}
+
+/** Los lugares ya descubiertos (para el minimapa). */
+function foundMountSites(state) {
+  const h = ensureMountHints(state);
+  return MOUNT_SITES.filter(site => h.found[site.id] === true);
+}
+
+/** Texto de la pista. Si un sitio futuro no la trae escrita, se arma con su descripción. */
+function mountSiteHint(site) {
+  if (!site) return '';
+  if (site.hint) return site.hint;
+  if (site.tagline) return `${site.tagline}${site.region ? ` (${site.region})` : ''}`;
+  return 'Nadie sabe bien dónde queda: preguntá por la zona.';
+}
+
+/** Posición del sitio en casillas locales (x al este, y al sur), relativas al origen local. */
+function mountSiteTilePos(state, site) {
+  const origin = state.localOrigin;
+  const mpd = (Math.PI * 6371000) / 180;
+  const cos = Math.max(0.05, Math.cos((origin.lat * Math.PI) / 180));
+  const northM = (site.lat - origin.lat) * mpd;
+  const eastM = (site.lon - origin.lon) * mpd * cos;
+  return { x: eastM / TILE_METERS, y: -northM / TILE_METERS };
+}
+
+
 // === lakes.js ===
 
 /**
@@ -5775,6 +5997,8 @@ function buildSavePayload(state, factionState) {
     base: state.base ? JSON.parse(JSON.stringify(state.base)) : null,
     // Isla propia: celdas construidas (piso, paredes, muebles) y baúl de la casa.
     island: state.island ? JSON.parse(JSON.stringify(state.island)) : null,
+    // Pistas de las monturas especiales: monturas por las que ya preguntaste y lugares descubiertos.
+    hints: state.hints ? JSON.parse(JSON.stringify(state.hints)) : null,
     player: {
       name: state.player.name,
       appearance: state.player.appearance || 'base',
@@ -36821,7 +37045,11 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
   const subFloor = state.player.subFloor || 0;
   const baseKey = isBaseBuilt(state.base) ? `${state.base.lat.toFixed(5)},${state.base.lon.toFixed(5)}` : '-';
   const layoutKey = townLayout ? `${townLayout.version || 0}:${townLayout.island ? 'i' : (townLayout.townType || 't')}` : '-';
-  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}:${baseKey}:${layoutKey}`;
+  // Los lugares de monturas especiales ya descubiertos se dibujan en el minimapa: entran en
+  // la clave para que el minimapa se redibuje apenas se descubre uno nuevo.
+  const sitesFound = foundMountSites(state);
+  const sitesKey = sitesFound.length ? sitesFound.map(s => s.id).sort().join(',') : '-';
+  const minimapKey = `${tx}:${ty}:${subFloor}:${state.localOrigin.lat.toFixed(5)}:${state.localOrigin.lon.toFixed(5)}:${baseKey}:${layoutKey}:${sitesKey}`;
   if (minimapKey === cachedMinimapKey) return;
   cachedMinimapKey = minimapKey;
 
@@ -36926,6 +37154,43 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
       }
     }
   }
+  // Pistas de monturas especiales (sección C, punto 13): los lugares ya descubiertos quedan
+  // marcados con una cruz blanca y el punto de color del sitio. Si el lugar está cerca pero
+  // fuera de la ventana del minimapa, la misma marca aparece pegada al borde, indicando hacia
+  // dónde queda. No se dibujan en interiores ni subterráneos (ahí el minimapa es del plano).
+  if (!subFloor && sitesFound.length) {
+    const drawSitePin = (cx, cy, col) => {
+      const x = Math.max(1, Math.min(size - 2, cx));
+      const y = Math.max(1, Math.min(size - 2, cy));
+      mCtx.fillStyle = '#ffffff';
+      mCtx.fillRect(x, y - 1, 1, 3);
+      mCtx.fillRect(x - 1, y, 3, 1);
+      mCtx.fillStyle = col || '#fb7185';
+      mCtx.fillRect(x, y, 1, 1);
+    };
+    for (const site of sitesFound) {
+      const t = mountSiteTilePos(state, site);
+      const dx = t.x - tx;
+      const dy = t.y - ty;
+      let mx = Math.round(t.x) - (tx - half);
+      let my = Math.round(t.y) - (ty - half);
+      if (!(mx >= 0 && my >= 0 && mx < size && my < size)) {
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 0 || dist > 160) continue;
+        const k = (half - 1) / Math.max(Math.abs(dx), Math.abs(dy));
+        mx = Math.round(half + dx * k);
+        my = Math.round(half + dy * k);
+      }
+      // La marca no puede quedar tapada por el cuadrito amarillo del jugador (3×3 en el centro):
+      // si el sitio cae justo debajo o al lado, la marca se corre 3 px hacia su lado.
+      if (Math.abs(mx - half) <= 2 && Math.abs(my - half) <= 2) {
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) my = half - 3;
+        else if (Math.abs(dx) >= Math.abs(dy)) mx = half + (dx >= 0 ? 3 : -3);
+        else my = half + (dy >= 0 ? 3 : -3);
+      }
+      drawSitePin(mx, my, site.color);
+    }
+  }
   mCtx.fillStyle = '#facc15';
   mCtx.fillRect(half - 1, half - 1, 3, 3);
 }
@@ -36976,6 +37241,9 @@ const state = {
   mounts: createMountState(),
   base: createBaseState(),
   island: createIslandState(),
+  // Pistas de las monturas especiales: qué monturas ya te contaron cómo llegar y qué
+  // lugares descubriste (marcados en el minimapa).
+  hints: createMountHints(),
   // Modo construcción de la isla: qué herramienta y material están elegidos y qué casilla se apunta.
   buildMode: false,
   buildTool: 'floor',
@@ -39818,11 +40086,25 @@ function openNpcModal(npc, feedback = null) {
     const active = getActiveMount(state);
     const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
-    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro; el oso de las cumbres, en su cubil de Pico de Hierro; y la cabra montesa, la única que trepa la roca alta sin Cuerda ni Crampones, en el Risco de la Cabra, al norte de Forja Alta.`;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos. De las especiales (🐺 lobo negro, 🐻 oso de las cumbres, 🐐 cabra montesa y 🦌 ciervo blanco) no vendo ninguna: cada una vive en un solo lugar del mundo. Preguntame y te digo cómo llegar.`;
     actions = [
       {
         label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
         run: () => buyStableHorse(state, getActiveLayout())
+      },
+      // Pistas de las monturas especiales (hoja de ruta, sección C, punto 13): al preguntar,
+      // Ramón cuenta dónde vive cada una y queda anotado en 🐎 Monturas.
+      {
+        label: '🗺️ Preguntar por las monturas especiales (dónde vive cada una)',
+        run: () => {
+          const fresh = markAllMountSitesAsked(state);
+          const lines = MOUNT_SITES.map(site => `${site.icon} ${site.name}: ${mountSiteHint(site)}`).join('\n\n');
+          if (fresh.length) {
+            addLog(`🗺️ Ramón te contó cómo llegar a ${fresh.length === 1 ? 'la montura especial' : `las ${fresh.length} monturas especiales`}.`, 'info');
+            persistGameQuietly();
+          }
+          return { ok: true, msg: `«${lines}»\n\nCada lugar queda marcado en tu minimapa cuando llegás.` };
+        }
       },
       // Montar desde el mismo mostrador: al comprar o llamar a la montura queda al lado y
       // el botón aparece acá, sin tener que buscarlo en la esquina ni en la píldora.
@@ -39866,7 +40148,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) a un lobo negro (claro escondido de la taiga, junto al Lago Negro), a un oso de las cumbres (cubil de Pico de Hierro) o a una cabra montesa (Risco de la Cabra, roca alta al norte de Forja Alta) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) a un lobo negro (claro escondido de la taiga, junto al Lago Negro), a un oso de las cumbres (cubil de Pico de Hierro), a una cabra montesa (Risco de la Cabra, roca alta al norte de Forja Alta) o a un ciervo blanco (Claro del Ciervo Blanco, al final del sendero que sale de la orilla sur del Lago Espejo, en Lórien: es arisco, se cansa de tanto correr y se doma con Néctar Élfico) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%). Si no sabés dónde vive una montura especial, preguntame: te doy la pista y cuando llegás al lugar queda marcado en tu minimapa.'
         })
       }
     ];
@@ -41239,12 +41521,40 @@ function renderMountModal() {
     </div>`);
   }
   const hatchHtml = hatchCards.length ? `<div class="mount-section">🐣 Crías</div>` + hatchCards.join('') : '';
+  // 🗺️ Pistas de las monturas especiales (hoja de ruta, sección C, punto 13): cada tarjeta es
+  // un lugar del mundo. Si todavía no preguntaste, se ofrece el botón para preguntar; al
+  // preguntar se revela la pista; y cuando pisás el lugar queda descubierto y marcado en el
+  // minimapa. Vale para las cuatro monturas especiales y para las que se sumen a MOUNT_SITES.
+  ensureMountHints(state);
+  const hintCards = MOUNT_SITES.map(site => {
+    const asked = isMountSiteAsked(state, site);
+    const found = isMountSiteFound(state, site);
+    const badge = found
+      ? '<span class="mount-badge found">📍 Descubierto</span>'
+      : asked
+        ? '<span class="mount-badge searching">🔎 Buscando</span>'
+        : '<span class="mount-badge unknown">❓ Sin pista</span>';
+    const body = found
+      ? `<div class="hint-text">${mountSiteHint(site)}</div>
+      <div class="mount-meta">📍 Ya encontraste el lugar: queda marcado en el minimapa (la cruz blanca con el punto de color). Si te alejás, una punta en el borde del minimapa te marca hacia dónde queda.</div>`
+      : asked
+        ? `<div class="hint-text">${mountSiteHint(site)}</div>
+      <div class="mount-meta">🔎 Cuando pises el lugar, el aviso te lo confirma y queda marcado en el minimapa.</div>`
+        : `<div class="mount-meta">Todavía nadie te contó dónde vive ${site.mountArticle} ${site.mountName.toLowerCase()}.</div>
+      <div class="mount-btns"><button class="btn btn-primary" data-hint-ask="${site.id}" title="Preguntar dónde queda ${site.name}">🗺️ Preguntar por ${site.mountArticle} ${site.mountName.toLowerCase()}</button></div>`;
+    return `<div class="mount-item hint-item ${found ? 'is-found' : asked ? 'is-asked' : 'is-unknown'}">
+      <div class="mount-head"><span class="mount-name">${site.icon} ${site.name}</span>${badge}</div>
+      <div class="mount-meta">Montura: ${site.mountName} · ${site.region}</div>
+      ${body}
+    </div>`;
+  }).join('');
+  const hintsHtml = `<div class="mount-section">🗺️ Monturas especiales · cómo llegar</div>` + hintCards;
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
       <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta, y el 🦌 ciervo blanco en su claro escondido de Lórien, al final del sendero que sale de la orilla del Lago Espejo.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
-    listEl.innerHTML = hatchHtml;
+    listEl.innerHTML = hatchHtml + hintsHtml;
     return;
   }
   let head;
@@ -41358,10 +41668,25 @@ function renderMountModal() {
       <div class="mount-meta">Vel. ${factorTxt} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
       <div class="mount-btns">${btns.join('')}</div>
     </div>`;
-  }).join('');
+  }).join('') + hintsHtml;
 }
 document.getElementById('mountModal')?.addEventListener('click', (e) => {
   if (e.target === e.currentTarget) { closeMountModal(); return; }
+  const hintBtn = e.target.closest('[data-hint-ask]');
+  if (hintBtn && !hintBtn.disabled) {
+    const site = mountSiteById(hintBtn.dataset.hintAsk);
+    if (site && markMountSiteAsked(state, site)) {
+      showToast(`🗺️ Pista: ${site.name}`);
+      addLog(`🗺️ Pista de ${site.name}: ${mountSiteHint(site)}`, 'info');
+      persistGameQuietly();
+    }
+    // La lista se vuelve a dibujar con la pista: se conserva el scroll para no saltar al tope.
+    const listEl = document.getElementById('mountList');
+    const keepScroll = listEl ? listEl.scrollTop : 0;
+    renderMountModal();
+    if (listEl) listEl.scrollTop = keepScroll;
+    return;
+  }
   const hbtn = e.target.closest('[data-hatch-act]');
   if (hbtn && !hbtn.disabled) {
     if (hbtn.dataset.hatchAct === 'saddle') {
@@ -41996,6 +42321,14 @@ function updateZonePill() {
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
     } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId && !zone.hartId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
+    }
+    // Pistas de monturas especiales (sección C, punto 13): al pisar el lugar queda
+    // descubierto y marcado en el minimapa (el minimapa lo dibuja desde `state.hints.found`).
+    const site = getMountSiteForZone(zone);
+    if (site && markMountSiteFound(state, site)) {
+      addLog(`📍 Descubriste ${site.article} ${site.name}: ${site.mountArticle} ${site.mountName.toLowerCase()} vive acá y el lugar quedó marcado en el minimapa.`, 'info');
+      showToast(`📍 ${site.name} · marcado en el minimapa`);
+      persistGameQuietly();
     }
   }
 }
@@ -43425,6 +43758,8 @@ function applySavedData(data) {
   state.base = sanitizeBaseState(data.base);
   // Isla propia: los guardados viejos sin `island` arrancan sin isla visitada.
   state.island = sanitizeIslandState(data.island);
+  // Pistas de monturas especiales: los guardados viejos sin `hints` arrancan sin pistas.
+  state.hints = sanitizeMountHints(data.hints);
   // Corral de pasto: si el guardado trae monturas en el corral sin corral (o de más), se normaliza.
   normalizeCorralMounts(state);
   state.buildMode = false;
@@ -43553,6 +43888,7 @@ document.getElementById('btnResetGame').addEventListener('click', () => {
   state.mounts = createMountState();
   state.base = createBaseState();
   state.island = createIslandState();
+  state.hints = createMountHints();
   state.buildMode = false;
   state.buildTarget = null;
   state.campfire = null;
