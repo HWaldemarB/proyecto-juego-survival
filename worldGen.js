@@ -8,6 +8,7 @@ import { getNamedLakeFeature } from './lakes.js';
 import { getWolfGladeFeature, wolfGladeTuft } from './wolfglade.js';
 import { getBearCubilFeature, bearCubilTuft } from './osocubil.js';
 import { getGoatCragFeature, goatCragTuft } from './goatcrag.js';
+import { getWhiteHartFeature, whiteHartTuft } from './whitehart.js';
 
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
@@ -257,6 +258,25 @@ export function sampleLocalTile(lat, lon) {
       walkable = false;
       isPass = false;
       feature = 'cliff_wall';
+    }
+  }
+
+  // Claro del Ciervo Blanco: un pasto escondido en lo más profundo del bosque de
+  // Lórien, rodeado de árboles tupidos y con un sendero que sube hasta la orilla
+  // sur del Lago Espejo. Sólo pisa tierra firme (nunca agua, río ni anomalía);
+  // afuera del claro no se toca nada.
+  const hart = getWhiteHartFeature(lat, wLon);
+  if (hart && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    walkable = true;
+    isPass = false;
+    if (hart.part === 'clearing') {
+      const h = whiteHartTuft(gx, gy);
+      feature = h < 0.42 ? 'grass' : h > 0.95 ? 'pebble' : 'none';
+    } else if (hart.part === 'trail') {
+      feature = 'none';
+    } else {
+      // Anillo de árboles tupidos: robles y abedules mezclados, como el bosque de Lórien.
+      feature = whiteHartTuft(gx * 1.7 + 3.1, gy * 1.3 - 5.2) < 0.34 ? 'birch' : 'tree';
     }
   }
 

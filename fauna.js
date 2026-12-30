@@ -9,6 +9,7 @@ import { LAKE_EXPEDITION_LANDING } from './seaRoutes.js';
 import { WOLF_GLADE, WOLF_GLADE_PACK, getWolfGladeZoneAt, isInWolfGlade } from './wolfglade.js';
 import { BEAR_CUBIL, BEAR_CUBIL_PACK, getBearCubilZoneAt, isInBearCubil } from './osocubil.js';
 import { GOAT_CRAG, GOAT_CRAG_PACK, getGoatCragZoneAt, isInGoatCrag } from './goatcrag.js';
+import { WHITE_HART, WHITE_HART_PACK, getWhiteHartZoneAt, isInWhiteHart } from './whitehart.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -362,6 +363,40 @@ export const FAUNA_SPECIES = {
       exhaustedRatio: 0.3
     }
   },
+  // Ciervo blanco gigante: el señor del Claro del Ciervo Blanco (Nv.15), escondido
+  // en lo más profundo del bosque de Lórien. Es arisco, no ataca y huye en zigzag;
+  // se doma agotado con el Lazo de Cuero y la Montura de Cuero, y se deja acercar
+  // con Néctar Élfico (hasta +50 %). Montura especial: ×1.70 en tierra firme y
+  // ×1.95 en el bosque, la más rápida entre los árboles. Herbívoro: la cría y la
+  // montura van al corral de pasto.
+  deer_white: {
+    id: 'fa_ciervo_blanco',
+    name: 'Ciervo blanco',
+    temperament: 'Arisco',
+    habitat: 'land',
+    maxHp: 52,
+    atk: 0,
+    xp: 60,
+    hostile: false,
+    retaliates: false,
+    loot: [
+      { id: 'carne', qty: 2, chance: 0.9 },
+      { id: 'cria_ciervo_blanco', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Bosque Estacional'],
+    capturable: {
+      mount: 'whitehart',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.2,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3,
+      nectar: 'nectar_elfico',
+      nectarBonus: 0.1,
+      nectarMax: 5
+    }
+  },
   bear: {
     id: 'fa_oso',
     name: 'Oso pardo',
@@ -584,17 +619,22 @@ export const FAUNA_SPECIES = {
 export const CAPTURE_COMPASSION = 0.1;
 export const CAPTURE_CHANCE_CAP = 0.95;
 export function captureChanceInfo(animal, def) {
-  if (!animal || !def) return { chance: 0, base: 0, hp: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, compPct: 0 };
+  if (!animal || !def) return { chance: 0, base: 0, hp: 0, nectar: 0, nectarOffered: 0, nectarMax: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, nectarPct: 0, compPct: 0 };
   const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
   const base = def.baseChance || 0.4;
   const hp = (def.hpBonus || 0) * (1 - ratio);
   const fails = Math.max(0, Math.floor(animal.captureFails || 0));
   const comp = (def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * fails;
-  const raw = base + hp + comp;
+  // Néctar Élfico: cada uno que le ofreciste a la criatura suma un poco de confianza.
+  const nectarMax = Math.max(0, Math.floor(def.nectarMax || 0));
+  const nectarOffered = Math.min(nectarMax, Math.max(0, Math.floor(animal.nectarOffered || 0)));
+  const nectar = (def.nectarBonus || 0) * nectarOffered;
+  const raw = base + hp + nectar + comp;
   const chance = Math.max(0.1, Math.min(CAPTURE_CHANCE_CAP, raw));
   return {
-    chance, base, hp, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
-    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100), compPct: Math.round(comp * 100)
+    chance, base, hp, nectar, nectarOffered, nectarMax, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
+    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100),
+    nectarPct: Math.round(nectar * 100), compPct: Math.round(comp * 100)
   };
 }
 
@@ -672,6 +712,8 @@ export const FAUNA_AI = {
     alert: '🐐 ¡La cabra montesa del risco te embiste!', alertColor: '#e5e7eb',
     log: '🐐 La cabra montesa del risco te ve como intruso y salta a embestirte.'
   },
+  // Ciervo blanco: arisco y esquivo, huye en zigzag como el ciervo común (sin atacar).
+  deer_white: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
     kind: 'territorial', detect: 4.2, leash: 9.0, memoryMs: 4000, stepMs: 1600, returnMs: 900,
@@ -1034,6 +1076,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
   if (speciesKey === 'goat_crag') return isGoatCragSpot(tile);
+  if (speciesKey === 'deer_white') return isWhiteHartSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -1109,6 +1152,26 @@ export function isGoatCragSpot(tile) {
   }
   if (goatCragSpotCache.size > 4000) goatCragSpotCache.clear();
   goatCragSpotCache.set(key, ok);
+  return ok;
+}
+/* ---------------------------------------------------------------------------
+ * Ciervo blanco: vive SOLO en el Claro del Ciervo Blanco (whitehart.js), en lo
+ * más profundo del bosque de Lórien, al final del sendero que sale del Lago Espejo.
+ * ------------------------------------------------------------------------- */
+const whiteHartSpotCache = new Map();
+/** ¿Tile válido para el ciervo blanco salvaje? Sólo el piso del claro y su sendero. */
+export function isWhiteHartSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = whiteHartSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInWhiteHart(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake;
+  }
+  if (whiteHartSpotCache.size > 4000) whiteHartSpotCache.clear();
+  whiteHartSpotCache.set(key, ok);
   return ok;
 }
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -1266,6 +1329,8 @@ function seedChunk(cx, cy, origin) {
     if (getBearCubilZoneAt(lat, lon)) continue;
     // El Risco de la Cabra tiene su piara fija (seedGoatCrag): ahí no sale otra fauna.
     if (getGoatCragZoneAt(lat, lon)) continue;
+    // El Claro del Ciervo Blanco tiene su único ciervo fijo (seedWhiteHart).
+    if (getWhiteHartZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -1397,6 +1462,8 @@ function seedChunk(cx, cy, origin) {
   // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
   seedBearCubil(cx, cy, origin, list);
   seedGoatCrag(cx, cy, origin, list);
+  // Ciervo blanco del claro escondido de Lórien: un solo puesto fijo.
+  seedWhiteHart(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
@@ -1499,6 +1566,37 @@ function seedGoatCrag(cx, cy, origin, list) {
     const id = `gcr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
     if (isFaunaDeadPending(id)) return;
     list.push(makeFaunaAnimal('goat_crag', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
+/**
+ * Ciervo blanco del Claro del Ciervo Blanco. Igual que los demás puestos fijos:
+ * se llama en todos los chunks, descarta por distancia y sólo siembra los puestos
+ * de WHITE_HART_PACK que caen en este chunk (mismo id por coordenada: un solo ciervo).
+ */
+function seedWhiteHart(cx, cy, origin, list) {
+  const dLon = ((WHITE_HART.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((WHITE_HART.lat - origin.lat) * 111320) / TILE_METERS);
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  WHITE_HART_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isWhiteHartSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `whr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('deer_white', {
       id,
       chunkKey: `${cx},${cy}`,
       tx,

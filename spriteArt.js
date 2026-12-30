@@ -4150,9 +4150,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, deer_white: 44, mount_whitehart: 48, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], deer_white: [6.6, 2.0], mount_whitehart: [7.2, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -6304,6 +6304,283 @@ function craggoatMountN(c, step, saddle) {
   craggoatHeadDetailN(c, P, ox, oy);
   if (saddle) m(9, 28, 1, 1, '#f1f5f9');
 }
+
+/* --------------------------- Ciervo blanco --------------------------- */
+/* El ciervo blanco gigante del Claro del Ciervo Blanco (Nv.15), escondido en lo más
+   profundo del bosque de Lórien: pelaje marfil, astas doradas ramificadas de ciervo
+   padre, crin plateada en la nuca y patas largas y finas con pezuñas oscuras.
+   Lienzo lógico 44×44, base en la fila 42 (los cascos pisan 40–41). Las mismas
+   funciones sirven para la montura (48×48, desplazadas 2,4 y con recado azul-plata). */
+const WHITEHART_PAL = {
+  coat: '#ece4d2', mid: '#d6cbb4', light: '#f8f4e8', hi: '#ffffff', hi2: '#fffef8',
+  shade: '#c0b498', dark: '#9e9176', deep: '#6f634c',
+  mane: '#cfe6f2', maneLight: '#eef8fd',
+  horn: '#d8b25a', hornLight: '#f0d68a', hornDark: '#9a7830', hornHi: '#fff4c4',
+  hoof: '#3a2e20', nose: '#1f1a15', eye: '#2e5f8f', outline: '#191510'
+};
+const WHITEHART_MOUNT_PAL = {
+  coat: '#e4dbc7', mid: '#cec2a9', light: '#f1ecdd', hi: '#fbf8ef', hi2: '#ffffff',
+  shade: '#b8ab8e', dark: '#96896e', deep: '#685c46',
+  mane: '#c3dceb', maneLight: '#e6f3fb',
+  horn: '#d0a94f', hornLight: '#ead083', hornDark: '#90702c', hornHi: '#fbefbc',
+  hoof: '#33291c', nose: '#1a1511', eye: '#2a5682', outline: '#15120d'
+};
+const WHITEHART_GEAR = { blanket: '#3f5f86', blanketLight: '#5b82ad', blanketDark: '#2b4260', trim: '#e8cf8a' };
+/* Asta ramificada vista de perfil (mirando al este). `dx/dy` corren la asta lejana. */
+const WHITEHART_ANTLER_E_BEAM = [[36, 6, 2, 2], [34, 4, 2, 2], [32, 3, 2, 2], [30, 2, 2, 2], [28, 2, 2, 2], [26, 1, 2, 2], [24, 1, 2, 2], [22, 1, 2, 2], [20, 2, 2, 2], [18, 2, 2, 2], [16, 3, 2, 2], [14, 4, 2, 2], [12, 6, 2, 2]];
+const WHITEHART_ANTLER_E_TINES = [[36, 1, 1, 3], [32, 0, 1, 3], [27, 0, 1, 3], [23, 0, 1, 2], [19, 0, 1, 3], [15, 1, 1, 3], [11, 4, 1, 3]];
+/* Media asta vista de frente/espalda (lado izquierdo; se espeja para el derecho). */
+const WHITEHART_ANTLER_F_BEAM = [[17, 5, 2, 2], [15, 4, 2, 2], [13, 3, 2, 2], [11, 2, 2, 2], [9, 2, 2, 2], [7, 3, 2, 2], [5, 4, 2, 2]];
+const WHITEHART_ANTLER_F_TINES = [[16, 1, 1, 3], [12, 0, 1, 3], [8, 1, 1, 3], [4, 2, 1, 3]];
+/* Perfil este (mirando a la derecha): local 44×44. */
+function whitehartBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Astas: primero la lejana (más oscura y un poco más alta), después la cercana.
+  const antler = (dx, dy, col) => {
+    for (const s of WHITEHART_ANTLER_E_BEAM) r(s[0] + dx, s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_E_TINES) r(s[0] + dx, s[1] + dy, s[2], s[3], col);
+  };
+  antler(-2, -1, P.hornDark);
+  antler(0, 0, P.horn);
+  // Patas lejanas (en sombra): largas y finas, con calcetín y pezuña oscura
+  r(13 - sb, 29, 3, 10, P.dark); r(12 - sb, 39, 4, 1, P.deep); r(12 - sb, 40, 4, 2, P.hoof);
+  r(28 + sb, 28, 3, 11, P.dark); r(27 + sb, 39, 4, 1, P.deep); r(27 + sb, 40, 4, 2, P.hoof);
+  // Cola blanca levantada
+  r(5, 19, 3, 6, P.light); r(4, 18, 2, 2, P.hi); r(6, 24, 2, 2, P.mid); r(5, 26, 2, 1, P.shade);
+  // Cuerpo: barril esbelto, grupa redonda y cruz marcada
+  r(7, 21, 23, 9, P.coat);
+  r(8, 20, 21, 1, P.coat);
+  r(9, 19, 16, 1, P.light);
+  r(10, 20, 14, 1, P.light);
+  r(8, 29, 20, 2, P.mid);
+  r(9, 31, 17, 1, P.shade);
+  r(6, 22, 3, 8, P.mid);
+  r(6, 23, 2, 5, P.coat);
+  // Cuello erguido y largo
+  r(28, 15, 6, 8, P.coat);
+  r(30, 11, 5, 5, P.coat);
+  r(30, 12, 3, 5, P.hi);
+  r(29, 19, 3, 4, P.light);
+  // Crin plateada en la nuca
+  r(27, 13, 2, 10, P.mane); r(28, 11, 2, 3, P.maneLight); r(27, 23, 2, 2, P.mane);
+  r(30, 10, 3, 1, P.maneLight);
+  // Cabeza y hocico
+  r(32, 8, 7, 6, P.light);
+  r(33, 7, 5, 1, P.light);
+  r(38, 10, 4, 4, P.light);
+  r(41, 12, 1, 2, P.hi);
+  r(38, 13, 4, 1, P.mid);
+  r(33, 13, 5, 1, P.coat);
+  r(35, 14, 3, 3, P.hi);
+  // Oreja hacia atrás
+  r(28, 6, 4, 2, P.mid); r(27, 7, 2, 1, P.mid); r(29, 6, 2, 1, P.light);
+  // Patas cercanas
+  r(9 + sb, 29, 3, 11, P.coat); r(9 + sb, 29, 1, 10, P.hi); r(11 + sb, 32, 1, 7, P.mid);
+  r(8 + sb, 39, 4, 1, P.dark); r(8 + sb, 40, 4, 2, P.hoof);
+  r(24 - sb, 28, 3, 12, P.coat); r(24 - sb, 28, 1, 11, P.hi); r(26 - sb, 31, 1, 8, P.mid);
+  r(23 - sb, 39, 4, 1, P.dark); r(23 - sb, 40, 4, 2, P.hoof);
+  // Mechones del costado
+  r(11, 22, 4, 1, P.hi); r(18, 21, 4, 1, P.hi); r(14, 25, 2, 1, P.light); r(21, 24, 3, 1, P.light);
+  r(11, 30, 2, 1, P.coat); r(17, 30, 2, 1, P.coat); r(22, 30, 2, 1, P.coat);
+}
+function whitehartHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Ojo azul y hocico
+  r(35, 9, 2, 2, P.nose); r(35, 9, 1, 1, P.eye);
+  r(41, 13, 1, 1, P.nose); r(39, 14, 3, 1, P.deep);
+  r(33, 8, 3, 1, P.mid); r(31, 12, 3, 1, P.mid);
+  // Brillos de las astas
+  r(36, 6, 1, 1, P.hornHi); r(32, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(24, 1, 1, 1, P.hornHi);
+  r(20, 2, 1, 1, P.hornLight); r(16, 3, 1, 1, P.hornHi); r(14, 4, 1, 1, P.hornLight);
+  r(32, 0, 1, 1, P.hornHi); r(27, 0, 1, 1, P.hornHi); r(19, 0, 1, 1, P.hornLight); r(15, 1, 1, 1, P.hornHi);
+}
+/* Frente (mirando al sur): cuerpo angosto, pecho blanco y astas abiertas a los costados. */
+function whitehartBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  // Astas: media asta a cada lado (primero la de atrás, más oscura)
+  const halfAntler = (dy, col) => {
+    for (const s of WHITEHART_ANTLER_F_BEAM) m(s[0], s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_F_TINES) m(s[0], s[1] + dy, s[2], s[3], col);
+  };
+  halfAntler(-1, P.hornDark);
+  halfAntler(0, P.horn);
+  // Patas traseras asomando a los costados (en sombra)
+  if (!step) {
+    m(15, 29, 4, 10, P.dark); m(14, 39, 5, 1, P.deep); m(14, 40, 5, 2, P.hoof);
+  } else {
+    r(15, 29, 4, 10, P.dark); r(14, 39, 5, 1, P.deep); r(14, 40, 5, 2, P.hoof);
+    r(25, 29, 4, 8, P.dark); r(24, 37, 5, 1, P.deep); r(24, 38, 5, 2, P.hoof);
+  }
+  // Cuerpo angosto
+  r(13, 21, 18, 9, P.coat);
+  r(14, 20, 16, 1, P.coat);
+  r(16, 19, 12, 1, P.light);
+  r(15, 29, 14, 1, P.mid);
+  // Pecho blanco
+  r(17, 22, 10, 6, P.light);
+  r(18, 23, 8, 3, P.hi);
+  // Cuello
+  r(17, 14, 10, 8, P.coat);
+  r(19, 13, 6, 4, P.light);
+  r(19, 15, 6, 3, P.hi);
+  // Crin plateada a los costados del cuello
+  m(16, 13, 1, 8, P.mane); m(16, 14, 1, 4, P.maneLight);
+  // Cabeza
+  r(17, 7, 10, 7, P.light);
+  r(18, 6, 8, 1, P.light);
+  r(19, 12, 6, 2, P.coat);
+  r(20, 12, 4, 2, P.mid);
+  // Orejas hacia los costados
+  m(11, 8, 6, 2, P.mid); m(12, 9, 4, 1, P.shade);
+  // Patas delanteras
+  m(17, 30, 4, 11, P.coat); m(17, 30, 1, 10, P.hi); m(20, 34, 1, 7, P.mid);
+  m(16, 39, 5, 1, P.dark); m(16, 40, 5, 2, P.hoof);
+  // Mechones del vientre
+  r(19, 31, 2, 1, P.coat); r(23, 31, 2, 1, P.coat);
+}
+function whitehartHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(19, 9, 2, 2, P.nose); r(19, 9, 1, 1, P.eye);
+  r(23, 9, 2, 2, P.nose); r(24, 9, 1, 1, P.eye);
+  r(21, 12, 2, 2, P.nose); r(21, 14, 2, 1, P.mid);
+  r(17, 7, 3, 1, P.mid); r(24, 7, 3, 1, P.mid);
+  // Brillos de las astas
+  r(17, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(9, 2, 1, 1, P.hornLight); r(5, 4, 1, 1, P.hornHi);
+  r(26, 5, 1, 1, P.hornHi); r(30, 3, 1, 1, P.hornHi); r(34, 2, 1, 1, P.hornLight); r(38, 4, 1, 1, P.hornHi);
+  r(16, 1, 1, 1, P.hornLight); r(27, 1, 1, 1, P.hornLight);
+}
+/* Espaldas (mirando al norte): grupa, cola blanca alzada y astas de atrás. */
+function whitehartBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  const halfAntler = (dy, col) => {
+    for (const s of WHITEHART_ANTLER_F_BEAM) m(s[0], s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_F_TINES) m(s[0], s[1] + dy, s[2], s[3], col);
+  };
+  halfAntler(-1, P.hornDark);
+  halfAntler(0, P.horn);
+  if (!step) {
+    m(17, 30, 4, 11, P.coat); m(17, 30, 1, 10, P.hi); m(16, 39, 5, 1, P.dark); m(16, 40, 5, 2, P.hoof);
+  } else {
+    r(17, 30, 4, 11, P.coat); r(17, 30, 1, 10, P.hi); r(16, 39, 5, 1, P.dark); r(16, 40, 5, 2, P.hoof);
+    r(23, 30, 4, 8, P.coat); r(23, 30, 1, 7, P.hi); r(22, 37, 5, 1, P.dark); r(22, 38, 5, 2, P.hoof);
+  }
+  // Grupa y lomo
+  r(13, 21, 18, 9, P.coat);
+  r(14, 20, 16, 1, P.coat);
+  r(16, 19, 12, 1, P.light);
+  r(15, 29, 14, 1, P.mid);
+  r(16, 22, 12, 6, P.light);
+  // Cola blanca alzada
+  r(19, 16, 6, 6, P.light); r(20, 15, 4, 2, P.hi); r(19, 21, 6, 2, P.mid); r(20, 23, 4, 1, P.shade);
+  // Nuca (sin cara), crin y orejas de atrás
+  r(17, 10, 10, 7, P.coat);
+  r(19, 9, 6, 1, P.light);
+  m(16, 12, 1, 6, P.mane); m(16, 13, 1, 3, P.maneLight);
+  m(11, 8, 6, 2, P.mid); m(12, 9, 4, 1, P.shade);
+  r(21, 11, 2, 6, P.mid);
+  // Mechones del vientre
+  r(19, 31, 2, 1, P.coat); r(23, 31, 2, 1, P.coat);
+}
+function whitehartHeadDetailN(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(21, 11, 2, 3, P.shade); r(21, 14, 2, 1, P.mid);
+  r(17, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(9, 2, 1, 1, P.hornLight); r(5, 4, 1, 1, P.hornHi);
+  r(26, 5, 1, 1, P.hornHi); r(30, 3, 1, 1, P.hornHi); r(34, 2, 1, 1, P.hornLight); r(38, 4, 1, 1, P.hornHi);
+  r(14, 23, 4, 1, P.hi); r(26, 23, 4, 1, P.hi);
+}
+function drawFaunaPixelWhiteHart(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelWhiteHartFront(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelWhiteHartBack(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailN(c, P, 0, 0);
+}
+/* Montura: el mismo ciervo (48×48, desplazado 2,4) con manta azul-plata, silla, cincha,
+   estribos, brida y riendas. */
+function whitehartMountE(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  whitehartBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta azul-plata bajo la silla
+    r(10, 20, 14, 7, W.blanket); r(10, 20, 14, 1, W.blanketLight);
+    r(10, 26, 14, 1, W.trim); r(10, 27, 14, 1, W.blanketDark);
+    // Asiento con pomo y borrén
+    r(12, 16, 8, 5, G.leather); r(12, 16, 8, 1, G.leatherLight);
+    r(11, 15, 3, 4, G.leather); r(11, 15, 3, 1, G.leatherLight);
+    r(19, 15, 2, 4, G.leather); r(19, 15, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(15, 24, 2, 7, G.leather); r(13, 28, 2, 6, G.leatherDark);
+    r(12, 34, 4, 2, G.metal); r(12, 34, 1, 3, G.metalDark); r(15, 34, 1, 3, G.metalDark);
+    r(12, 36, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(35, 9, 1, 7, G.leatherDark); r(38, 13, 4, 1, G.leatherDark);
+    r(31, 17, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(13, 17, 1, 2, G.leatherDark); r(18, 19, 2, 1, G.leatherDark);
+    r(14, 35, 1, 1, '#f1f5f9');
+  }
+}
+function whitehartMountS(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  whitehartBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho blanco queda al medio)
+    m(10, 21, 5, 5, W.blanket); m(10, 21, 5, 1, W.blanketLight);
+    m(10, 25, 5, 1, W.trim); m(10, 26, 5, 1, W.blanketDark);
+    // Asiento y pomo
+    r(16, 18, 12, 5, G.leather); r(16, 18, 12, 1, G.leatherLight);
+    r(18, 17, 8, 1, G.leather);
+    m(16, 19, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 27, 2, 5, G.leatherDark);
+    m(8, 32, 4, 2, G.metal); m(8, 34, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 33, 1, 1, '#f1f5f9');
+}
+function whitehartMountN(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  whitehartBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(10, 21, 5, 5, W.blanket); m(10, 21, 5, 1, W.blanketLight);
+    m(10, 25, 5, 1, W.trim); m(10, 26, 5, 1, W.blanketDark);
+    // Asiento y borrén trasero
+    r(16, 18, 12, 5, G.leather); r(16, 18, 12, 1, G.leatherLight);
+    r(17, 17, 10, 1, G.leather);
+    r(20, 19, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 27, 2, 5, G.leatherDark);
+    m(8, 32, 4, 2, G.metal); m(8, 34, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailN(c, P, ox, oy);
+  if (saddle) m(9, 33, 1, 1, '#f1f5f9');
+}
+
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -6367,9 +6644,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => craggoatMountE(c, 0, true), (c) => craggoatMountE(c, 1, true)],
     S: [(c) => craggoatMountS(c, 0, true), (c) => craggoatMountS(c, 1, true)],
     N: [(c) => craggoatMountN(c, 0, true), (c) => craggoatMountN(c, 1, true)]
+  },
+  mount_whitehart: {
+    E: [(c) => whitehartMountE(c, 0, true), (c) => whitehartMountE(c, 1, true)],
+    S: [(c) => whitehartMountS(c, 0, true), (c) => whitehartMountS(c, 1, true)],
+    N: [(c) => whitehartMountN(c, 0, true), (c) => whitehartMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44, mount_whitehart: 48 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -6392,6 +6674,7 @@ const FAUNA_PIXEL_DRAWERS = {
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
   bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
   goat_crag: { E: [drawFaunaPixelCragGoat, (c) => drawFaunaPixelCragGoat(c, 1)], S: [drawFaunaPixelCragGoatFront, (c) => drawFaunaPixelCragGoatFront(c, 1)], N: [drawFaunaPixelCragGoatBack, (c) => drawFaunaPixelCragGoatBack(c, 1)] },
+  deer_white: { E: [drawFaunaPixelWhiteHart, (c) => drawFaunaPixelWhiteHart(c, 1)], S: [drawFaunaPixelWhiteHartFront, (c) => drawFaunaPixelWhiteHartFront(c, 1)], N: [drawFaunaPixelWhiteHartBack, (c) => drawFaunaPixelWhiteHartBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },

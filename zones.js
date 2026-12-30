@@ -5,6 +5,7 @@ import { getNamedLakeZoneAt } from './lakes.js';
 import { getWolfGladeZoneAt } from './wolfglade.js';
 import { getBearCubilZoneAt } from './osocubil.js';
 import { getGoatCragZoneAt } from './goatcrag.js';
+import { getWhiteHartZoneAt } from './whitehart.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
@@ -92,6 +93,7 @@ export const SPECIES_LEVEL = {
   wolf_black: 10,
   bear_peak: 15,
   goat_crag: 12,
+  deer_white: 15,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -224,6 +226,14 @@ export const ZONE_BANDS = {
     rosters: [
       ['goat_crag']
     ]
+  },
+  /* Claro del Ciervo Blanco: el único lugar del mundo con el ciervo blanco
+     gigante, escondido en lo profundo del bosque de Lórien. */
+  hart: {
+    icon: '🦌',
+    rosters: [
+      ['deer_white']
+    ]
   }
 };
 
@@ -293,7 +303,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
     ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
     ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {}),
-    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {})
+    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {}),
+    ...(extra && extra.hartId ? { hartId: extra.hartId, hartTagline: extra.hartTagline || '' } : {})
   };
 }
 
@@ -330,6 +341,17 @@ export function getZoneAt(lat, lon) {
       roster: risco.roster,
       riscoId: risco.id,
       riscoTagline: risco.tagline
+    });
+  }
+  const hart = getWhiteHartZoneAt(lat, lon);
+  if (hart) {
+    return buildZone('hart', 0, null, Infinity, Infinity, {
+      key: `hart:${hart.id}:0`,
+      label: hart.name,
+      icon: hart.icon || '🦌',
+      roster: hart.roster,
+      hartId: hart.id,
+      hartTagline: hart.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);

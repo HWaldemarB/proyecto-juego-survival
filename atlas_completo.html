@@ -2648,6 +2648,20 @@ html, body {
 /* Laguna artificial (isla fase 7) */
 .mount-badge.laguna { border-color: #0ea5e9; color: #bae6fd; background: rgba(12, 74, 110, .42); }
 .mount-item.is-laguna { border-color: #0284c7; }
+
+/* Doma de criaturas ariscas (Ciervo blanco): ofrecer néctar y tirar el lazo */
+.tame-modal { max-width: 360px; }
+.tame-modal h2 { margin: 0 0 4px; font-size: 18px; color: #fde68a; }
+.tame-chance {
+  margin: 8px 0 10px; padding: 8px 10px; border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(253, 224, 71, 0.35);
+  color: #fef3c7; font-size: 13px; line-height: 1.35;
+}
+.tame-chance strong { display: block; color: #fde047; font-size: 14px; margin-bottom: 2px; }
+.tame-break { font-size: 11.5px; color: #cbd5e1; margin-top: 3px; line-height: 1.3; }
+.tame-actions { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.tame-actions .btn { width: 100%; padding: 11px 12px; font-size: 14px; border-radius: 12px; }
+.tame-actions .btn:disabled { opacity: 0.45; }
 </style>
 </head>
 <body>
@@ -3104,6 +3118,22 @@ html, body {
       <small class="trophy-foot" id="trophyFootHint">Los trofeos no se venden ni se pierden: quedan colgados en la pared de tu casa y se ven en el mapa.</small>
       <div class="modal-footer">
         <button class="btn active" id="btnCloseTrophy">Cerrar</button>
+      </div>
+    </div>
+  </div>
+  <!-- Doma de criaturas ariscas (Ciervo blanco): ofrecer Néctar Élfico y tirar el lazo -->
+  <div class="modal-backdrop" id="tameModal">
+    <div class="modal transfer-modal base-modal tame-modal">
+      <h2 id="tameTitle">🦌 Domar</h2>
+      <p class="transfer-hint" id="tameHint">Seguilo hasta que se canse y, cuando esté agotado, ofrécele Néctar Élfico o tirale el lazo.</p>
+      <div id="tameStatus" class="base-status"></div>
+      <div id="tameChance" class="tame-chance"></div>
+      <div class="tame-actions">
+        <button class="btn active" id="btnTameLure">🪢 Tirar Lazo de Cuero</button>
+        <button class="btn" id="btnTameNectar">🍯 Ofrecer Néctar Élfico</button>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" id="btnCloseTame">Cerrar</button>
       </div>
     </div>
   </div>
@@ -4055,6 +4085,158 @@ function goatCragTuft(gx, gy) {
 }
 
 
+// === whitehart.js ===
+
+/**
+ * Claro del Ciervo Blanco — el único lugar del mundo donde vive el ciervo blanco
+ * gigante, la última montura especial (de inspiración élfica).
+ *
+ * Un claro escondido en lo más profundo del bosque de Lórien, al final de un sendero
+ * angosto que sale de la orilla sur del Lago Espejo: una elipse de pasto sin árboles,
+ * rodeada por un anillo de árboles tupidos y con una única boca: el sendero que sube
+ * hasta la orilla del lago. Adentro hay UN SOLO ciervo blanco (no una manada), arisco
+ * y esquivo: huye en zigzag, se cansa y, agotado, se deja domar con lazo de cuero y
+ * Néctar Élfico. La cría cae como botín al matarlo.
+ *
+ * Igual que el Claro del Lobo Negro (wolfglade.js), el sembrado es determinista
+ * (función pura de lat/lon) y sólo pisa tierra firme: no toca agua, ríos, pueblos ni
+ * caminos, así que lo ya recorrido y los guardados viejos no se mueven.
+ */
+
+
+/** Radio de la "zona del claro" (píldora, fauna y aviso de llegada), en tiles desde el borde. */
+const WHITE_HART_ZONE_TILES = 9;
+/** Ancho del anillo de árboles que esconde el claro (en tiles, medido desde su borde). */
+const WHITE_HART_RING_TILES = 2.6;
+/** Ancho del sendero que baja al claro desde la orilla del Lago Espejo (en tiles). */
+const WHITE_HART_TRAIL_HALF = 0.8;
+
+const WHITE_HART = {
+  id: 'claro_ciervo_blanco',
+  name: 'Claro del Ciervo Blanco',
+  article: 'el',
+  icon: '🦌',
+  // A 21,5 tiles al sur del centro del Lago Espejo de Lórien (lat -4.512397, lon -56.003785),
+  // en pleno bosque estacional, lejos de cualquier pueblo.
+  lat: -4.515294, lon: -56.003177,
+  rx: 4.6, ry: 3.8,
+  seed: 6.7,
+  // Boca del sendero: la orilla sur del Lago Espejo (el sendero llega hasta el agua).
+  trail: { lat: -4.513057, lon: -56.003664 },
+  region: 'Lórien del Sur',
+  biome: 'Bosque Estacional',
+  tagline: 'Un claro escondido en lo más profundo del bosque de Lórien, al final de un sendero que sale de la orilla del Lago Espejo: ahí espera, solo, un ciervo blanco gigante de astas doradas.',
+  roster: ['deer_white']
+};
+
+const WH_G = WHITE_HART;
+const WH_LAT_PER_TILE = TILE_METERS / 111320;
+const WH_COS_LAT = Math.cos((WH_G.lat * Math.PI) / 180);
+const WH_LON_PER_TILE = WH_LAT_PER_TILE / Math.max(0.05, WH_COS_LAT);
+// El sendero, en tiles relativos al centro del claro (dx al este, dy al sur).
+const WH_TRAIL_A = { x: 0, y: WH_G.ry * 0.82 };
+const WH_TRAIL_B = { x: (WH_G.trail.lon - WH_G.lon) / WH_LON_PER_TILE, y: -(WH_G.trail.lat - WH_G.lat) / WH_LAT_PER_TILE };
+// Caja del claro: cubre el piso, el anillo y el sendero entero (que llega al lago).
+const WH_BOX_X = Math.max(WH_G.rx + WHITE_HART_RING_TILES + 2, Math.abs(WH_TRAIL_B.x) + WHITE_HART_TRAIL_HALF + 2);
+const WH_BOX_Y = Math.max(WH_G.ry + WHITE_HART_RING_TILES + 2, Math.abs(WH_TRAIL_B.y) + WHITE_HART_TRAIL_HALF + 2);
+
+/** ¿Esta coordenada cae en la caja del claro (con margen para el anillo, el sendero y la zona)? */
+function WH_inBox(lat, lon, extraTiles) {
+  const latSpan = (WH_BOX_Y + extraTiles) * WH_LAT_PER_TILE;
+  if (lat < WH_G.lat - latSpan || lat > WH_G.lat + latSpan) return false;
+  const lonSpan = (WH_BOX_X + extraTiles) * WH_LON_PER_TILE;
+  const dLon = ((lon - WH_G.lon + 540) % 360) - 180;
+  return dLon >= -lonSpan && dLon <= lonSpan;
+}
+
+/** Coordenadas en tiles relativas al centro del claro (dx al este, dy al sur). */
+function whiteHartLocal(lat, lon) {
+  const dLon = ((lon - WH_G.lon + 540) % 360) - 180;
+  return { dx: dLon / WH_LON_PER_TILE, dy: -(lat - WH_G.lat) / WH_LAT_PER_TILE };
+}
+
+/** Distancia (en tiles) a la elipse del claro: <= 1 adentro del claro. */
+function WH_ellipseMetric(dx, dy) {
+  const th = Math.atan2(dy, dx);
+  const wob = 1 + 0.07 * Math.sin(th * 3 + WH_G.seed * 2.1) + 0.05 * Math.sin(th * 5 + WH_G.seed * 4.3);
+  return Math.hypot(dx / (WH_G.rx * wob), dy / (WH_G.ry * wob));
+}
+
+/** Distancia (en tiles) al sendero que entra al claro desde el Lago Espejo. */
+function WH_trailDistance(dx, dy) {
+  const ax = WH_TRAIL_A.x, ay = WH_TRAIL_A.y, bx = WH_TRAIL_B.x, by = WH_TRAIL_B.y;
+  const vx = bx - ax, vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  let t = ((dx - ax) * vx + (dy - ay) * vy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(dx - (ax + vx * t), dy - (ay + vy * t));
+}
+
+/**
+ * Huella del claro sobre un tile: null si está lejos, o { id, part } con
+ * part = 'clearing' (pasto, sin árboles) | 'ring' (anillo de árboles que lo esconde) |
+ * 'trail' (sendero angosto desde la orilla del Lago Espejo). Se llama desde worldGen.js.
+ */
+function getWhiteHartFeature(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!WH_inBox(lat, lon, 0)) return null;
+  const { dx, dy } = whiteHartLocal(lat, lon);
+  const m = WH_ellipseMetric(dx, dy);
+  if (m <= 1) return { id: WH_G.id, part: 'clearing' };
+  if (WH_trailDistance(dx, dy) <= WHITE_HART_TRAIL_HALF) return { id: WH_G.id, part: 'trail' };
+  // El anillo se mide en tiles reales desde el borde del claro.
+  const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+  if (edgeTiles <= WHITE_HART_RING_TILES) return { id: WH_G.id, part: 'ring' };
+  return null;
+}
+
+/** ¿La coordenada está adentro del claro (pasto, sin árboles)? */
+function isInWhiteHart(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (!WH_inBox(lat, lon, 0)) return false;
+  const { dx, dy } = whiteHartLocal(lat, lon);
+  return WH_ellipseMetric(dx, dy) <= 1;
+}
+
+const WH_hartZoneCache = new Map();
+/**
+ * Zona del claro (píldora de zona, aviso de llegada y exclusión de la fauna normal):
+ * el piso, el anillo, unos tiles alrededor y el sendero. null si está lejos.
+ */
+function getWhiteHartZoneAt(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  // Caché fina (~2 m): el sendero es angosto (0,8 tiles de medio ancho) y la zona
+  // tiene que seguir el borde del claro y del sendero, no un bloque de 55 m.
+  const key = `${Math.round(lat * 50000)}:${Math.round(lon * 50000)}`;
+  const cached = WH_hartZoneCache.get(key);
+  if (cached !== undefined) return cached;
+  let hit = null;
+  if (WH_inBox(lat, lon, WHITE_HART_ZONE_TILES)) {
+    const { dx, dy } = whiteHartLocal(lat, lon);
+    const m = WH_ellipseMetric(dx, dy);
+    const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+    if (m <= 1 || edgeTiles <= WHITE_HART_ZONE_TILES || WH_trailDistance(dx, dy) <= WHITE_HART_TRAIL_HALF) hit = WH_G;
+  }
+  if (WH_hartZoneCache.size > 4000) WH_hartZoneCache.clear();
+  WH_hartZoneCache.set(key, hit);
+  return hit;
+}
+
+/**
+ * Puesto del ciervo blanco, en tiles relativos al centro del claro: uno solo, en el
+ * medio del claro y mirando al sendero. Siempre el mismo (mismo guardado, mismas
+ * coordenadas). Se usa desde fauna.js para sembrarlo.
+ */
+const WHITE_HART_PACK = [
+  { dx: 0.4, dy: -0.4, dir: 'S' }
+];
+
+/** Variación determinista para el pasto del claro (matas, piedritas, flores). */
+function whiteHartTuft(gx, gy) {
+  return hash2(gx * 1.7 + 11.3, gy * 2.3 - 7.1);
+}
+
+
 // === lakes.js ===
 
 /**
@@ -4584,6 +4766,25 @@ function sampleLocalTile(lat, lon) {
       walkable = false;
       isPass = false;
       feature = 'cliff_wall';
+    }
+  }
+
+  // Claro del Ciervo Blanco: un pasto escondido en lo más profundo del bosque de
+  // Lórien, rodeado de árboles tupidos y con un sendero que sube hasta la orilla
+  // sur del Lago Espejo. Sólo pisa tierra firme (nunca agua, río ni anomalía);
+  // afuera del claro no se toca nada.
+  const hart = getWhiteHartFeature(lat, wLon);
+  if (hart && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    walkable = true;
+    isPass = false;
+    if (hart.part === 'clearing') {
+      const h = whiteHartTuft(gx, gy);
+      feature = h < 0.42 ? 'grass' : h > 0.95 ? 'pebble' : 'none';
+    } else if (hart.part === 'trail') {
+      feature = 'none';
+    } else {
+      // Anillo de árboles tupidos: robles y abedules mezclados, como el bosque de Lórien.
+      feature = whiteHartTuft(gx * 1.7 + 3.1, gy * 1.3 - 5.2) < 0.34 ? 'birch' : 'tree';
     }
   }
 
@@ -7638,6 +7839,19 @@ const MOUNT_SPECS = {
     price: 0,
     herbivore: false,
     desc: 'Cabra montesa del Risco de la Cabra, en la roca alta al norte de Forja Alta, domada con lazo de cuero. Trepadora: sube la roca alta sin 🧗 Cuerda y Crampones y en la montaña (Alta Montaña, Estepa Fría, Tundra) acelera a ×1.90 (×1.50 en tierra firme). Vive en el criadero.'
+  },
+  whitehart: {
+    kind: 'whitehart',
+    name: 'Ciervo blanco',
+    sprite: 'mount_whitehart',
+    // El más rápido entre los árboles: ×1.70 en tierra firme y ×1.95 en el bosque
+    // (Bosque Estacional, Templado, Húmedo, Selva Tropical, Taiga Boreal). Es
+    // herbívoro: la cría y la montura van al corral de pasto de la isla.
+    speedMult: 0.5882,
+    speedMultForest: 0.5128,
+    price: 0,
+    herbivore: true,
+    desc: 'Ciervo blanco gigante del Claro del Ciervo Blanco, escondido en lo más profundo del bosque de Lórien, domado con lazo de cuero y Néctar Élfico. El más rápido entre los árboles: ×1.70 en tierra firme y ×1.95 en el bosque. Herbívoro: vive en el corral de pasto.'
   }
 };
 
@@ -7655,6 +7869,33 @@ function isClimbMount(m) {
 function hasMountainBonus(m) {
   const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
   return Boolean(spec && spec.speedMultMountain);
+}
+
+/* Biomas de bosque donde el Ciervo blanco saca su ventaja (×1.95): entre los
+   árboles es la montura más rápida de todas. */
+const FOREST_MOUNT_BIOMES = ['Bosque Estacional', 'Bosque Templado', 'Bosque Húmedo', 'Selva Tropical', 'Taiga Boreal'];
+function isForestMountBiome(biome) {
+  return FOREST_MOUNT_BIOMES.includes(biome);
+}
+/* Terreno de ventaja de una montura según el bioma: 'mountain', 'forest' o null.
+   La montaña manda (el Oso de las Cumbres y la Cabra montesa no tienen ventaja de
+   bosque; el Ciervo blanco no tiene ventaja de montaña, así que no se pisan). */
+function mountTerrainOf(biome) {
+  if (isMountainMountBiome(biome)) return 'mountain';
+  if (isForestMountBiome(biome)) return 'forest';
+  return null;
+}
+/* ¿Esta montura tiene ventaja en el bosque (el Ciervo blanco)? */
+function hasForestBonus(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.speedMultForest);
+}
+/* Normaliza el tercer argumento de las funciones de velocidad: acepta el viejo
+   booleano `onMountain` o el terreno 'mountain' | 'forest' | null. */
+function normalizeMountTerrain(terrain) {
+  if (terrain === true || terrain === 'mountain') return 'mountain';
+  if (terrain === 'forest') return 'forest';
+  return null;
 }
 
 /* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
@@ -7886,8 +8127,10 @@ function isRidingMount(state) {
 function getMountFactorFor(m, onWater = false, onMountain = false) {
   const spec = MOUNT_SPECS[m.kind];
   if (!spec) return 1;
+  const terrain = normalizeMountTerrain(onMountain);
   let mult = (spec.swims && !onWater && spec.speedMultLand) ? spec.speedMultLand : spec.speedMult;
-  if (spec.speedMultMountain && onMountain && !onWater) mult = spec.speedMultMountain;
+  if (spec.speedMultMountain && terrain === 'mountain' && !onWater) mult = spec.speedMultMountain;
+  if (spec.speedMultForest && terrain === 'forest' && !onWater) mult = spec.speedMultForest;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
@@ -7911,16 +8154,21 @@ function getMountSpeedFactor(state, onWater = false, onMountain = false) {
    muestran las dos velocidades: en el agua y en tierra. */
 function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
+  const terrain = normalizeMountTerrain(onMountain);
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
   }
   if (spec && spec.climbs) {
-    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    const now = getMountFactorFor(m, false, terrain || 'mountain').toFixed(2);
     return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now}) · trepa la roca alta sin Cuerda ni Crampones`;
   }
   if (spec && spec.speedMultMountain) {
-    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    const now = getMountFactorFor(m, false, terrain || 'mountain').toFixed(2);
     return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now})`;
+  }
+  if (spec && spec.speedMultForest) {
+    const now = getMountFactorFor(m, false, terrain || 'forest').toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, 'forest').toFixed(2)} en el bosque (ahora ×${now})`;
   }
   return `×${getMountFactorFor(m, false).toFixed(2)}`;
 }
@@ -8135,9 +8383,40 @@ function captureChance(animal, def) {
 function describeCaptureChance(info) {
   if (!info || !info.pct) return '0%';
   const parts = [`base ${info.basePct}%`, `${info.hpPct}% por herida`];
+  if (info.nectarOffered > 0) parts.push(`${info.nectarPct}% por néctar`);
   if (info.fails > 0) parts.push(`${info.compPct}% por intentos previos`);
   const s = `${info.pct}% (${parts.join(' + ')}${info.capped ? ' · tope 95%' : ''})`;
   return info.fails > 0 ? `${s} · ${info.fails} fallo${info.fails === 1 ? '' : 's'} previo${info.fails === 1 ? '' : 's'}` : s;
+}
+
+/* Ofrecer Néctar Élfico: cada néctar que le das a la criatura arisca (el Ciervo
+   blanco) le gana un poco de confianza y suma +10 % a la chance de captura, hasta
+   el tope del bicho (5 néctares = +50 %). No gasta señuelos ni monturas. */
+function offerNectar(state, animal, def) {
+  if (!animal || !def || !def.nectar) return { ok: false, msg: 'Esta criatura no acepta néctar.' };
+  const nectarId = def.nectar;
+  const nectarDef = ITEMS[nectarId];
+  const nectarName = nectarDef ? nectarDef.name : nectarId;
+  const offered = Math.max(0, Math.floor(animal.nectarOffered || 0));
+  const max = Math.max(1, Math.floor(def.nectarMax || 0));
+  if (offered >= max) {
+    return { ok: false, msg: `🍯 ${faunaCaptureName(animal)} ya está saciado: no quiere más ${nectarName} (${offered}/${max}).` };
+  }
+  if (getItemCount(state.inventory.bag, nectarId) <= 0) {
+    return { ok: false, msg: `No tenés ${nectarName} en la mochila. Se compra en Lórien.` };
+  }
+  removeItem(state.inventory.bag, nectarId, 1);
+  animal.nectarOffered = offered + 1;
+  const info = captureChanceInfo(animal, def);
+  const bonus = Math.round((def.nectarBonus || 0) * 100);
+  return {
+    ok: true, info, offered: animal.nectarOffered, max,
+    msg: `🍯 Le ofreciste ${nectarName} a ${faunaCaptureName(animal)}: se acerca confiado y come de tu mano (+${bonus}% de captura, ${animal.nectarOffered}/${max}; ahora ${describeCaptureChance(info)}).`
+  };
+}
+function faunaCaptureName(animal) {
+  const sp = animal && FAUNA_SPECIES[animal.species];
+  return (animal && animal.name) || (sp && sp.name) || 'la criatura';
 }
 
 /* Intenta capturar: consume el señuelo siempre y la montura de cuero si sale bien. */
@@ -8205,6 +8484,8 @@ function stableMountOnTravel(state) {
 function mountStatusText(state, onWater = false, onMountain = false) {
   ensureMountState(state);
   const active = getActiveMount(state);
+  const terrain = normalizeMountTerrain(onMountain);
+  const onMountainNow = terrain === 'mountain';
   if (!active) {
     const stored = getCallableMounts(state);
     if (stored.length) {
@@ -8228,11 +8509,15 @@ function mountStatusText(state, onWater = false, onMountain = false) {
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
     if (mSpec && mSpec.climbs) {
-      if (onMountain) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
+      if (onMountainNow) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
       return { state: 'riding', mount: active, text: `🐐 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar`, climbs: true };
     }
-    if (mSpec && mSpec.speedMultMountain && onMountain) {
+    if (mSpec && mSpec.speedMultMountain && onMountainNow) {
       return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
+    }
+    if (mSpec && mSpec.speedMultForest) {
+      if (terrain === 'forest') return { state: 'riding', mount: active, text: `🦌 ${active.name} · 🌲 Vel. ×${f.toFixed(2)} en el bosque · tocá para desmontar`, forest: true };
+      return { state: 'riding', mount: active, text: `🦌 ${active.name} · Vel. ×${f.toFixed(2)} en tierra firme · tocá para desmontar`, forest: false };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
   }
@@ -8242,6 +8527,9 @@ function mountStatusText(state, onWater = false, onMountain = false) {
   }
   if (isClimbMount(active)) {
     return { state: 'out', mount: active, text: `🐐 ${active.name} cerca · tocá para montar` };
+  }
+  if (hasForestBonus(active)) {
+    return { state: 'out', mount: active, text: `🦌 ${active.name} cerca · tocá para montar` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }
@@ -8640,6 +8928,7 @@ const ISLAND_HATCHLINGS = {
   lobonegro: { item: 'cria_lobo_negro', mount: 'blackwolf', herbivore: false, habitat: 'den', days: 5, icon: '🐺', name: 'Cría de lobo negro', adult: 'Lobo negro' },
   osocumbres: { item: 'cria_oso_cumbres', mount: 'peakbear', herbivore: false, habitat: 'den', days: 6, icon: '🐻', name: 'Cría de oso de las cumbres', adult: 'Oso de las Cumbres' },
   cabramontesa: { item: 'cria_cabra_montesa', mount: 'mountaingoat', herbivore: false, habitat: 'den', days: 5, icon: '🐐', name: 'Cría de cabra montesa', adult: 'Cabra montesa' },
+  ciervoblanco: { item: 'cria_ciervo_blanco', mount: 'whitehart', herbivore: true, habitat: 'corral', days: 6, icon: '🦌', name: 'Cría de ciervo blanco', adult: 'Ciervo blanco' },
   cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
@@ -10240,6 +10529,7 @@ const ITEMS = {
   cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
   cria_oso_cumbres: { id: 'cria_oso_cumbres', name: 'Cría de Oso de las Cumbres', icon: '🐻', category: 'material', desc: 'Osezno del Cubil de las Cumbres de Pico de Hierro. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.60 en tierra firme y ×1.80 en la montaña).', sellPrice: 28 },
   cria_cabra_montesa: { id: 'cria_cabra_montesa', name: 'Cría de Cabra montesa', icon: '🐐', category: 'material', desc: 'Cabrita del Risco de la Cabra, en la roca alta al norte de Forja Alta. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura (×1.50 en tierra firme y ×1.90 en la montaña, y trepa la roca alta sin Cuerda ni Crampones).', sellPrice: 26 },
+  cria_ciervo_blanco: { id: 'cria_ciervo_blanco', name: 'Cría de Ciervo blanco', icon: '🦌', category: 'material', desc: 'Cervatillo del Claro del Ciervo Blanco, escondido en lo más profundo del bosque de Lórien. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.70 en tierra firme y ×1.95 en el bosque).', sellPrice: 30 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
   kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
   piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
@@ -12175,6 +12465,7 @@ const SPECIES_LEVEL = {
   wolf_black: 10,
   bear_peak: 15,
   goat_crag: 12,
+  deer_white: 15,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -12307,6 +12598,14 @@ const ZONE_BANDS = {
     rosters: [
       ['goat_crag']
     ]
+  },
+  /* Claro del Ciervo Blanco: el único lugar del mundo con el ciervo blanco
+     gigante, escondido en lo profundo del bosque de Lórien. */
+  hart: {
+    icon: '🦌',
+    rosters: [
+      ['deer_white']
+    ]
   }
 };
 
@@ -12376,7 +12675,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
     ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
     ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {}),
-    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {})
+    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {}),
+    ...(extra && extra.hartId ? { hartId: extra.hartId, hartTagline: extra.hartTagline || '' } : {})
   };
 }
 
@@ -12413,6 +12713,17 @@ function getZoneAt(lat, lon) {
       roster: risco.roster,
       riscoId: risco.id,
       riscoTagline: risco.tagline
+    });
+  }
+  const hart = getWhiteHartZoneAt(lat, lon);
+  if (hart) {
+    return buildZone('hart', 0, null, Infinity, Infinity, {
+      key: `hart:${hart.id}:0`,
+      label: hart.name,
+      icon: hart.icon || '🦌',
+      roster: hart.roster,
+      hartId: hart.id,
+      hartTagline: hart.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);
@@ -13284,6 +13595,40 @@ const FAUNA_SPECIES = {
       exhaustedRatio: 0.3
     }
   },
+  // Ciervo blanco gigante: el señor del Claro del Ciervo Blanco (Nv.15), escondido
+  // en lo más profundo del bosque de Lórien. Es arisco, no ataca y huye en zigzag;
+  // se doma agotado con el Lazo de Cuero y la Montura de Cuero, y se deja acercar
+  // con Néctar Élfico (hasta +50 %). Montura especial: ×1.70 en tierra firme y
+  // ×1.95 en el bosque, la más rápida entre los árboles. Herbívoro: la cría y la
+  // montura van al corral de pasto.
+  deer_white: {
+    id: 'fa_ciervo_blanco',
+    name: 'Ciervo blanco',
+    temperament: 'Arisco',
+    habitat: 'land',
+    maxHp: 52,
+    atk: 0,
+    xp: 60,
+    hostile: false,
+    retaliates: false,
+    loot: [
+      { id: 'carne', qty: 2, chance: 0.9 },
+      { id: 'cria_ciervo_blanco', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Bosque Estacional'],
+    capturable: {
+      mount: 'whitehart',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.2,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3,
+      nectar: 'nectar_elfico',
+      nectarBonus: 0.1,
+      nectarMax: 5
+    }
+  },
   bear: {
     id: 'fa_oso',
     name: 'Oso pardo',
@@ -13506,17 +13851,22 @@ const FAUNA_SPECIES = {
 const CAPTURE_COMPASSION = 0.1;
 const CAPTURE_CHANCE_CAP = 0.95;
 function captureChanceInfo(animal, def) {
-  if (!animal || !def) return { chance: 0, base: 0, hp: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, compPct: 0 };
+  if (!animal || !def) return { chance: 0, base: 0, hp: 0, nectar: 0, nectarOffered: 0, nectarMax: 0, comp: 0, fails: 0, raw: 0, capped: false, pct: 0, basePct: 0, hpPct: 0, nectarPct: 0, compPct: 0 };
   const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
   const base = def.baseChance || 0.4;
   const hp = (def.hpBonus || 0) * (1 - ratio);
   const fails = Math.max(0, Math.floor(animal.captureFails || 0));
   const comp = (def.compassion != null ? def.compassion : CAPTURE_COMPASSION) * fails;
-  const raw = base + hp + comp;
+  // Néctar Élfico: cada uno que le ofreciste a la criatura suma un poco de confianza.
+  const nectarMax = Math.max(0, Math.floor(def.nectarMax || 0));
+  const nectarOffered = Math.min(nectarMax, Math.max(0, Math.floor(animal.nectarOffered || 0)));
+  const nectar = (def.nectarBonus || 0) * nectarOffered;
+  const raw = base + hp + nectar + comp;
   const chance = Math.max(0.1, Math.min(CAPTURE_CHANCE_CAP, raw));
   return {
-    chance, base, hp, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
-    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100), compPct: Math.round(comp * 100)
+    chance, base, hp, nectar, nectarOffered, nectarMax, comp, fails, raw, capped: raw > CAPTURE_CHANCE_CAP + 1e-9,
+    pct: Math.round(chance * 100), basePct: Math.round(base * 100), hpPct: Math.round(hp * 100),
+    nectarPct: Math.round(nectar * 100), compPct: Math.round(comp * 100)
   };
 }
 
@@ -13594,6 +13944,8 @@ const FAUNA_AI = {
     alert: '🐐 ¡La cabra montesa del risco te embiste!', alertColor: '#e5e7eb',
     log: '🐐 La cabra montesa del risco te ve como intruso y salta a embestirte.'
   },
+  // Ciervo blanco: arisco y esquivo, huye en zigzag como el ciervo común (sin atacar).
+  deer_white: { kind: 'prey', flee: 'zigzag', fleeRadius: 4.2, stepMs: 470, steps: 6 },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
     kind: 'territorial', detect: 4.2, leash: 9.0, memoryMs: 4000, stepMs: 1600, returnMs: 900,
@@ -13956,6 +14308,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
   if (speciesKey === 'goat_crag') return isGoatCragSpot(tile);
+  if (speciesKey === 'deer_white') return isWhiteHartSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -14031,6 +14384,26 @@ function isGoatCragSpot(tile) {
   }
   if (goatCragSpotCache.size > 4000) goatCragSpotCache.clear();
   goatCragSpotCache.set(key, ok);
+  return ok;
+}
+/* ---------------------------------------------------------------------------
+ * Ciervo blanco: vive SOLO en el Claro del Ciervo Blanco (whitehart.js), en lo
+ * más profundo del bosque de Lórien, al final del sendero que sale del Lago Espejo.
+ * ------------------------------------------------------------------------- */
+const whiteHartSpotCache = new Map();
+/** ¿Tile válido para el ciervo blanco salvaje? Sólo el piso del claro y su sendero. */
+function isWhiteHartSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = whiteHartSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInWhiteHart(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake;
+  }
+  if (whiteHartSpotCache.size > 4000) whiteHartSpotCache.clear();
+  whiteHartSpotCache.set(key, ok);
   return ok;
 }
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
@@ -14188,6 +14561,8 @@ function seedChunk(cx, cy, origin) {
     if (getBearCubilZoneAt(lat, lon)) continue;
     // El Risco de la Cabra tiene su piara fija (seedGoatCrag): ahí no sale otra fauna.
     if (getGoatCragZoneAt(lat, lon)) continue;
+    // El Claro del Ciervo Blanco tiene su único ciervo fijo (seedWhiteHart).
+    if (getWhiteHartZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -14319,6 +14694,8 @@ function seedChunk(cx, cy, origin) {
   // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
   seedBearCubil(cx, cy, origin, list);
   seedGoatCrag(cx, cy, origin, list);
+  // Ciervo blanco del claro escondido de Lórien: un solo puesto fijo.
+  seedWhiteHart(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
@@ -14421,6 +14798,37 @@ function seedGoatCrag(cx, cy, origin, list) {
     const id = `gcr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
     if (isFaunaDeadPending(id)) return;
     list.push(makeFaunaAnimal('goat_crag', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
+/**
+ * Ciervo blanco del Claro del Ciervo Blanco. Igual que los demás puestos fijos:
+ * se llama en todos los chunks, descarta por distancia y sólo siembra los puestos
+ * de WHITE_HART_PACK que caen en este chunk (mismo id por coordenada: un solo ciervo).
+ */
+function seedWhiteHart(cx, cy, origin, list) {
+  const dLon = ((WHITE_HART.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((WHITE_HART.lat - origin.lat) * 111320) / TILE_METERS);
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  WHITE_HART_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isWhiteHartSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `whr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('deer_white', {
       id,
       chunkKey: `${cx},${cy}`,
       tx,
@@ -21114,9 +21522,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, deer_white: 44, mount_whitehart: 48, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], deer_white: [6.6, 2.0], mount_whitehart: [7.2, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -23268,6 +23676,283 @@ function craggoatMountN(c, step, saddle) {
   craggoatHeadDetailN(c, P, ox, oy);
   if (saddle) m(9, 28, 1, 1, '#f1f5f9');
 }
+
+/* --------------------------- Ciervo blanco --------------------------- */
+/* El ciervo blanco gigante del Claro del Ciervo Blanco (Nv.15), escondido en lo más
+   profundo del bosque de Lórien: pelaje marfil, astas doradas ramificadas de ciervo
+   padre, crin plateada en la nuca y patas largas y finas con pezuñas oscuras.
+   Lienzo lógico 44×44, base en la fila 42 (los cascos pisan 40–41). Las mismas
+   funciones sirven para la montura (48×48, desplazadas 2,4 y con recado azul-plata). */
+const WHITEHART_PAL = {
+  coat: '#ece4d2', mid: '#d6cbb4', light: '#f8f4e8', hi: '#ffffff', hi2: '#fffef8',
+  shade: '#c0b498', dark: '#9e9176', deep: '#6f634c',
+  mane: '#cfe6f2', maneLight: '#eef8fd',
+  horn: '#d8b25a', hornLight: '#f0d68a', hornDark: '#9a7830', hornHi: '#fff4c4',
+  hoof: '#3a2e20', nose: '#1f1a15', eye: '#2e5f8f', outline: '#191510'
+};
+const WHITEHART_MOUNT_PAL = {
+  coat: '#e4dbc7', mid: '#cec2a9', light: '#f1ecdd', hi: '#fbf8ef', hi2: '#ffffff',
+  shade: '#b8ab8e', dark: '#96896e', deep: '#685c46',
+  mane: '#c3dceb', maneLight: '#e6f3fb',
+  horn: '#d0a94f', hornLight: '#ead083', hornDark: '#90702c', hornHi: '#fbefbc',
+  hoof: '#33291c', nose: '#1a1511', eye: '#2a5682', outline: '#15120d'
+};
+const WHITEHART_GEAR = { blanket: '#3f5f86', blanketLight: '#5b82ad', blanketDark: '#2b4260', trim: '#e8cf8a' };
+/* Asta ramificada vista de perfil (mirando al este). `dx/dy` corren la asta lejana. */
+const WHITEHART_ANTLER_E_BEAM = [[36, 6, 2, 2], [34, 4, 2, 2], [32, 3, 2, 2], [30, 2, 2, 2], [28, 2, 2, 2], [26, 1, 2, 2], [24, 1, 2, 2], [22, 1, 2, 2], [20, 2, 2, 2], [18, 2, 2, 2], [16, 3, 2, 2], [14, 4, 2, 2], [12, 6, 2, 2]];
+const WHITEHART_ANTLER_E_TINES = [[36, 1, 1, 3], [32, 0, 1, 3], [27, 0, 1, 3], [23, 0, 1, 2], [19, 0, 1, 3], [15, 1, 1, 3], [11, 4, 1, 3]];
+/* Media asta vista de frente/espalda (lado izquierdo; se espeja para el derecho). */
+const WHITEHART_ANTLER_F_BEAM = [[17, 5, 2, 2], [15, 4, 2, 2], [13, 3, 2, 2], [11, 2, 2, 2], [9, 2, 2, 2], [7, 3, 2, 2], [5, 4, 2, 2]];
+const WHITEHART_ANTLER_F_TINES = [[16, 1, 1, 3], [12, 0, 1, 3], [8, 1, 1, 3], [4, 2, 1, 3]];
+/* Perfil este (mirando a la derecha): local 44×44. */
+function whitehartBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Astas: primero la lejana (más oscura y un poco más alta), después la cercana.
+  const antler = (dx, dy, col) => {
+    for (const s of WHITEHART_ANTLER_E_BEAM) r(s[0] + dx, s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_E_TINES) r(s[0] + dx, s[1] + dy, s[2], s[3], col);
+  };
+  antler(-2, -1, P.hornDark);
+  antler(0, 0, P.horn);
+  // Patas lejanas (en sombra): largas y finas, con calcetín y pezuña oscura
+  r(13 - sb, 29, 3, 10, P.dark); r(12 - sb, 39, 4, 1, P.deep); r(12 - sb, 40, 4, 2, P.hoof);
+  r(28 + sb, 28, 3, 11, P.dark); r(27 + sb, 39, 4, 1, P.deep); r(27 + sb, 40, 4, 2, P.hoof);
+  // Cola blanca levantada
+  r(5, 19, 3, 6, P.light); r(4, 18, 2, 2, P.hi); r(6, 24, 2, 2, P.mid); r(5, 26, 2, 1, P.shade);
+  // Cuerpo: barril esbelto, grupa redonda y cruz marcada
+  r(7, 21, 23, 9, P.coat);
+  r(8, 20, 21, 1, P.coat);
+  r(9, 19, 16, 1, P.light);
+  r(10, 20, 14, 1, P.light);
+  r(8, 29, 20, 2, P.mid);
+  r(9, 31, 17, 1, P.shade);
+  r(6, 22, 3, 8, P.mid);
+  r(6, 23, 2, 5, P.coat);
+  // Cuello erguido y largo
+  r(28, 15, 6, 8, P.coat);
+  r(30, 11, 5, 5, P.coat);
+  r(30, 12, 3, 5, P.hi);
+  r(29, 19, 3, 4, P.light);
+  // Crin plateada en la nuca
+  r(27, 13, 2, 10, P.mane); r(28, 11, 2, 3, P.maneLight); r(27, 23, 2, 2, P.mane);
+  r(30, 10, 3, 1, P.maneLight);
+  // Cabeza y hocico
+  r(32, 8, 7, 6, P.light);
+  r(33, 7, 5, 1, P.light);
+  r(38, 10, 4, 4, P.light);
+  r(41, 12, 1, 2, P.hi);
+  r(38, 13, 4, 1, P.mid);
+  r(33, 13, 5, 1, P.coat);
+  r(35, 14, 3, 3, P.hi);
+  // Oreja hacia atrás
+  r(28, 6, 4, 2, P.mid); r(27, 7, 2, 1, P.mid); r(29, 6, 2, 1, P.light);
+  // Patas cercanas
+  r(9 + sb, 29, 3, 11, P.coat); r(9 + sb, 29, 1, 10, P.hi); r(11 + sb, 32, 1, 7, P.mid);
+  r(8 + sb, 39, 4, 1, P.dark); r(8 + sb, 40, 4, 2, P.hoof);
+  r(24 - sb, 28, 3, 12, P.coat); r(24 - sb, 28, 1, 11, P.hi); r(26 - sb, 31, 1, 8, P.mid);
+  r(23 - sb, 39, 4, 1, P.dark); r(23 - sb, 40, 4, 2, P.hoof);
+  // Mechones del costado
+  r(11, 22, 4, 1, P.hi); r(18, 21, 4, 1, P.hi); r(14, 25, 2, 1, P.light); r(21, 24, 3, 1, P.light);
+  r(11, 30, 2, 1, P.coat); r(17, 30, 2, 1, P.coat); r(22, 30, 2, 1, P.coat);
+}
+function whitehartHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Ojo azul y hocico
+  r(35, 9, 2, 2, P.nose); r(35, 9, 1, 1, P.eye);
+  r(41, 13, 1, 1, P.nose); r(39, 14, 3, 1, P.deep);
+  r(33, 8, 3, 1, P.mid); r(31, 12, 3, 1, P.mid);
+  // Brillos de las astas
+  r(36, 6, 1, 1, P.hornHi); r(32, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(24, 1, 1, 1, P.hornHi);
+  r(20, 2, 1, 1, P.hornLight); r(16, 3, 1, 1, P.hornHi); r(14, 4, 1, 1, P.hornLight);
+  r(32, 0, 1, 1, P.hornHi); r(27, 0, 1, 1, P.hornHi); r(19, 0, 1, 1, P.hornLight); r(15, 1, 1, 1, P.hornHi);
+}
+/* Frente (mirando al sur): cuerpo angosto, pecho blanco y astas abiertas a los costados. */
+function whitehartBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  // Astas: media asta a cada lado (primero la de atrás, más oscura)
+  const halfAntler = (dy, col) => {
+    for (const s of WHITEHART_ANTLER_F_BEAM) m(s[0], s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_F_TINES) m(s[0], s[1] + dy, s[2], s[3], col);
+  };
+  halfAntler(-1, P.hornDark);
+  halfAntler(0, P.horn);
+  // Patas traseras asomando a los costados (en sombra)
+  if (!step) {
+    m(15, 29, 4, 10, P.dark); m(14, 39, 5, 1, P.deep); m(14, 40, 5, 2, P.hoof);
+  } else {
+    r(15, 29, 4, 10, P.dark); r(14, 39, 5, 1, P.deep); r(14, 40, 5, 2, P.hoof);
+    r(25, 29, 4, 8, P.dark); r(24, 37, 5, 1, P.deep); r(24, 38, 5, 2, P.hoof);
+  }
+  // Cuerpo angosto
+  r(13, 21, 18, 9, P.coat);
+  r(14, 20, 16, 1, P.coat);
+  r(16, 19, 12, 1, P.light);
+  r(15, 29, 14, 1, P.mid);
+  // Pecho blanco
+  r(17, 22, 10, 6, P.light);
+  r(18, 23, 8, 3, P.hi);
+  // Cuello
+  r(17, 14, 10, 8, P.coat);
+  r(19, 13, 6, 4, P.light);
+  r(19, 15, 6, 3, P.hi);
+  // Crin plateada a los costados del cuello
+  m(16, 13, 1, 8, P.mane); m(16, 14, 1, 4, P.maneLight);
+  // Cabeza
+  r(17, 7, 10, 7, P.light);
+  r(18, 6, 8, 1, P.light);
+  r(19, 12, 6, 2, P.coat);
+  r(20, 12, 4, 2, P.mid);
+  // Orejas hacia los costados
+  m(11, 8, 6, 2, P.mid); m(12, 9, 4, 1, P.shade);
+  // Patas delanteras
+  m(17, 30, 4, 11, P.coat); m(17, 30, 1, 10, P.hi); m(20, 34, 1, 7, P.mid);
+  m(16, 39, 5, 1, P.dark); m(16, 40, 5, 2, P.hoof);
+  // Mechones del vientre
+  r(19, 31, 2, 1, P.coat); r(23, 31, 2, 1, P.coat);
+}
+function whitehartHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(19, 9, 2, 2, P.nose); r(19, 9, 1, 1, P.eye);
+  r(23, 9, 2, 2, P.nose); r(24, 9, 1, 1, P.eye);
+  r(21, 12, 2, 2, P.nose); r(21, 14, 2, 1, P.mid);
+  r(17, 7, 3, 1, P.mid); r(24, 7, 3, 1, P.mid);
+  // Brillos de las astas
+  r(17, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(9, 2, 1, 1, P.hornLight); r(5, 4, 1, 1, P.hornHi);
+  r(26, 5, 1, 1, P.hornHi); r(30, 3, 1, 1, P.hornHi); r(34, 2, 1, 1, P.hornLight); r(38, 4, 1, 1, P.hornHi);
+  r(16, 1, 1, 1, P.hornLight); r(27, 1, 1, 1, P.hornLight);
+}
+/* Espaldas (mirando al norte): grupa, cola blanca alzada y astas de atrás. */
+function whitehartBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  const halfAntler = (dy, col) => {
+    for (const s of WHITEHART_ANTLER_F_BEAM) m(s[0], s[1] + dy, s[2], s[3], col);
+    for (const s of WHITEHART_ANTLER_F_TINES) m(s[0], s[1] + dy, s[2], s[3], col);
+  };
+  halfAntler(-1, P.hornDark);
+  halfAntler(0, P.horn);
+  if (!step) {
+    m(17, 30, 4, 11, P.coat); m(17, 30, 1, 10, P.hi); m(16, 39, 5, 1, P.dark); m(16, 40, 5, 2, P.hoof);
+  } else {
+    r(17, 30, 4, 11, P.coat); r(17, 30, 1, 10, P.hi); r(16, 39, 5, 1, P.dark); r(16, 40, 5, 2, P.hoof);
+    r(23, 30, 4, 8, P.coat); r(23, 30, 1, 7, P.hi); r(22, 37, 5, 1, P.dark); r(22, 38, 5, 2, P.hoof);
+  }
+  // Grupa y lomo
+  r(13, 21, 18, 9, P.coat);
+  r(14, 20, 16, 1, P.coat);
+  r(16, 19, 12, 1, P.light);
+  r(15, 29, 14, 1, P.mid);
+  r(16, 22, 12, 6, P.light);
+  // Cola blanca alzada
+  r(19, 16, 6, 6, P.light); r(20, 15, 4, 2, P.hi); r(19, 21, 6, 2, P.mid); r(20, 23, 4, 1, P.shade);
+  // Nuca (sin cara), crin y orejas de atrás
+  r(17, 10, 10, 7, P.coat);
+  r(19, 9, 6, 1, P.light);
+  m(16, 12, 1, 6, P.mane); m(16, 13, 1, 3, P.maneLight);
+  m(11, 8, 6, 2, P.mid); m(12, 9, 4, 1, P.shade);
+  r(21, 11, 2, 6, P.mid);
+  // Mechones del vientre
+  r(19, 31, 2, 1, P.coat); r(23, 31, 2, 1, P.coat);
+}
+function whitehartHeadDetailN(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(21, 11, 2, 3, P.shade); r(21, 14, 2, 1, P.mid);
+  r(17, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(9, 2, 1, 1, P.hornLight); r(5, 4, 1, 1, P.hornHi);
+  r(26, 5, 1, 1, P.hornHi); r(30, 3, 1, 1, P.hornHi); r(34, 2, 1, 1, P.hornLight); r(38, 4, 1, 1, P.hornHi);
+  r(14, 23, 4, 1, P.hi); r(26, 23, 4, 1, P.hi);
+}
+function drawFaunaPixelWhiteHart(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelWhiteHartFront(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelWhiteHartBack(c, step) {
+  const P = WHITEHART_PAL;
+  whitehartBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  whitehartHeadDetailN(c, P, 0, 0);
+}
+/* Montura: el mismo ciervo (48×48, desplazado 2,4) con manta azul-plata, silla, cincha,
+   estribos, brida y riendas. */
+function whitehartMountE(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  whitehartBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta azul-plata bajo la silla
+    r(10, 20, 14, 7, W.blanket); r(10, 20, 14, 1, W.blanketLight);
+    r(10, 26, 14, 1, W.trim); r(10, 27, 14, 1, W.blanketDark);
+    // Asiento con pomo y borrén
+    r(12, 16, 8, 5, G.leather); r(12, 16, 8, 1, G.leatherLight);
+    r(11, 15, 3, 4, G.leather); r(11, 15, 3, 1, G.leatherLight);
+    r(19, 15, 2, 4, G.leather); r(19, 15, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(15, 24, 2, 7, G.leather); r(13, 28, 2, 6, G.leatherDark);
+    r(12, 34, 4, 2, G.metal); r(12, 34, 1, 3, G.metalDark); r(15, 34, 1, 3, G.metalDark);
+    r(12, 36, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(35, 9, 1, 7, G.leatherDark); r(38, 13, 4, 1, G.leatherDark);
+    r(31, 17, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(13, 17, 1, 2, G.leatherDark); r(18, 19, 2, 1, G.leatherDark);
+    r(14, 35, 1, 1, '#f1f5f9');
+  }
+}
+function whitehartMountS(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  whitehartBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho blanco queda al medio)
+    m(10, 21, 5, 5, W.blanket); m(10, 21, 5, 1, W.blanketLight);
+    m(10, 25, 5, 1, W.trim); m(10, 26, 5, 1, W.blanketDark);
+    // Asiento y pomo
+    r(16, 18, 12, 5, G.leather); r(16, 18, 12, 1, G.leatherLight);
+    r(18, 17, 8, 1, G.leather);
+    m(16, 19, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 27, 2, 5, G.leatherDark);
+    m(8, 32, 4, 2, G.metal); m(8, 34, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 33, 1, 1, '#f1f5f9');
+}
+function whitehartMountN(c, step, saddle) {
+  const P = WHITEHART_MOUNT_PAL, G = MOUNT_GEAR, W = WHITEHART_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(44 - x - w, y, w, h, col); };
+  whitehartBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(10, 21, 5, 5, W.blanket); m(10, 21, 5, 1, W.blanketLight);
+    m(10, 25, 5, 1, W.trim); m(10, 26, 5, 1, W.blanketDark);
+    // Asiento y borrén trasero
+    r(16, 18, 12, 5, G.leather); r(16, 18, 12, 1, G.leatherLight);
+    r(17, 17, 10, 1, G.leather);
+    r(20, 19, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 27, 2, 5, G.leatherDark);
+    m(8, 32, 4, 2, G.metal); m(8, 34, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  whitehartHeadDetailN(c, P, ox, oy);
+  if (saddle) m(9, 33, 1, 1, '#f1f5f9');
+}
+
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -23331,9 +24016,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => craggoatMountE(c, 0, true), (c) => craggoatMountE(c, 1, true)],
     S: [(c) => craggoatMountS(c, 0, true), (c) => craggoatMountS(c, 1, true)],
     N: [(c) => craggoatMountN(c, 0, true), (c) => craggoatMountN(c, 1, true)]
+  },
+  mount_whitehart: {
+    E: [(c) => whitehartMountE(c, 0, true), (c) => whitehartMountE(c, 1, true)],
+    S: [(c) => whitehartMountS(c, 0, true), (c) => whitehartMountS(c, 1, true)],
+    N: [(c) => whitehartMountN(c, 0, true), (c) => whitehartMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44, mount_whitehart: 48 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -23356,6 +24046,7 @@ const FAUNA_PIXEL_DRAWERS = {
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
   bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
   goat_crag: { E: [drawFaunaPixelCragGoat, (c) => drawFaunaPixelCragGoat(c, 1)], S: [drawFaunaPixelCragGoatFront, (c) => drawFaunaPixelCragGoatFront(c, 1)], N: [drawFaunaPixelCragGoatBack, (c) => drawFaunaPixelCragGoatBack(c, 1)] },
+  deer_white: { E: [drawFaunaPixelWhiteHart, (c) => drawFaunaPixelWhiteHart(c, 1)], S: [drawFaunaPixelWhiteHartFront, (c) => drawFaunaPixelWhiteHartFront(c, 1)], N: [drawFaunaPixelWhiteHartBack, (c) => drawFaunaPixelWhiteHartBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
@@ -34452,7 +35143,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak', cabramontesa: 'goat_crag' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak', cabramontesa: 'goat_crag', ciervoblanco: 'deer_white' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
@@ -37365,6 +38056,12 @@ function playerOnMountainForMount() {
   if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
   return isMountainMountBiome(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
 }
+/* Terreno de ventaja de la montura donde está parado el jugador: 'mountain' (Oso de
+   las Cumbres, Cabra montesa), 'forest' (Ciervo blanco) o null (tierra firme común). */
+function playerMountTerrain() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return null;
+  return mountTerrainOf(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
+}
 /* ¿Está montando una montura que nada (el cuellilargo manso)? */
 function isRidingSwimMount() {
   if (!isRidingMount(state)) return false;
@@ -37579,7 +38276,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.moveAnimStart = performance.now();
   // Velocidad de animación: nadando (agua abierta de verdad) ×1.90, en tierra ×0.85 si es nadadora.
   const nextIsOpenWater = isOpenWaterTile(nextTile) && !nextTownTile && !nextPierTile;
-  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, isMountainMountBiome(nextTile.biome)));
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, mountTerrainOf(nextTile.biome)));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -39139,7 +39836,7 @@ function openNpcModal(npc, feedback = null) {
           active.where = 'ridden';
           active.tx = state.player.x;
           active.ty = state.player.y;
-          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerOnMountainForMount());
+          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerMountTerrain());
           spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
           showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
           addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
@@ -39452,14 +40149,20 @@ function getMountContextAction(townLayout = null) {
     const def = getCaptureDef(a.species);
     if (!def) continue;
     if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) continue;
-    if (getItemCount(state.inventory.bag, def.lure) <= 0) continue;
+    const hasLure = getItemCount(state.inventory.bag, def.lure) > 0;
+    const hasNectar = !!(def.nectar && getItemCount(state.inventory.bag, def.nectar) > 0);
+    if (!hasLure && !hasNectar) continue;
     const d = Math.hypot(a.tx - state.player.x, a.ty - state.player.y);
-    if (d <= bestD) { bestD = d; best = { animal: a, def }; }
+    if (d <= bestD) { bestD = d; best = { animal: a, def, hasLure }; }
   }
   if (best) {
     const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
+    const nectarName = best.def.nectar && ITEMS[best.def.nectar] ? ITEMS[best.def.nectar].name : best.def.nectar;
     const info = captureChanceInfo(best.animal, best.def);
-    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`, pct: info.pct };
+    const title = best.hasLure
+      ? `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`
+      : `Ofrecer ${nectarName} a ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`;
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title, pct: info.pct, nectar: best.def.nectar || null };
   }
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
@@ -39512,7 +40215,7 @@ function performMountAction(act, townLayout = null) {
     act.mount.where = 'ridden';
     act.mount.tx = state.player.x;
     act.mount.ty = state.player.y;
-    const f = getMountSpeedFactor(state, false, playerOnMountainForMount());
+    const f = getMountSpeedFactor(state, false, playerMountTerrain());
     spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
     addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
     showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
@@ -39545,8 +40248,14 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'capture') {
-    const a = act.animal;
-    const def = act.def;
+    if (act.def.nectar) { openTameModal(act.animal); return; }
+    performCaptureAttempt(act.animal, act.def, townLayout);
+  }
+}
+
+/* Intenta la captura con el señuelo (lazo de cuero) y la montura de cuero. Devuelve el resultado. */
+function performCaptureAttempt(a, def, townLayout = null) {
+  {
     const res = attemptCapture(state, a, def);
     if (res.ok && res.captured) {
       captureFaunaAnimal(a);
@@ -39579,8 +40288,103 @@ function performMountAction(act, townLayout = null) {
     persistGameQuietly();
     renderInventoryUI();
     render();
+    return res;
   }
 }
+
+/* ---------- Doma de criaturas ariscas (Ciervo blanco): ofrecer Néctar Élfico y tirar el lazo ---------- */
+let tameAnimal = null;
+function openTameModal(animal) {
+  const el = document.getElementById('tameModal');
+  if (!el) return;
+  tameAnimal = animal;
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  el.classList.add('open');
+  renderTameModal();
+}
+function closeTameModal() {
+  const el = document.getElementById('tameModal');
+  if (el) el.classList.remove('open');
+  tameAnimal = null;
+}
+function renderTameModal() {
+  const a = tameAnimal;
+  if (!a || a.hp <= 0) { closeTameModal(); return; }
+  const def = getCaptureDef(a.species);
+  if (!def || !def.nectar) { closeTameModal(); return; }
+  const titleEl = document.getElementById('tameTitle');
+  const hintEl = document.getElementById('tameHint');
+  const statusEl = document.getElementById('tameStatus');
+  const chanceEl = document.getElementById('tameChance');
+  const btnLure = document.getElementById('btnTameLure');
+  const btnNectar = document.getElementById('btnTameNectar');
+  if (!statusEl || !chanceEl || !btnLure || !btnNectar) return;
+  const name = faunaName(a);
+  const info = captureChanceInfo(a, def);
+  const lureDef = ITEMS[def.lure];
+  const lureName = lureDef ? lureDef.name : def.lure;
+  const mountDef = ITEMS[def.mountItem];
+  const mountName = mountDef ? mountDef.name : def.mountItem;
+  const nectarDef = ITEMS[def.nectar];
+  const nectarName = nectarDef ? nectarDef.name : def.nectar;
+  const lures = getItemCount(state.inventory.bag, def.lure);
+  const mounts = getItemCount(state.inventory.bag, def.mountItem);
+  const nectars = getItemCount(state.inventory.bag, def.nectar);
+  const maxN = Math.max(1, Math.floor(def.nectarMax || 0));
+  const offered = Math.min(maxN, Math.max(0, Math.floor(a.nectarOffered || 0)));
+  const ratio = a.maxHp > 0 ? a.hp / a.maxHp : 0;
+  const exhausted = !!(a.exhausted || ratio <= (def.exhaustedRatio || 0.3) + 1e-9);
+  const pctLure = Math.round((def.baseChance || 0.2) * 100);
+  const pctNectar = Math.round((def.nectarBonus || 0) * 100);
+  const pctHp = Math.round((def.hpBonus || 0) * (1 - ratio) * 100);
+  if (titleEl) titleEl.textContent = `🦌 Domar al ${name}`;
+  if (hintEl) hintEl.textContent = `Seguilo hasta que se canse: agotado se deja acercar. Ofrecele ${nectarName} para ganar su confianza y, cuando esté listo, tirale el ${lureName}.`;
+  statusEl.innerHTML = `
+    <div class="base-line"><strong>${exhausted ? '😮‍💨 Está agotado' : '🏃 Todavía está fresco'}</strong> — vida ${Math.max(0, Math.round(a.hp))}/${Math.round(a.maxHp)} (${Math.round(ratio * 100)} %)</div>
+    <div class="base-line">${exhausted ? 'Es el momento de acercarse: ya no puede huir.' : 'Corrélo hasta que baje al 30 % de su vida para poder tirarle el lazo.'}</div>
+    <div class="base-line">🍯 ${nectarName}: ${nectars} en la mochila · confianza ${offered}/${maxN}</div>
+    <div class="base-line">🪢 ${lureName}: ${lures} · 🐎 ${mountName}: ${mounts}</div>`;
+  chanceEl.innerHTML = `<strong>${describeCaptureChance(info)}</strong>
+    <div class="tame-break">Cada néctar suma +${pctNectar} % · tope 95 %${info.capped ? ' (alcanzado)' : ''}</div>`;
+  btnNectar.textContent = `🍯 Ofrecer ${nectarName} (+${pctNectar} %)`;
+  const nectarBlocked = nectars <= 0 ? `Sin ${nectarName} en la mochila (se compra en Lórien)` : (offered >= maxN ? 'Ya está saciado: no quiere más néctar' : '');
+  btnNectar.disabled = !exhausted || !!nectarBlocked;
+  btnNectar.title = nectarBlocked || (exhausted ? '' : 'Primero agotalo');
+  const lureBlocked = lures <= 0 ? `Necesitás ${lureName}` : (mounts <= 0 ? `Necesitás ${mountName}` : '');
+  btnLure.disabled = !exhausted || !!lureBlocked;
+  btnLure.title = lureBlocked || (exhausted ? '' : 'Primero agotalo');
+  if (!exhausted) {
+    chanceEl.innerHTML += `<div class="tame-break">⚠️ Solo se puede intentar cuando está agotado.</div>`;
+  } else if (lureBlocked) {
+    chanceEl.innerHTML += `<div class="tame-break">⚠️ ${lureBlocked} para tirarle el lazo.</div>`;
+  }
+}
+document.getElementById('btnTameLure')?.addEventListener('click', () => {
+  const a = tameAnimal;
+  if (!a) return;
+  const def = getCaptureDef(a.species);
+  if (!def) return;
+  performCaptureAttempt(a, def, getActiveLayout());
+  closeTameModal();
+});
+document.getElementById('btnTameNectar')?.addEventListener('click', () => {
+  const a = tameAnimal;
+  if (!a) return;
+  const def = getCaptureDef(a.species);
+  if (!def) return;
+  const res = offerNectar(state, a, def);
+  addLog(res.msg, res.ok ? 'look' : 'warn');
+  showToast(res.ok ? `🍯 ${res.offered}/${res.max} néctar · ${res.info ? res.info.pct : 0}% de captura` : res.msg);
+  if (res.ok) {
+    spawnFloatingText(`🍯 +${Math.round((def.nectarBonus || 0) * 100)}%`, '#fde047');
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+  renderTameModal();
+});
+document.getElementById('btnCloseTame')?.addEventListener('click', () => closeTameModal());
+document.getElementById('tameModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeTameModal(); });
 
 /* ---------- Base propia — Fase 1: campamento (carpa, fogata y baúl) + piedra de retorno ---------- */
 function basePlaceCoords(tx, ty) {
@@ -40341,7 +41145,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐', whitehart: '🦌' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -40375,7 +41179,8 @@ function renderMountModal() {
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
   const onWater = playerOnOpenWater();
-  const onMountain = playerOnMountainForMount();
+  const mountTerrain = playerMountTerrain();
+  const onMountain = mountTerrain === 'mountain';
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
   const corralHatch = islandHatchlingsIn(state.island, 'corral');
@@ -40437,7 +41242,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, y la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta, y el 🦌 ciervo blanco en su claro escondido de Lórien, al final del sendero que sale de la orilla del Lago Espejo.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -40445,7 +41250,7 @@ function renderMountModal() {
   let head;
   if (riding) {
     const f = getMountSpeedFactor(state, onWater, onMountain);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : ''));
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : (hasForestBonus(active) ? (mountTerrain === 'forest' ? ' · 🌲 en el bosque' : ' · 🦌 en tierra firme') : '')));
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -40467,7 +41272,7 @@ function renderMountModal() {
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
   statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + lagunaLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
-    const factorTxt = describeMountSpeed(m, onMountain);
+    const factorTxt = describeMountSpeed(m, mountTerrain);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
     const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : m.where === 'laguna' ? 'laguna' : 'stored';
@@ -40538,6 +41343,9 @@ function renderMountModal() {
       if (playerOnHighRock() && !riding) {
         storeNote += `<div class="mount-meta">⛰️ Estás en roca alta: ${m.name} queda clavada donde la dejaste y solo podés moverte por las casillas a 3 pasos o menos de ella. Volvé a montarla para pasar a otra cumbre.</div>`;
       }
+    }
+    if (m.kind === 'whitehart') {
+      storeNote += `<div class="mount-meta">🦌 El más rápido entre los árboles: ×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme y ×${getMountFactorFor(m, false, 'forest').toFixed(2)} en el bosque (Bosque Estacional, Templado, Húmedo, Selva Tropical y Taiga Boreal). Herbívoro: la cría y la montura van al corral de pasto. Se doma agotado con el Lazo de Cuero y la Montura de Cuero (base 20 %, sube con la compasión y con cada Néctar Élfico que le ofrecés, tope 95 %). No lo vende Ramón.</div>`;
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -41178,12 +41986,15 @@ function updateZonePill() {
     } else if (zone.riscoId && zone.riscoTagline) {
       addLog(`🐐 Llegaste al ${zone.label}. ${zone.riscoTagline}`, 'info');
       showToast(`🐐 ${zone.label}`);
+    } else if (zone.hartId && zone.hartTagline) {
+      addLog(`🦌 Llegaste al ${zone.label}. ${zone.hartTagline}`, 'info');
+      showToast(`🦌 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId && !zone.hartId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -41214,7 +42025,7 @@ function updateMountPill() {
   const pill = document.getElementById('mountPill');
   const txt = document.getElementById('mountText');
   if (!pill || !txt) return;
-  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount()) : null;
+  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerMountTerrain()) : null;
   if (!info) {
     pill.classList.add('hidden');
     return;
@@ -41233,7 +42044,7 @@ function updateMountPill() {
 }
 document.getElementById('mountPill')?.addEventListener('click', () => {
   if (state.viewMode !== 'local') return;
-  const info = mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount());
+  const info = mountStatusText(state, playerOnOpenWater(), playerMountTerrain());
   if (!info) return;
   const townLayout = getActiveLayout();
   if (info.state === 'riding') {
@@ -42331,7 +43142,7 @@ function tick(now) {
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
   // Montando al cuellilargo, la cadencia depende del terreno: ×1.90 nadando y ×0.85 en tierra.
-  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerOnMountainForMount());
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerMountTerrain());
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;

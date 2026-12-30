@@ -119,6 +119,19 @@ export const MOUNT_SPECS = {
     price: 0,
     herbivore: false,
     desc: 'Cabra montesa del Risco de la Cabra, en la roca alta al norte de Forja Alta, domada con lazo de cuero. Trepadora: sube la roca alta sin 🧗 Cuerda y Crampones y en la montaña (Alta Montaña, Estepa Fría, Tundra) acelera a ×1.90 (×1.50 en tierra firme). Vive en el criadero.'
+  },
+  whitehart: {
+    kind: 'whitehart',
+    name: 'Ciervo blanco',
+    sprite: 'mount_whitehart',
+    // El más rápido entre los árboles: ×1.70 en tierra firme y ×1.95 en el bosque
+    // (Bosque Estacional, Templado, Húmedo, Selva Tropical, Taiga Boreal). Es
+    // herbívoro: la cría y la montura van al corral de pasto de la isla.
+    speedMult: 0.5882,
+    speedMultForest: 0.5128,
+    price: 0,
+    herbivore: true,
+    desc: 'Ciervo blanco gigante del Claro del Ciervo Blanco, escondido en lo más profundo del bosque de Lórien, domado con lazo de cuero y Néctar Élfico. El más rápido entre los árboles: ×1.70 en tierra firme y ×1.95 en el bosque. Herbívoro: vive en el corral de pasto.'
   }
 };
 
@@ -136,6 +149,33 @@ export function isClimbMount(m) {
 export function hasMountainBonus(m) {
   const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
   return Boolean(spec && spec.speedMultMountain);
+}
+
+/* Biomas de bosque donde el Ciervo blanco saca su ventaja (×1.95): entre los
+   árboles es la montura más rápida de todas. */
+const FOREST_MOUNT_BIOMES = ['Bosque Estacional', 'Bosque Templado', 'Bosque Húmedo', 'Selva Tropical', 'Taiga Boreal'];
+export function isForestMountBiome(biome) {
+  return FOREST_MOUNT_BIOMES.includes(biome);
+}
+/* Terreno de ventaja de una montura según el bioma: 'mountain', 'forest' o null.
+   La montaña manda (el Oso de las Cumbres y la Cabra montesa no tienen ventaja de
+   bosque; el Ciervo blanco no tiene ventaja de montaña, así que no se pisan). */
+export function mountTerrainOf(biome) {
+  if (isMountainMountBiome(biome)) return 'mountain';
+  if (isForestMountBiome(biome)) return 'forest';
+  return null;
+}
+/* ¿Esta montura tiene ventaja en el bosque (el Ciervo blanco)? */
+export function hasForestBonus(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.speedMultForest);
+}
+/* Normaliza el tercer argumento de las funciones de velocidad: acepta el viejo
+   booleano `onMountain` o el terreno 'mountain' | 'forest' | null. */
+function normalizeMountTerrain(terrain) {
+  if (terrain === true || terrain === 'mountain') return 'mountain';
+  if (terrain === 'forest') return 'forest';
+  return null;
 }
 
 /* Cuánto dura el "agitado" del lobo negro después de encabritarse (ms). */
@@ -367,8 +407,10 @@ export function isRidingMount(state) {
 export function getMountFactorFor(m, onWater = false, onMountain = false) {
   const spec = MOUNT_SPECS[m.kind];
   if (!spec) return 1;
+  const terrain = normalizeMountTerrain(onMountain);
   let mult = (spec.swims && !onWater && spec.speedMultLand) ? spec.speedMultLand : spec.speedMult;
-  if (spec.speedMultMountain && onMountain && !onWater) mult = spec.speedMultMountain;
+  if (spec.speedMultMountain && terrain === 'mountain' && !onWater) mult = spec.speedMultMountain;
+  if (spec.speedMultForest && terrain === 'forest' && !onWater) mult = spec.speedMultForest;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
@@ -392,16 +434,21 @@ export function getMountSpeedFactor(state, onWater = false, onMountain = false) 
    muestran las dos velocidades: en el agua y en tierra. */
 export function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
+  const terrain = normalizeMountTerrain(onMountain);
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
   }
   if (spec && spec.climbs) {
-    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    const now = getMountFactorFor(m, false, terrain || 'mountain').toFixed(2);
     return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now}) · trepa la roca alta sin Cuerda ni Crampones`;
   }
   if (spec && spec.speedMultMountain) {
-    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    const now = getMountFactorFor(m, false, terrain || 'mountain').toFixed(2);
     return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now})`;
+  }
+  if (spec && spec.speedMultForest) {
+    const now = getMountFactorFor(m, false, terrain || 'forest').toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, 'forest').toFixed(2)} en el bosque (ahora ×${now})`;
   }
   return `×${getMountFactorFor(m, false).toFixed(2)}`;
 }
@@ -616,9 +663,40 @@ export function captureChance(animal, def) {
 export function describeCaptureChance(info) {
   if (!info || !info.pct) return '0%';
   const parts = [`base ${info.basePct}%`, `${info.hpPct}% por herida`];
+  if (info.nectarOffered > 0) parts.push(`${info.nectarPct}% por néctar`);
   if (info.fails > 0) parts.push(`${info.compPct}% por intentos previos`);
   const s = `${info.pct}% (${parts.join(' + ')}${info.capped ? ' · tope 95%' : ''})`;
   return info.fails > 0 ? `${s} · ${info.fails} fallo${info.fails === 1 ? '' : 's'} previo${info.fails === 1 ? '' : 's'}` : s;
+}
+
+/* Ofrecer Néctar Élfico: cada néctar que le das a la criatura arisca (el Ciervo
+   blanco) le gana un poco de confianza y suma +10 % a la chance de captura, hasta
+   el tope del bicho (5 néctares = +50 %). No gasta señuelos ni monturas. */
+export function offerNectar(state, animal, def) {
+  if (!animal || !def || !def.nectar) return { ok: false, msg: 'Esta criatura no acepta néctar.' };
+  const nectarId = def.nectar;
+  const nectarDef = ITEMS[nectarId];
+  const nectarName = nectarDef ? nectarDef.name : nectarId;
+  const offered = Math.max(0, Math.floor(animal.nectarOffered || 0));
+  const max = Math.max(1, Math.floor(def.nectarMax || 0));
+  if (offered >= max) {
+    return { ok: false, msg: `🍯 ${faunaCaptureName(animal)} ya está saciado: no quiere más ${nectarName} (${offered}/${max}).` };
+  }
+  if (getItemCount(state.inventory.bag, nectarId) <= 0) {
+    return { ok: false, msg: `No tenés ${nectarName} en la mochila. Se compra en Lórien.` };
+  }
+  removeItem(state.inventory.bag, nectarId, 1);
+  animal.nectarOffered = offered + 1;
+  const info = captureChanceInfo(animal, def);
+  const bonus = Math.round((def.nectarBonus || 0) * 100);
+  return {
+    ok: true, info, offered: animal.nectarOffered, max,
+    msg: `🍯 Le ofreciste ${nectarName} a ${faunaCaptureName(animal)}: se acerca confiado y come de tu mano (+${bonus}% de captura, ${animal.nectarOffered}/${max}; ahora ${describeCaptureChance(info)}).`
+  };
+}
+function faunaCaptureName(animal) {
+  const sp = animal && FAUNA_SPECIES[animal.species];
+  return (animal && animal.name) || (sp && sp.name) || 'la criatura';
 }
 
 /* Intenta capturar: consume el señuelo siempre y la montura de cuero si sale bien. */
@@ -686,6 +764,8 @@ export function stableMountOnTravel(state) {
 export function mountStatusText(state, onWater = false, onMountain = false) {
   ensureMountState(state);
   const active = getActiveMount(state);
+  const terrain = normalizeMountTerrain(onMountain);
+  const onMountainNow = terrain === 'mountain';
   if (!active) {
     const stored = getCallableMounts(state);
     if (stored.length) {
@@ -709,11 +789,15 @@ export function mountStatusText(state, onWater = false, onMountain = false) {
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
     if (mSpec && mSpec.climbs) {
-      if (onMountain) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
+      if (onMountainNow) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
       return { state: 'riding', mount: active, text: `🐐 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar`, climbs: true };
     }
-    if (mSpec && mSpec.speedMultMountain && onMountain) {
+    if (mSpec && mSpec.speedMultMountain && onMountainNow) {
       return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
+    }
+    if (mSpec && mSpec.speedMultForest) {
+      if (terrain === 'forest') return { state: 'riding', mount: active, text: `🦌 ${active.name} · 🌲 Vel. ×${f.toFixed(2)} en el bosque · tocá para desmontar`, forest: true };
+      return { state: 'riding', mount: active, text: `🦌 ${active.name} · Vel. ×${f.toFixed(2)} en tierra firme · tocá para desmontar`, forest: false };
     }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
   }
@@ -723,6 +807,9 @@ export function mountStatusText(state, onWater = false, onMountain = false) {
   }
   if (isClimbMount(active)) {
     return { state: 'out', mount: active, text: `🐐 ${active.name} cerca · tocá para montar` };
+  }
+  if (hasForestBonus(active)) {
+    return { state: 'out', mount: active, text: `🦌 ${active.name} cerca · tocá para montar` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }

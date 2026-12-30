@@ -45,6 +45,9 @@ import {
   isSwimMount,
   isMountainMountBiome,
   hasMountainBonus,
+  hasForestBonus,
+  mountTerrainOf,
+  offerNectar,
   describeMountSpeed,
   mountStatusText,
   isMountSpooked,
@@ -1343,6 +1346,12 @@ function playerOnMountainForMount() {
   if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
   return isMountainMountBiome(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
 }
+/* Terreno de ventaja de la montura donde está parado el jugador: 'mountain' (Oso de
+   las Cumbres, Cabra montesa), 'forest' (Ciervo blanco) o null (tierra firme común). */
+function playerMountTerrain() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return null;
+  return mountTerrainOf(sampleLocalTile(state.player.coord.lat, state.player.coord.lon).biome);
+}
 /* ¿Está montando una montura que nada (el cuellilargo manso)? */
 function isRidingSwimMount() {
   if (!isRidingMount(state)) return false;
@@ -1557,7 +1566,7 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.moveAnimStart = performance.now();
   // Velocidad de animación: nadando (agua abierta de verdad) ×1.90, en tierra ×0.85 si es nadadora.
   const nextIsOpenWater = isOpenWaterTile(nextTile) && !nextTownTile && !nextPierTile;
-  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, isMountainMountBiome(nextTile.biome)));
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater, mountTerrainOf(nextTile.biome)));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -3117,7 +3126,7 @@ function openNpcModal(npc, feedback = null) {
           active.where = 'ridden';
           active.tx = state.player.x;
           active.ty = state.player.y;
-          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerOnMountainForMount());
+          const f = getMountSpeedFactor(state, playerOnOpenWater(), playerMountTerrain());
           spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
           showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
           addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
@@ -3430,14 +3439,20 @@ function getMountContextAction(townLayout = null) {
     const def = getCaptureDef(a.species);
     if (!def) continue;
     if (a.hp > a.maxHp * (def.hpMaxRatio || 0.35)) continue;
-    if (getItemCount(state.inventory.bag, def.lure) <= 0) continue;
+    const hasLure = getItemCount(state.inventory.bag, def.lure) > 0;
+    const hasNectar = !!(def.nectar && getItemCount(state.inventory.bag, def.nectar) > 0);
+    if (!hasLure && !hasNectar) continue;
     const d = Math.hypot(a.tx - state.player.x, a.ty - state.player.y);
-    if (d <= bestD) { bestD = d; best = { animal: a, def }; }
+    if (d <= bestD) { bestD = d; best = { animal: a, def, hasLure }; }
   }
   if (best) {
     const lureName = ITEMS[best.def.lure] ? ITEMS[best.def.lure].name : best.def.lure;
+    const nectarName = best.def.nectar && ITEMS[best.def.nectar] ? ITEMS[best.def.nectar].name : best.def.nectar;
     const info = captureChanceInfo(best.animal, best.def);
-    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title: `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`, pct: info.pct };
+    const title = best.hasLure
+      ? `Usar ${lureName} en ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`
+      : `Ofrecer ${nectarName} a ${faunaName(best.animal)} — ${describeCaptureChance(info)} de captura`;
+    return { kind: 'capture', animal: best.animal, def: best.def, icon: '🪢', title, pct: info.pct, nectar: best.def.nectar || null };
   }
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
@@ -3490,7 +3505,7 @@ function performMountAction(act, townLayout = null) {
     act.mount.where = 'ridden';
     act.mount.tx = state.player.x;
     act.mount.ty = state.player.y;
-    const f = getMountSpeedFactor(state, false, playerOnMountainForMount());
+    const f = getMountSpeedFactor(state, false, playerMountTerrain());
     spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
     addLog(`Montaste a ${act.mount.name}: velocidad ×${f.toFixed(2)} (${describeMountUpgrades(act.mount)}).`, 'info');
     showToast(`🐎 Montado: ${act.mount.name} · ×${f.toFixed(2)}`);
@@ -3523,8 +3538,14 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'capture') {
-    const a = act.animal;
-    const def = act.def;
+    if (act.def.nectar) { openTameModal(act.animal); return; }
+    performCaptureAttempt(act.animal, act.def, townLayout);
+  }
+}
+
+/* Intenta la captura con el señuelo (lazo de cuero) y la montura de cuero. Devuelve el resultado. */
+function performCaptureAttempt(a, def, townLayout = null) {
+  {
     const res = attemptCapture(state, a, def);
     if (res.ok && res.captured) {
       captureFaunaAnimal(a);
@@ -3557,8 +3578,103 @@ function performMountAction(act, townLayout = null) {
     persistGameQuietly();
     renderInventoryUI();
     render();
+    return res;
   }
 }
+
+/* ---------- Doma de criaturas ariscas (Ciervo blanco): ofrecer Néctar Élfico y tirar el lazo ---------- */
+let tameAnimal = null;
+function openTameModal(animal) {
+  const el = document.getElementById('tameModal');
+  if (!el) return;
+  tameAnimal = animal;
+  document.querySelectorAll('.modal-backdrop.open').forEach(o => o.classList.remove('open'));
+  el.classList.add('open');
+  renderTameModal();
+}
+function closeTameModal() {
+  const el = document.getElementById('tameModal');
+  if (el) el.classList.remove('open');
+  tameAnimal = null;
+}
+function renderTameModal() {
+  const a = tameAnimal;
+  if (!a || a.hp <= 0) { closeTameModal(); return; }
+  const def = getCaptureDef(a.species);
+  if (!def || !def.nectar) { closeTameModal(); return; }
+  const titleEl = document.getElementById('tameTitle');
+  const hintEl = document.getElementById('tameHint');
+  const statusEl = document.getElementById('tameStatus');
+  const chanceEl = document.getElementById('tameChance');
+  const btnLure = document.getElementById('btnTameLure');
+  const btnNectar = document.getElementById('btnTameNectar');
+  if (!statusEl || !chanceEl || !btnLure || !btnNectar) return;
+  const name = faunaName(a);
+  const info = captureChanceInfo(a, def);
+  const lureDef = ITEMS[def.lure];
+  const lureName = lureDef ? lureDef.name : def.lure;
+  const mountDef = ITEMS[def.mountItem];
+  const mountName = mountDef ? mountDef.name : def.mountItem;
+  const nectarDef = ITEMS[def.nectar];
+  const nectarName = nectarDef ? nectarDef.name : def.nectar;
+  const lures = getItemCount(state.inventory.bag, def.lure);
+  const mounts = getItemCount(state.inventory.bag, def.mountItem);
+  const nectars = getItemCount(state.inventory.bag, def.nectar);
+  const maxN = Math.max(1, Math.floor(def.nectarMax || 0));
+  const offered = Math.min(maxN, Math.max(0, Math.floor(a.nectarOffered || 0)));
+  const ratio = a.maxHp > 0 ? a.hp / a.maxHp : 0;
+  const exhausted = !!(a.exhausted || ratio <= (def.exhaustedRatio || 0.3) + 1e-9);
+  const pctLure = Math.round((def.baseChance || 0.2) * 100);
+  const pctNectar = Math.round((def.nectarBonus || 0) * 100);
+  const pctHp = Math.round((def.hpBonus || 0) * (1 - ratio) * 100);
+  if (titleEl) titleEl.textContent = `🦌 Domar al ${name}`;
+  if (hintEl) hintEl.textContent = `Seguilo hasta que se canse: agotado se deja acercar. Ofrecele ${nectarName} para ganar su confianza y, cuando esté listo, tirale el ${lureName}.`;
+  statusEl.innerHTML = `
+    <div class="base-line"><strong>${exhausted ? '😮‍💨 Está agotado' : '🏃 Todavía está fresco'}</strong> — vida ${Math.max(0, Math.round(a.hp))}/${Math.round(a.maxHp)} (${Math.round(ratio * 100)} %)</div>
+    <div class="base-line">${exhausted ? 'Es el momento de acercarse: ya no puede huir.' : 'Corrélo hasta que baje al 30 % de su vida para poder tirarle el lazo.'}</div>
+    <div class="base-line">🍯 ${nectarName}: ${nectars} en la mochila · confianza ${offered}/${maxN}</div>
+    <div class="base-line">🪢 ${lureName}: ${lures} · 🐎 ${mountName}: ${mounts}</div>`;
+  chanceEl.innerHTML = `<strong>${describeCaptureChance(info)}</strong>
+    <div class="tame-break">Cada néctar suma +${pctNectar} % · tope 95 %${info.capped ? ' (alcanzado)' : ''}</div>`;
+  btnNectar.textContent = `🍯 Ofrecer ${nectarName} (+${pctNectar} %)`;
+  const nectarBlocked = nectars <= 0 ? `Sin ${nectarName} en la mochila (se compra en Lórien)` : (offered >= maxN ? 'Ya está saciado: no quiere más néctar' : '');
+  btnNectar.disabled = !exhausted || !!nectarBlocked;
+  btnNectar.title = nectarBlocked || (exhausted ? '' : 'Primero agotalo');
+  const lureBlocked = lures <= 0 ? `Necesitás ${lureName}` : (mounts <= 0 ? `Necesitás ${mountName}` : '');
+  btnLure.disabled = !exhausted || !!lureBlocked;
+  btnLure.title = lureBlocked || (exhausted ? '' : 'Primero agotalo');
+  if (!exhausted) {
+    chanceEl.innerHTML += `<div class="tame-break">⚠️ Solo se puede intentar cuando está agotado.</div>`;
+  } else if (lureBlocked) {
+    chanceEl.innerHTML += `<div class="tame-break">⚠️ ${lureBlocked} para tirarle el lazo.</div>`;
+  }
+}
+document.getElementById('btnTameLure')?.addEventListener('click', () => {
+  const a = tameAnimal;
+  if (!a) return;
+  const def = getCaptureDef(a.species);
+  if (!def) return;
+  performCaptureAttempt(a, def, getActiveLayout());
+  closeTameModal();
+});
+document.getElementById('btnTameNectar')?.addEventListener('click', () => {
+  const a = tameAnimal;
+  if (!a) return;
+  const def = getCaptureDef(a.species);
+  if (!def) return;
+  const res = offerNectar(state, a, def);
+  addLog(res.msg, res.ok ? 'look' : 'warn');
+  showToast(res.ok ? `🍯 ${res.offered}/${res.max} néctar · ${res.info ? res.info.pct : 0}% de captura` : res.msg);
+  if (res.ok) {
+    spawnFloatingText(`🍯 +${Math.round((def.nectarBonus || 0) * 100)}%`, '#fde047');
+    persistGameQuietly();
+    renderInventoryUI();
+    render();
+  }
+  renderTameModal();
+});
+document.getElementById('btnCloseTame')?.addEventListener('click', () => closeTameModal());
+document.getElementById('tameModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeTameModal(); });
 
 /* ---------- Base propia — Fase 1: campamento (carpa, fogata y baúl) + piedra de retorno ---------- */
 function basePlaceCoords(tx, ty) {
@@ -4319,7 +4435,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐', whitehart: '🦌' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -4353,7 +4469,8 @@ function renderMountModal() {
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
   const onWater = playerOnOpenWater();
-  const onMountain = playerOnMountainForMount();
+  const mountTerrain = playerMountTerrain();
+  const onMountain = mountTerrain === 'mountain';
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
   const corralHatch = islandHatchlingsIn(state.island, 'corral');
@@ -4415,7 +4532,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, y la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta, y el 🦌 ciervo blanco en su claro escondido de Lórien, al final del sendero que sale de la orilla del Lago Espejo.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -4423,7 +4540,7 @@ function renderMountModal() {
   let head;
   if (riding) {
     const f = getMountSpeedFactor(state, onWater, onMountain);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : ''));
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : (hasForestBonus(active) ? (mountTerrain === 'forest' ? ' · 🌲 en el bosque' : ' · 🦌 en tierra firme') : '')));
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -4445,7 +4562,7 @@ function renderMountModal() {
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
   statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + lagunaLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
-    const factorTxt = describeMountSpeed(m, onMountain);
+    const factorTxt = describeMountSpeed(m, mountTerrain);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
     const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : m.where === 'laguna' ? 'laguna' : 'stored';
@@ -4516,6 +4633,9 @@ function renderMountModal() {
       if (playerOnHighRock() && !riding) {
         storeNote += `<div class="mount-meta">⛰️ Estás en roca alta: ${m.name} queda clavada donde la dejaste y solo podés moverte por las casillas a 3 pasos o menos de ella. Volvé a montarla para pasar a otra cumbre.</div>`;
       }
+    }
+    if (m.kind === 'whitehart') {
+      storeNote += `<div class="mount-meta">🦌 El más rápido entre los árboles: ×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme y ×${getMountFactorFor(m, false, 'forest').toFixed(2)} en el bosque (Bosque Estacional, Templado, Húmedo, Selva Tropical y Taiga Boreal). Herbívoro: la cría y la montura van al corral de pasto. Se doma agotado con el Lazo de Cuero y la Montura de Cuero (base 20 %, sube con la compasión y con cada Néctar Élfico que le ofrecés, tope 95 %). No lo vende Ramón.</div>`;
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -5156,12 +5276,15 @@ function updateZonePill() {
     } else if (zone.riscoId && zone.riscoTagline) {
       addLog(`🐐 Llegaste al ${zone.label}. ${zone.riscoTagline}`, 'info');
       showToast(`🐐 ${zone.label}`);
+    } else if (zone.hartId && zone.hartTagline) {
+      addLog(`🦌 Llegaste al ${zone.label}. ${zone.hartTagline}`, 'info');
+      showToast(`🦌 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId && !zone.hartId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -5192,7 +5315,7 @@ function updateMountPill() {
   const pill = document.getElementById('mountPill');
   const txt = document.getElementById('mountText');
   if (!pill || !txt) return;
-  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount()) : null;
+  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater(), playerMountTerrain()) : null;
   if (!info) {
     pill.classList.add('hidden');
     return;
@@ -5211,7 +5334,7 @@ function updateMountPill() {
 }
 document.getElementById('mountPill')?.addEventListener('click', () => {
   if (state.viewMode !== 'local') return;
-  const info = mountStatusText(state, playerOnOpenWater(), playerOnMountainForMount());
+  const info = mountStatusText(state, playerOnOpenWater(), playerMountTerrain());
   if (!info) return;
   const townLayout = getActiveLayout();
   if (info.state === 'riding') {
@@ -6309,7 +6432,7 @@ function tick(now) {
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
   // Montando al cuellilargo, la cadencia depende del terreno: ×1.90 nadando y ×0.85 en tierra.
-  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerOnMountainForMount());
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater(), playerMountTerrain());
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
