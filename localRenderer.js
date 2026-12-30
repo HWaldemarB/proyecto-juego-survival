@@ -1,7 +1,7 @@
 import { TILE_METERS, TILE_PX } from './config.js';
 import { metersToLatLon } from './coords.js';
 import { hash2 } from './noise.js';
-import { sampleLocalTile, sampleWorld } from './worldGen.js';
+import { isOpenWaterTile, sampleLocalTile, sampleWorld } from './worldGen.js';
 import { getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
 import { metersToZLevel } from './player.js';
@@ -124,7 +124,74 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo' };
+// Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
+// central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
+// agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
+const LAGUNA_MOUNT_SPOTS = [
+  { x: -0.52, y: -0.42, dir: 'E' },
+  { x: 0.56, y: -0.30, dir: 'W' },
+  { x: 0.04, y: 0.56, dir: 'S' }
+];
+const LAGUNA_HATCH_SPOTS = [
+  { x: -0.58, y: 0.46, dir: 'E' },
+  { x: 0.62, y: 0.38, dir: 'W' },
+  { x: 0.00, y: -0.58, dir: 'S' }
+];
+// Cuellilargos nadando en la laguna: flotan con un vaivén suave (sube y baja unos
+// píxeles y alterna el fotograma de aletas) para que se note que están en el agua.
+function drawLagunaMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
+  if (!Array.isArray(kinds) || !kinds.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < kinds.length && i < LAGUNA_MOUNT_SPOTS.length; i++) {
+    const spec = MOUNT_SPECS[kinds[i]];
+    if (!spec) continue;
+    const sp = LAGUNA_MOUNT_SPOTS[i];
+    const seed = ((i * 43 + 19) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!reduceMotion) {
+      bob = Math.sin(now * 1.5 + seed * 6.28) * tileSize * 0.022;
+      if ((now + seed * 9) % (3.6 + seed * 1.4) < 0.6) frame = 1;
+    }
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    const sz = tileSize * 0.78;
+    if (spec.swims) {
+      // Igual que cuando se lo monta: en el agua lleva la panza y las aletas hundidas
+      // por debajo de la línea de flotación, con el velo de agua por encima.
+      const waterY = -sz * 0.34;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-sz * 1.6, -sz * 2.6, sz * 3.2, waterY + sz * 2.6);
+      ctx.clip();
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-sz * 1.6, waterY, sz * 3.2, sz * 1.9);
+      ctx.clip();
+      ctx.globalAlpha = 0.32;
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(0, waterY, sz * 0.44, sz * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+      ctx.lineWidth = Math.max(1, sz * 0.028);
+      ctx.stroke();
+    } else {
+      // Onditas bajo la montura para asentarla en el agua.
+      ctx.fillStyle = 'rgba(224,242,254,0.45)';
+      const rw = tileSize * 0.34, rh = tileSize * 0.07;
+      ctx.beginPath();
+      ctx.ellipse(0, tileSize * 0.02, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+    }
+    ctx.restore();
+  }
+}
 function drawDenMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
   if (!Array.isArray(kinds) || !kinds.length) return;
   const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
@@ -169,7 +236,7 @@ function drawHabitatHatchlingsAt(ctx, baseX, baseY, tileSize, hatch, spots, redu
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
  * encima, sin sombra ni nombre propios para no tapar la montura.
  */
-function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance) {
+function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance, onTownTile = false) {
   if (!isRidingMount(state)) {
     drawCharacterAppearance(ctx, cx, cy, tileSize, state.player, tile, isNight, activeAppearance);
     return;
@@ -180,11 +247,64 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
   const animMs = p.moveAnimMs || 150;
   const moving = typeof p.moveAnimStart === 'number' && now - p.moveAnimStart >= 0 && now - p.moveAnimStart < animMs;
   const frame = moving ? (Number(p.steps) || 0) % 2 : 0;
-  const baseY = cy + tileSize * 0.20;
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  // El cuellilargo manso nada en cualquier agua: vaivén suave y ondas alrededor.
+  // Sobre muelles o pisos de pueblo (aunque abajo haya mar) no está nadando.
+  const swimming = Boolean(spec.swims) && isOpenWaterTile(tile) && !onTownTile;
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bob = swimming && !reduceMotion ? Math.sin(now / 320) * tileSize * 0.022 : 0;
+  const baseY = cy + tileSize * 0.20 + bob;
+  const mountSize = tileSize * 1.08;
+  // Línea de flotación: en el agua el cuerpo se hunde hasta acá (aletas y panza quedan abajo).
+  const waterY = -tileSize * 0.34;
   ctx.save();
   ctx.translate(cx, baseY);
-  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
-  drawMountSprite(ctx, spec.sprite, tileSize * 1.08, p.dir || 'S', frame);
+  if (swimming) {
+    // Ondas que se abren desde el cuerpo (dos anillos que crecen y se desvanecen).
+    const t = reduceMotion ? 0.35 : ((now % 1300) / 1300);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+    ctx.lineWidth = Math.max(1.2, tileSize * 0.035);
+    for (let i = 0; i < 2; i++) {
+      const k = (t + i * 0.5) % 1;
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0, waterY * 0.35, tileSize * (0.20 + k * 0.30), tileSize * (0.06 + k * 0.10), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (swimming) {
+    // Mitad de abajo hundida: se recorta en la línea del agua y se dibuja semitraslúcida, así
+    // se leen las aletas y la panza por debajo de la superficie en vez de flotar arriba.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-tileSize * 1.5, -tileSize * 2.4, tileSize * 3, waterY + tileSize * 2.4);
+    ctx.clip();
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-tileSize * 1.5, waterY, tileSize * 3, tileSize * 1.6);
+    ctx.clip();
+    ctx.globalAlpha = 0.32;
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+    ctx.restore();
+    // Velo y brillo de la superficie justo donde corta el cuerpo.
+    ctx.save();
+    ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(0, waterY, tileSize * 0.44, tileSize * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+    ctx.lineWidth = Math.max(1, tileSize * 0.028);
+    ctx.beginPath();
+    ctx.ellipse(0, waterY, tileSize * 0.44, tileSize * 0.09, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+  }
   ctx.restore();
   // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
   // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
@@ -1101,7 +1221,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
-          } else if (tTile.prop.indexOf('island_corral_') === 0 || tTile.prop.indexOf('island_den_') === 0) {
+          } else if (tTile.prop.indexOf('island_corral_') === 0 || tTile.prop.indexOf('island_den_') === 0 || tTile.prop.indexOf('island_laguna_') === 0) {
             const qProp = (nx, ny) => {
               const z = townLayout.tiles.get(`${nx},${ny}`);
               return z ? z.prop : null;
@@ -1128,6 +1248,12 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         }
         if (tTile.islandDenHatch && tTile.islandDenHatch.length) {
           drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandDenHatch, DEN_HATCH_SPOTS, reduceMotion);
+        }
+        if (tTile.islandLagunaMounts && tTile.islandLagunaMounts.length) {
+          drawLagunaMountsAt(ctx, screenX, screenY, tileSize, tTile.islandLagunaMounts, reduceMotion);
+        }
+        if (tTile.islandLagunaHatch && tTile.islandLagunaHatch.length) {
+          drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandLagunaHatch, LAGUNA_HATCH_SPOTS, reduceMotion);
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -1172,7 +1298,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
         const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance, !!tTile);
         playerDrawn = true;
       }
       // Montura que espera afuera (comprada, capturada o llamada): se dibuja en su tile,
@@ -1266,7 +1392,8 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (!playerDrawn) {
     const centerTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
     const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance);
+    const centerTown = layout && layout.tiles ? layout.tiles.get(`${state.player.x},${state.player.y}`) : null;
+    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance, !!centerTown);
   }
 
   const interpPos = (ent, currX, currY, prevX, prevY) => {
@@ -1315,7 +1442,15 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
       }
     }
-    drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget);
+    // ¿Está sobre agua abierta? (el cardumen y el cuellilargo salvaje se dibujan hundidos)
+    let faunaOnWater = false;
+    if (a.species === 'fish' || a.species === 'cuellilargo') {
+      const gcol = Math.round(ap.x) - startTx + 1;
+      const grow = Math.round(ap.y) - startTy + 1;
+      const gTile = grid[grow] && grid[grow][gcol];
+      faunaOnWater = isOpenWaterTile(gTile);
+    }
+    drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget, faunaOnWater);
   }
 
   // 2a. Barco mercante atracado en el muelle del pueblo (tiles 'V')
@@ -1351,7 +1486,7 @@ export function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
       if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
           lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
-        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance, !!(layout && layout.tiles && layout.tiles.get(`${state.player.x},${state.player.y}`)));
       }
     }
   }
@@ -1693,6 +1828,10 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
         } else if (tTile.islandDen) {
           if (tTile.islandDen === 'c') { r = 104; g = 84; b = 132; }
           else { r = 74; g = 64; b = 96; }
+        } else if (tTile.islandLaguna) {
+          const wtr = 'w1w2w3w4'.indexOf(tTile.islandLaguna) >= 0;
+          if (wtr) { r = 56; g = 132; b = 196; }
+          else { r = 196; g = 178; b = 128; }
         } else if (tTile.prop === 'island_fire') {
           r = 249; g = 115; b = 22;
         } else if (tTile.prop === 'island_chest') {

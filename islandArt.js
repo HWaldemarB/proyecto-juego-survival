@@ -1299,3 +1299,274 @@ export function drawIslandDen(ctx, x, y, s, part = 'c', nb = null) {
   ctx.stroke();
   ctx.restore();
 }
+/* ─────────────────────── LAGUNA ARTIFICIAL (fase 7) ───────────────────────
+ * Estanque de 4×4 tiles cavado en el claro de la isla, con orilla de arena y
+ * juncos y el centro de agua azul verdosa. Las 16 partes:
+ *     tl  t1  t2  tr
+ *     l1  w1  w2  r1
+ *     l2  w3  w4  r2
+ *     bl  b1  b2  br
+ * Las de borde (tl..br) llevan la orilla de arena, guijarros y juncos; las del
+ * centro (w1..w4) son agua con ondas y nenúfares. En 'b2' hay un muellecito de
+ * madera y en 'b1' una batenagua amarrada. Cada parte se dibuja sola en su tile,
+ * así que el agua y la orilla encajan solas entre vecinas.
+ */
+const LAG_PAL = {
+  deep: '#1c5580', mid: '#2a7fae', light: '#3f9bc6', shallow: '#69bcdc', foam: '#dbf3ff',
+  wave: '#8fd0ea', waveD: '#236d97',
+  sand: '#cdb583', sandL: '#e6d5a6', sandD: '#a48b5b', earth: '#6d5a38', earthD: '#4a3c25',
+  reed: '#4e7d33', reedL: '#7baa49', reedD: '#345a24', cattail: '#6b4423',
+  stone: '#a9a79d', stoneD: '#77756c', stoneL: '#cfcdc2',
+  wood: '#8b5a2b', woodL: '#b07a42', woodD: '#5b3a1c', woodDD: '#3b2410',
+  pad: '#3f8f4a', padL: '#63b062', padD: '#2c6b37', bloom: '#f5b7cf', bloomC: '#fde68a',
+  hull: '#7a4f27', hullD: '#4e2f14', hullL: '#a9713c'
+};
+const LAG_PARTS = ['tl', 't1', 't2', 'tr', 'l1', 'w1', 'w2', 'r1', 'l2', 'w3', 'w4', 'r2', 'bl', 'b1', 'b2', 'br'];
+function lagHash(a, b) {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function lagWaterPath(ctx, x, y, s, u, dx, dy) {
+  const L = dx === 0 ? u * 5 : 0, R = dx === 3 ? u * 5 : 0;
+  const T = dy === 0 ? u * 5 : 0, B = dy === 3 ? u * 5 : 0;
+  const rr = u * 3.4;
+  const cTL = dx === 0 && dy === 0, cTR = dx === 3 && dy === 0;
+  const cBL = dx === 0 && dy === 3, cBR = dx === 3 && dy === 3;
+  const x0 = x + L, x1 = x + s - R, y0 = y + T, y1 = y + s - B;
+  ctx.beginPath();
+  ctx.moveTo(x0 + (cTL ? rr : 0), y0);
+  ctx.lineTo(x1 - (cTR ? rr : 0), y0);
+  if (cTR) ctx.quadraticCurveTo(x1, y0, x1, y0 + rr);
+  ctx.lineTo(x1, y1 - (cBR ? rr : 0));
+  if (cBR) ctx.quadraticCurveTo(x1, y1, x1 - rr, y1);
+  ctx.lineTo(x0 + (cBL ? rr : 0), y1);
+  if (cBL) ctx.quadraticCurveTo(x0, y1, x0, y1 - rr);
+  ctx.lineTo(x0, y0 + (cTL ? rr : 0));
+  if (cTL) ctx.quadraticCurveTo(x0, y0, x0 + rr, y0);
+  ctx.closePath();
+}
+function lagReeds(ctx, bx, by, u, n, seed) {
+  for (let i = 0; i < n; i++) {
+    const h1 = lagHash(seed + i, 3), h2 = lagHash(seed + i, 7);
+    const px = bx + (i - (n - 1) / 2) * u * 1.15 + (h1 - 0.5) * u * 0.5;
+    const hh = u * (4.2 + h1 * 2.6);
+    const lean = (h2 - 0.5) * u * 1.1;
+    ctx.fillStyle = i % 2 ? LAG_PAL.reed : LAG_PAL.reedL;
+    // hoja: dos tramos finos inclinados
+    ctx.fillRect(Math.round(px), Math.round(by - hh * 0.55), Math.max(1, Math.round(u * 0.55)), Math.round(hh * 0.55));
+    ctx.fillRect(Math.round(px + lean * 0.45), Math.round(by - hh), Math.max(1, Math.round(u * 0.55)), Math.round(hh * 0.55));
+    if (i % 2 === 0) {
+      // espiga de totora
+      ctx.fillStyle = LAG_PAL.cattail;
+      ctx.fillRect(Math.round(px + lean * 0.7), Math.round(by - hh - u * 0.9), Math.max(1, Math.round(u * 0.85)), Math.max(1, Math.round(u * 1.7)));
+      ctx.fillStyle = LAG_PAL.reedD;
+      ctx.fillRect(Math.round(px + lean * 0.7), Math.round(by - hh - u * 0.15), Math.max(1, Math.round(u * 0.85)), Math.max(1, Math.round(u * 0.4)));
+    }
+  }
+}
+function lagPebbles(ctx, bx, by, u, seed) {
+  for (let i = 0; i < 3; i++) {
+    const h1 = lagHash(seed + i, 11), h2 = lagHash(seed + i, 13);
+    const px = bx + (h1 - 0.5) * u * 2.2, py = by + (h2 - 0.5) * u * 0.9;
+    const w = u * (0.9 + h1 * 0.8), h = u * (0.6 + h2 * 0.4);
+    ctx.fillStyle = i === 0 ? LAG_PAL.stoneL : i === 1 ? LAG_PAL.stone : LAG_PAL.stoneD;
+    ctx.beginPath();
+    ctx.ellipse(px, py, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function lagLily(ctx, cx, cy, u, withBloom) {
+  ctx.fillStyle = LAG_PAL.padD;
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.2, cy + u * 0.25, u * 1.45, u * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.pad;
+  ctx.beginPath(); ctx.ellipse(cx, cy, u * 1.4, u * 0.85, 0, 0.5, Math.PI * 2 - 0.1); ctx.fill();
+  ctx.fillStyle = LAG_PAL.padL;
+  ctx.beginPath(); ctx.ellipse(cx - u * 0.35, cy - u * 0.25, u * 0.6, u * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  if (withBloom) {
+    ctx.fillStyle = LAG_PAL.bloom;
+    ctx.beginPath(); ctx.ellipse(cx + u * 0.15, cy - u * 0.35, u * 0.55, u * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = LAG_PAL.bloomC;
+    ctx.fillRect(Math.round(cx + u * 0.05), Math.round(cy - u * 0.5), Math.max(1, Math.round(u * 0.45)), Math.max(1, Math.round(u * 0.35)));
+  }
+}
+function lagDock(ctx, x, y, s, u) {
+  // Muellecito de tablas que sale de la orilla sur hacia el agua (parte 'b2').
+  const dx0 = x + u * 5.2, dy0 = y + u * 0.8, dw = u * 5.8, dh = u * 9.4;
+  // sombra en el agua
+  ctx.fillStyle = 'rgba(10,40,62,.35)';
+  ctx.fillRect(Math.round(dx0 + u * 0.7), Math.round(dy0 + u * 0.9), Math.round(dw), Math.round(dh));
+  // postes
+  for (const px of [dx0 + u * 0.5, dx0 + dw - u * 0.9]) {
+    ctx.fillStyle = LAG_PAL.woodDD;
+    ctx.fillRect(Math.round(px - u * 0.25), Math.round(dy0 - u * 0.4), Math.round(u * 1.5), Math.round(u * 1.6));
+    ctx.fillStyle = LAG_PAL.woodD;
+    ctx.fillRect(Math.round(px), Math.round(dy0 - u * 0.2), Math.round(u * 0.9), Math.round(u * 1.2));
+  }
+  // tablas horizontales
+  const planks = 6, ph = dh / planks;
+  for (let i = 0; i < planks; i++) {
+    const py = dy0 + i * ph;
+    ctx.fillStyle = LAG_PAL.woodD;
+    ctx.fillRect(Math.round(dx0 - u * 0.35), Math.round(py - u * 0.25), Math.round(dw + u * 0.7), Math.round(ph + u * 0.35));
+    ctx.fillStyle = i % 2 ? LAG_PAL.wood : LAG_PAL.woodL;
+    ctx.fillRect(Math.round(dx0), Math.round(py), Math.round(dw), Math.round(ph - u * 0.45));
+    ctx.fillStyle = LAG_PAL.woodL;
+    ctx.fillRect(Math.round(dx0 + u * 0.3), Math.round(py + u * 0.1), Math.round(dw - u * 0.6), Math.max(1, Math.round(u * 0.35)));
+  }
+  // cuerda enrollada en un poste
+  ctx.fillStyle = '#d9c38c';
+  ctx.beginPath(); ctx.ellipse(dx0 + dw - u * 0.15, dy0 + u * 0.5, u * 0.75, u * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#a98d55';
+  ctx.beginPath(); ctx.ellipse(dx0 + dw - u * 0.15, dy0 + u * 0.5, u * 0.4, u * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+}
+function lagBoat(ctx, x, y, s, u) {
+  // Batenagua amarrada junto al muelle (parte 'b1'): casco de madera visto de arriba.
+  const cx = x + u * 9.2, cy = y + u * 5.6;
+  ctx.fillStyle = 'rgba(10,40,62,.30)';
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.35, cy + u * 0.45, u * 3.6, u * 2.0, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hullD;
+  ctx.beginPath(); ctx.ellipse(cx, cy, u * 3.5, u * 1.9, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hull;
+  ctx.beginPath(); ctx.ellipse(cx, cy - u * 0.15, u * 3.0, u * 1.5, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hullL;
+  ctx.beginPath(); ctx.ellipse(cx - u * 0.2, cy - u * 0.45, u * 2.3, u * 0.75, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3d2a12';
+  ctx.beginPath(); ctx.ellipse(cx, cy - u * 0.05, u * 2.1, u * 0.95, -0.25, 0, Math.PI * 2); ctx.fill();
+  // banco
+  ctx.fillStyle = LAG_PAL.woodL;
+  ctx.fillRect(Math.round(cx - u * 1.7), Math.round(cy - u * 0.5), Math.round(u * 3.4), Math.max(1, Math.round(u * 0.7)));
+  // remo
+  ctx.fillStyle = '#c9a86a';
+  ctx.fillRect(Math.round(cx + u * 0.4), Math.round(cy - u * 2.0), Math.max(1, Math.round(u * 0.5)), Math.round(u * 3.6));
+  ctx.fillStyle = '#e2c98f';
+  ctx.fillRect(Math.round(cx + u * 0.15), Math.round(cy - u * 2.7), Math.max(1, Math.round(u * 1.0)), Math.round(u * 1.2));
+}
+export function drawIslandLaguna(ctx, x, y, s, part = 'w4', nb = null) {
+  const u = iaUnit(s);
+  let idx = LAG_PARTS.indexOf(part);
+  if (idx < 0) idx = LAG_PARTS.indexOf('w4');
+  const dx = idx % 4, dy = Math.floor(idx / 4);
+  const P = LAG_PAL;
+  const isBorder = dx === 0 || dx === 3 || dy === 0 || dy === 3;
+  ctx.save();
+  // 1) Orilla de arena en las partes de borde (toda la parte; el agua la tapa adentro)
+  if (isBorder) {
+    ctx.fillStyle = P.sand;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.ceil(s));
+    // sombra de tierra en el borde exterior y luz en el labio interior
+    if (dy === 0) {
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x), Math.round(y + u * 1.1), Math.ceil(s), Math.max(1, Math.round(u * 0.7)));
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x), Math.round(y + u * 2.2), Math.ceil(s), Math.max(1, Math.round(u * 0.55)));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.max(1, Math.round(u * 1.1)));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.max(1, Math.round(u * 0.45)));
+    }
+    if (dy === 3) {
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x), Math.round(y + s - u * 5), Math.ceil(s), Math.max(1, Math.round(u * 0.6)));
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x), Math.round(y + s - u * 1.7), Math.ceil(s), Math.max(1, Math.round(u * 0.6)));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y + s - u * 1.1), Math.ceil(s), Math.max(1, Math.round(u * 1.1)));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y + s - u * 0.45), Math.ceil(s), Math.max(1, Math.round(u * 0.45)));
+    }
+    if (dx === 0) {
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x + u * 1.1), Math.round(y), Math.max(1, Math.round(u * 0.7)), Math.ceil(s));
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x + u * 2.2), Math.round(y), Math.max(1, Math.round(u * 0.55)), Math.ceil(s));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(u * 1.1)), Math.ceil(s));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.ceil(s));
+    }
+    if (dx === 3) {
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x + s - u * 5), Math.round(y), Math.max(1, Math.round(u * 0.6)), Math.ceil(s));
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x + s - u * 1.7), Math.round(y), Math.max(1, Math.round(u * 0.6)), Math.ceil(s));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x + s - u * 1.1), Math.round(y), Math.max(1, Math.round(u * 1.1)), Math.ceil(s));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x + s - u * 0.45), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.ceil(s));
+    }
+  }
+  // 2) Agua
+  lagWaterPath(ctx, x, y, s, u, dx, dy);
+  ctx.fillStyle = P.mid;
+  ctx.fill();
+  ctx.save();
+  lagWaterPath(ctx, x, y, s, u, dx, dy);
+  ctx.clip();
+  // fondo más profundo en el centro del estanque
+  // Degradado radial desde el centro del estanque (la esquina que comparten w1..w4),
+  // aplicado a todo el agua y recortado por la forma del agua: la profundidad queda
+  // como un óvalo suave, sin bloques ni costuras entre tiles.
+  {
+    // centro del estanque (esquina compartida por w1..w4), relativo a este tile
+    const cx = x + (2 - dx) * s, cy = y + (2 - dy) * s;
+    const g = ctx.createRadialGradient(cx, cy, u * 1.2, cx, cy, s * 1.52);
+    g.addColorStop(0, 'rgba(14,54,90,0.40)');
+    g.addColorStop(0.5, 'rgba(18,62,100,0.20)');
+    g.addColorStop(1, 'rgba(20,66,102,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.ceil(s));
+  }
+  // orilla poco profunda (banda clara pegada a la arena). Solo en los lados que dan a la
+  // orilla: así el agua de los tiles interiores queda continua, sin costuras de grilla.
+  const band = u * 5.4;
+  ctx.beginPath();
+  if (dx === 0) ctx.rect(x, y, band, s);
+  if (dx === 3) ctx.rect(x + s - band, y, band, s);
+  if (dy === 0) ctx.rect(x, y, s, band);
+  if (dy === 3) ctx.rect(x, y + s - band, s, band);
+  if (isBorder) {
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = P.shallow;
+    ctx.lineWidth = Math.max(3, u * 8.4);
+    lagWaterPath(ctx, x, y, s, u, dx, dy);
+    ctx.stroke();
+    ctx.strokeStyle = P.foam;
+    ctx.lineWidth = Math.max(1, u * 0.9);
+    lagWaterPath(ctx, x, y, s, u, dx, dy);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // ondas y brillos
+  for (let i = 0; i < 4; i++) {
+    const h1 = lagHash(idx + 1, i * 3 + 1), h2 = lagHash(idx + 5, i * 5 + 2);
+    const wx = x + (u * 1.6 + h1 * u * 11.5), wy = y + (u * 1.6 + h2 * u * 11.5);
+    const ww = u * (1.8 + h1 * 1.8);
+    ctx.fillStyle = i % 2 ? P.wave : P.waveD;
+    ctx.fillRect(Math.round(wx), Math.round(wy), Math.round(ww), Math.max(1, Math.round(u * 0.5)));
+    if (i % 2 === 0) {
+      ctx.fillStyle = P.foam;
+      ctx.fillRect(Math.round(wx + ww * 0.35), Math.round(wy - u * 0.45), Math.round(ww * 0.5), Math.max(1, Math.round(u * 0.35)));
+    }
+  }
+  ctx.restore();
+  // 3) Detalles de orilla (afuera del agua): guijarros y juncos
+  if (isBorder) {
+    if (dy === 0) {
+      lagPebbles(ctx, x + s * 0.30, y + u * 3.4, u, idx * 7 + 1);
+      lagPebbles(ctx, x + s * 0.72, y + u * 3.6, u, idx * 7 + 2);
+      if (dx === 1 || dx === 2) lagReeds(ctx, x + s * (dx === 1 ? 0.72 : 0.26), y + u * 4.9, u, 4, idx * 11 + 3);
+      if (dx === 0) lagReeds(ctx, x + u * 6.4, y + u * 6.0, u, 4, idx * 11 + 4);
+      if (dx === 3) lagReeds(ctx, x + s - u * 6.0, y + u * 6.0, u, 4, idx * 11 + 5);
+    }
+    if (dy === 3) {
+      lagPebbles(ctx, x + s * 0.26, y + s - u * 3.2, u, idx * 7 + 6);
+      lagPebbles(ctx, x + s * 0.74, y + s - u * 3.4, u, idx * 7 + 7);
+      if (dx === 0) lagReeds(ctx, x + u * 6.2, y + s - u * 4.2, u, 3, idx * 11 + 8);
+      if (dx === 3) lagReeds(ctx, x + s - u * 6.0, y + s - u * 4.2, u, 3, idx * 11 + 9);
+    }
+    if (dx === 0 && dy === 1) { lagPebbles(ctx, x + u * 3.0, y + s * 0.35, u, idx * 7 + 10); lagReeds(ctx, x + u * 3.2, y + s * 0.86, u, 3, idx * 11 + 11); }
+    if (dx === 0 && dy === 2) { lagReeds(ctx, x + u * 3.2, y + s * 0.30, u, 3, idx * 11 + 12); lagPebbles(ctx, x + u * 3.0, y + s * 0.74, u, idx * 7 + 13); }
+    if (dx === 3 && dy === 1) { lagPebbles(ctx, x + s - u * 3.0, y + s * 0.40, u, idx * 7 + 14); lagReeds(ctx, x + s - u * 3.2, y + s * 0.88, u, 3, idx * 11 + 15); }
+    if (dx === 3 && dy === 2) { lagReeds(ctx, x + s - u * 3.2, y + s * 0.32, u, 3, idx * 11 + 16); lagPebbles(ctx, x + s - u * 3.0, y + s * 0.72, u, idx * 7 + 17); }
+  }
+  // 4) Vida en el agua: nenúfares y el muellecito con su bote
+  if (part === 'w1') {
+    lagLily(ctx, x + u * 4.2, y + u * 5.0, u, true);
+    lagLily(ctx, x + u * 10.6, y + u * 10.8, u, false);
+  } else if (part === 'w2') {
+    lagLily(ctx, x + u * 11.2, y + u * 4.2, u, false);
+    lagLily(ctx, x + u * 4.6, y + u * 11.4, u, true);
+  } else if (part === 'w3') {
+    lagLily(ctx, x + u * 9.6, y + u * 11.0, u, false);
+  } else if (part === 'w4') {
+    lagLily(ctx, x + u * 3.4, y + u * 11.8, u, false);
+  }
+  if (part === 'b2') lagDock(ctx, x, y, s, u);
+  if (part === 'b1') lagBoat(ctx, x, y, s, u);
+  ctx.restore();
+}

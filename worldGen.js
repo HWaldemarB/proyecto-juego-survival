@@ -170,3 +170,14 @@ export function sampleLocalTile(lat, lon) {
   localTileCache.set(key, res);
   return res;
 }
+
+/**
+ * ¿Es agua abierta (mar, océano o lago interior) donde solo se entra nadando?
+ * El río se vadea a pie y la banquisa polar se camina, así que no cuentan.
+ * La usa el cuellilargo manso para nadar en cualquier agua (main.js, localRenderer.js).
+ */
+export function isOpenWaterTile(tile) {
+  if (!tile || tile.isAnomaly) return false;
+  if (tile.isLake) return true;
+  return tile.elev <= 0 && tile.biome !== 'Banquisa Polar';
+}

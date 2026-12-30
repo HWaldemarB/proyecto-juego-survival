@@ -2645,6 +2645,9 @@ html, body {
   .build-panel { bottom: 106px; gap: 5px; padding: 7px 8px 6px; }
   .build-help { font-size: 9.5px; }
 }
+/* Laguna artificial (isla fase 7) */
+.mount-badge.laguna { border-color: #0ea5e9; color: #bae6fd; background: rgba(12, 74, 110, .42); }
+.mount-item.is-laguna { border-color: #0284c7; }
 </style>
 </head>
 <body>
@@ -3795,10 +3798,27 @@ function sampleLocalTile(lat, lon) {
   return res;
 }
 
+/**
+ * ¿Es agua abierta (mar, océano o lago interior) donde solo se entra nadando?
+ * El río se vadea a pie y la banquisa polar se camina, así que no cuentan.
+ * La usa el cuellilargo manso para nadar en cualquier agua (main.js, localRenderer.js).
+ */
+function isOpenWaterTile(tile) {
+  if (!tile || tile.isAnomaly) return false;
+  if (tile.isLake) return true;
+  return tile.elev <= 0 && tile.biome !== 'Banquisa Polar';
+}
+
 
 // === seaRoutes.js ===
 
-
+/**
+ * Expedición a los lagos del noreste: el único sistema de lagos del mundo y
+ * el único hogar salvaje del cuellilargo. No desembarca en una costa de
+ * océano sino en la orilla sur de un lago (bosque templado, lat 27.3525,
+ * lon 33.585); el muelle y el velero anclado entran al agua rumbo norte.
+ */
+const LAKE_EXPEDITION_LANDING = { lat: 27.3525, lon: 33.585, oceanDx: 0, oceanDy: -1 };
 
 /**
  * Rutas marítimas reales desde Puerto Alba (v0.36).
@@ -3860,6 +3880,20 @@ const SEA_ROUTES = [
     cost: 20,
     discoverXp: 55,
     desc: 'Archipiélago tropical del lejano oriente'
+  },
+  {
+    id: 'lagos_noreste',
+    name: 'Lagos del Noreste',
+    icon: '💧',
+    lat: LAKE_EXPEDITION_LANDING.lat,
+    lon: LAKE_EXPEDITION_LANDING.lon,
+    hours: 36,
+    cost: 30,
+    discoverXp: 80,
+    inland: true,
+    oceanDx: LAKE_EXPEDITION_LANDING.oceanDx,
+    oceanDy: LAKE_EXPEDITION_LANDING.oceanDy,
+    desc: 'Expedición a los lagos del noreste: agua dulce y cuellilargos salvajes'
   }
 ];
 
@@ -3872,6 +3906,7 @@ function isOceanTile(lt) {
 }
 
 const landingCache = new Map();
+
 function findSafeLandingNear(targetLat, targetLon) {
   const cacheKey = `${targetLat.toFixed(3)},${targetLon.toFixed(3)}`;
   if (landingCache.has(cacheKey)) return landingCache.get(cacheKey);
@@ -3971,6 +4006,7 @@ function findSafeLandingNear(targetLat, targetLon) {
   landingCache.set(cacheKey, res);
   return res;
 }
+
 function getAnchoredPierTiles(anchoredShip, origin) {
   if (!anchoredShip || !origin) return null;
   if (Math.abs(origin.lat - anchoredShip.lat) >= 0.01 || Math.abs(origin.lon - anchoredShip.lon) >= 0.01) {
@@ -6653,8 +6689,10 @@ function getFishingSpeciesForWater(water) {
      vuelven a la caballeriza de Ramón.
    - Criadero (isla, fase 6): las NO herbívoras (araña gigante domada) van a
      `where: 'den'` si el criadero está armado y tiene lugar; si no, a la caballeriza.
+   - Laguna artificial (isla, fase 7): las ACUÁTICAS (cuellilargo manso) van a
+     `where: 'laguna'` si la laguna está cavada y tiene lugar; si no, a la caballeriza.
    - Crías (fase 6): caen de los animales salvajes, crecen por días de juego en su
-     hábitat (corral o criadero) y de adultas se ensillan con `saddleHatchling`.
+     hábitat (corral, criadero o laguna) y de adultas se ensillan con `saddleHatchling`.
    ─────────────────────────────────────────────────────────────────────────── */
 
 const MOUNT_SPECS = {
@@ -6694,6 +6732,21 @@ const MOUNT_SPECS = {
     herbivore: false,
     fem: true,
     desc: 'Araña gigante de cuevas y bosques oscuros, domada con lazo de cuero. Ágil y silenciosa, un poco menos rápida que el caballo (×1.55). Vive en el criadero.'
+  },
+  cuellilargo: {
+    kind: 'cuellilargo',
+    name: 'Cuellilargo manso',
+    sprite: 'mount_cuellilargo',
+    // Nada en cualquier agua (lagos, mar abierto): ×1.90 mientras nada y ×0.85 en
+    // tierra, donde se arrastra más lento que a pie (se arrastra: conviene bajarse).
+    speedMult: 0.5263,
+    speedMultLand: 1.1765,
+    swims: true,
+    price: 0,
+    herbivore: false,
+    aquatic: true,
+    fem: false,
+    desc: 'Criatura mansa de los lagos profundos: cuello largo, caparazón redondo donde te subís y aletas de remo. Domada con lazo de cuero, nada rápido en lagos y mar abierto (×1.90) y en tierra se arrastra (×0.85). Vive en la laguna.'
   }
 };
 
@@ -6725,7 +6778,7 @@ function ensureMountState(state) {
   for (const m of ms.owned) {
     if (typeof m.id !== 'string') m.id = `m${ms.nextId++}`;
     if (!m.upgrades || typeof m.upgrades !== 'object') m.upgrades = {};
-    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'den' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
+    if (m.where !== 'stable' && m.where !== 'corral' && m.where !== 'den' && m.where !== 'laguna' && m.where !== 'out' && m.where !== 'ridden') m.where = 'stable';
     if (typeof m.tx !== 'number' || typeof m.ty !== 'number') { m.tx = null; m.ty = null; }
   }
   if (!Number.isFinite(ms.nextId)) ms.nextId = ms.owned.length + 1;
@@ -6741,7 +6794,7 @@ function ensureMountState(state) {
     }
   }
   const active = ms.owned.find(m => m.id === ms.activeId);
-  if (!active || active.where === 'stable' || active.where === 'corral' || active.where === 'den') {
+  if (!active || active.where === 'stable' || active.where === 'corral' || active.where === 'den' || active.where === 'laguna') {
     ms.activeId = null;
     ms.riding = false;
   } else if (active.where === 'ridden' && !ms.riding) {
@@ -6750,11 +6803,27 @@ function ensureMountState(state) {
   if (ms.riding && !active) ms.riding = false;
   return ms;
 }
-/* ---------- Corral de pasto (isla, fase 5) ---------- */
+/* ---------- Hábitats de montura en la isla: corral, criadero y laguna ---------- */
 /** ¿La montura es herbívora? (caballo zaino, caballo salvaje, camello: van al corral de pasto) */
 function isHerbivoreMount(m) {
   const spec = m && MOUNT_SPECS[m.kind];
   return Boolean(spec && spec.herbivore);
+}
+/** ¿La montura es acuática? (cuellilargo manso: va a la laguna artificial) */
+function isAquaticMount(m) {
+  const spec = m && MOUNT_SPECS[m.kind];
+  return Boolean(spec && spec.aquatic);
+}
+/** ¿La montura puede nadar en cualquier agua? (cuellilargo manso: lagos y mar abierto) */
+function isSwimMount(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.swims);
+}
+/** Hábitat de una montura: 'laguna' (acuática), 'corral' (herbívora) o 'den' (el resto). */
+function mountHabitatOf(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  if (!spec) return 'den';
+  return spec.aquatic ? 'laguna' : spec.herbivore ? 'corral' : 'den';
 }
 /** Monturas guardadas pastando en el corral de la isla. */
 function getCorralMounts(state) {
@@ -6766,27 +6835,31 @@ function getDenMounts(state) {
   ensureMountState(state);
   return state.mounts.owned.filter(m => m.where === 'den');
 }
-/** Monturas que se pueden llamar con el silbido: caballeriza + corral + criadero. */
+/** Monturas guardadas en la laguna artificial (acuáticas: cuellilargo manso). */
+function getLagunaMounts(state) {
+  ensureMountState(state);
+  return state.mounts.owned.filter(m => m.where === 'laguna');
+}
+/** Monturas que se pueden llamar con el silbido: caballeriza + corral + criadero + laguna. */
 function getCallableMounts(state) {
   ensureMountState(state);
-  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den');
+  return state.mounts.owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den' || m.where === 'laguna');
 }
 /**
- * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'den'|'stable', reason }.
- * Herbívoras → corral de pasto; no herbívoras → criadero.
- * `reason`: '' (va a su hábitat), 'no-corral' / 'no-den' (falta el hábitat en la isla),
- * 'full' / 'full-den' (hábitat lleno: monturas + crías), 'no-herbivore' (compatibilidad).
+ * ¿A dónde va una montura que se guarda? Devuelve { dest: 'corral'|'den'|'laguna'|'stable', reason }.
+ * Herbívoras → corral de pasto; no herbívoras → criadero; acuáticas → laguna artificial.
+ * `reason`: '' (va a su hábitat), 'no-corral' / 'no-den' / 'no-laguna' (falta el hábitat en la isla),
+ * 'full' / 'full-den' / 'full-laguna' (hábitat lleno: monturas + crías), 'no-herbivore' (compatibilidad).
  */
 function getMountStoreDest(state, m) {
   ensureMountState(state);
-  const herb = isHerbivoreMount(m);
-  const dest = herb ? 'corral' : 'den';
-  const hab = herb ? islandCorralOf(state.island) : islandDenOf(state.island);
-  const cap = herb ? ISLAND_CORRAL_CAPACITY : ISLAND_DEN_CAPACITY;
-  if (!hab) return { dest: 'stable', reason: herb ? 'no-corral' : 'no-den' };
+  const dest = mountHabitatOf(m);
+  const hab = dest === 'corral' ? islandCorralOf(state.island) : dest === 'laguna' ? islandLagunaOf(state.island) : islandDenOf(state.island);
+  const cap = dest === 'corral' ? ISLAND_CORRAL_CAPACITY : dest === 'laguna' ? ISLAND_LAGUNA_CAPACITY : ISLAND_DEN_CAPACITY;
+  if (!hab) return { dest: 'stable', reason: dest === 'corral' ? 'no-corral' : dest === 'laguna' ? 'no-laguna' : 'no-den' };
   const inHab = state.mounts.owned.filter(o => o.where === dest && (!m || o.id !== m.id)).length;
   const hatch = islandHatchlingsIn(state.island, dest).length;
-  if (inHab + hatch >= cap) return { dest: 'stable', reason: herb ? 'full' : 'full-den' };
+  if (inHab + hatch >= cap) return { dest: 'stable', reason: dest === 'corral' ? 'full' : dest === 'laguna' ? 'full-laguna' : 'full-den' };
   return { dest, reason: '' };
 }
 /** Guardados viejos o hábitat demolido: lo que no tiene lugar vuelve a la caballeriza. */
@@ -6795,13 +6868,16 @@ function normalizeHabitatMounts(state) {
   ensureMountState(state);
   const corral = islandCorralOf(state.island);
   const den = islandDenOf(state.island);
+  const laguna = islandLagunaOf(state.island);
   let moved = 0;
-  let nC = 0, nD = 0;
+  let nC = 0, nD = 0, nL = 0;
   for (const m of state.mounts.owned) {
     if (m.where === 'corral') {
       if (!isHerbivoreMount(m) || !corral || nC >= ISLAND_CORRAL_CAPACITY) { m.where = 'stable'; moved++; } else nC++;
     } else if (m.where === 'den') {
-      if (isHerbivoreMount(m) || !den || nD >= ISLAND_DEN_CAPACITY) { m.where = 'stable'; moved++; } else nD++;
+      if (mountHabitatOf(m) !== 'den' || !den || nD >= ISLAND_DEN_CAPACITY) { m.where = 'stable'; moved++; } else nD++;
+    } else if (m.where === 'laguna') {
+      if (mountHabitatOf(m) !== 'laguna' || !laguna || nL >= ISLAND_LAGUNA_CAPACITY) { m.where = 'stable'; moved++; } else nL++;
     }
   }
   return moved;
@@ -6825,6 +6901,16 @@ function sendDenMountsToStable(state) {
   const names = [];
   for (const m of state.mounts.owned) {
     if (m.where === 'den') { m.where = 'stable'; names.push(m.name); }
+  }
+  return { moved: names.length, names };
+}
+/** Al demoler la laguna: las monturas acuáticas guardadas ahí vuelven a la caballeriza. */
+function sendLagunaMountsToStable(state) {
+  if (!state) return { moved: 0, names: [] };
+  ensureMountState(state);
+  const names = [];
+  for (const m of state.mounts.owned) {
+    if (m.where === 'laguna') { m.where = 'stable'; names.push(m.name); }
   }
   return { moved: names.length, names };
 }
@@ -6865,12 +6951,13 @@ function isRidingMount(state) {
   return Boolean(state.mounts.riding && getActiveMount(state));
 }
 
-/* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
-/* Factor de velocidad (×) de una montura concreta: 1 / cadencia, con sus mejoras. */
-function getMountFactorFor(m) {
+/* Factor de velocidad (×) de una montura concreta: 1 / cadencia, con sus mejoras.
+   `onWater`: true si el jugador está sobre agua abierta (solo el cuellilargo puede):
+   ahí nada a ×1.90; en tierra se arrastra a ×0.85 (más lento que a pie). */
+function getMountFactorFor(m, onWater = false) {
   const spec = MOUNT_SPECS[m.kind];
   if (!spec) return 1;
-  let mult = spec.speedMult;
+  let mult = (spec.swims && !onWater && spec.speedMultLand) ? spec.speedMultLand : spec.speedMult;
   for (const key of Object.keys(MOUNT_UPGRADES)) {
     if (m.upgrades && m.upgrades[key]) mult *= 1 - MOUNT_UPGRADES[key].speedCut;
   }
@@ -6878,17 +6965,26 @@ function getMountFactorFor(m) {
 }
 
 /* Factor de cadencia de paso mientras se cabalga (1 = a pie). */
-function getMountSpeedMult(state) {
+function getMountSpeedMult(state, onWater = false) {
   if (!isRidingMount(state)) return 1;
   const m = getActiveMount(state);
-  return m ? 1 / getMountFactorFor(m) : 1;
+  return m ? 1 / getMountFactorFor(m, onWater) : 1;
 }
 
-/* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72...). */
-function getMountSpeedFactor(state) {
-  const mult = getMountSpeedMult(state);
-  if (mult >= 1) return 1;
-  return 1 / mult;
+/* Velocidad relativa que se muestra en el HUD (×1.61, ×1.72, ×1.90 nadando, ×0.85 en tierra...). */
+function getMountSpeedFactor(state, onWater = false) {
+  const mult = getMountSpeedMult(state, onWater);
+  return mult > 0 ? 1 / mult : 1;
+}
+
+/* Texto corto de velocidad para la tarjeta del modal 🐎 Monturas. Las que nadan
+   muestran las dos velocidades: en el agua y en tierra. */
+function describeMountSpeed(m) {
+  const spec = MOUNT_SPECS[m && m.kind];
+  if (spec && spec.swims) {
+    return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
+  }
+  return `×${getMountFactorFor(m, false).toFixed(2)}`;
 }
 
 /* ¿Se puede cabalgar acá? Devuelve { ok, reason }. */
@@ -6977,11 +7073,20 @@ function storeActiveMount(state) {
   if (dest === 'den') {
     return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu criadero en la isla: se queda en su rincón, entre redes y huesos.` };
   }
+  if (dest === 'laguna') {
+    return { ok: true, dest, msg: `Silbás y ${cur.name} va a tu laguna en la isla: se queda nadando en el agua mansa, junto a los juncos.` };
+  }
   if (reason === 'full') {
     return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu corral de pasto ya tiene ${ISLAND_CORRAL_CAPACITY} lugares ocupados (monturas y crías).` };
   }
   if (reason === 'full-den') {
     return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu criadero ya tiene ${ISLAND_DEN_CAPACITY} lugares ocupados (monturas y crías).` };
+  }
+  if (reason === 'full-laguna') {
+    return { ok: true, dest, reason, msg: `Silbás y ${cur.name} vuelve a la caballeriza de Ramón: tu laguna ya tiene ${ISLAND_LAGUNA_CAPACITY} lugares ocupados (monturas y crías).` };
+  }
+  if (reason === 'no-laguna') {
+    return { ok: true, dest, reason, msg: `Necesitás una laguna en tu isla para guardar a ${cur.name} ahí (🔨 → 💧 Laguna): es una montura acuática. Por ahora vuelve a la caballeriza de Ramón.` };
   }
   if (reason === 'no-den') {
     return { ok: true, dest, reason, msg: `Necesitás un criadero en tu isla para guardar a ${cur.name} ahí (🔨 → 🕸️ Criadero): no es herbívora. Por ahora vuelve a la caballeriza de Ramón.` };
@@ -7002,11 +7107,12 @@ function callMount(state, id = null, layout = null) {
   ensureMountState(state);
   const stored = getCallableMounts(state);
   const m = id ? stored.find(o => o.id === id) : stored[0];
-  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza, tu corral ni tu criadero.' };
+  if (!m) return { ok: false, msg: 'No hay monturas guardadas en la caballeriza, tu corral, tu criadero ni tu laguna.' };
   const cur = getActiveMount(state);
   if (cur && cur.id === m.id) return { ok: false, msg: `${m.name} ya está afuera, a tu lado.` };
   const fromCorral = m.where === 'corral';
   const fromDen = m.where === 'den';
+  const fromLaguna = m.where === 'laguna';
   let prev = null, prevDest = null;
   if (cur) {
     prevDest = getMountStoreDest(state, cur).dest;
@@ -7019,9 +7125,9 @@ function callMount(state, id = null, layout = null) {
   state.mounts.activeId = m.id;
   state.mounts.riding = false;
   const hint = `Tocá la píldora 🐎 de arriba (o 🐎 Monturas) para subirte.`;
-  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : fromDen ? 'sale de tu criadero en la isla y se acerca' : 'viene al galope';
+  const fromTxt = fromCorral ? 'sale de tu corral en la isla y viene al galope' : fromDen ? 'sale de tu criadero en la isla y se acerca' : fromLaguna ? 'sale de tu laguna en la isla y llega deslizándose' : 'viene al galope';
   if (prev) {
-    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : prevDest === 'den' ? 'vuelve a tu criadero' : 'vuelve a la caballeriza';
+    const prevTxt = prevDest === 'corral' ? 'vuelve a tu corral de pasto' : prevDest === 'den' ? 'vuelve a tu criadero' : prevDest === 'laguna' ? 'vuelve a tu laguna' : 'vuelve a la caballeriza';
     return { ok: true, msg: `Silbás: ${prev.name} ${prevTxt} y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev };
   }
   return { ok: true, msg: `Silbás y ${m.name} ${fromTxt} hasta tu lado. ${hint}`, mount: m, prev: null };
@@ -7060,14 +7166,18 @@ function saddleHatchling(state, id) {
   }
   const spec = MOUNT_SPECS[def.mount];
   if (!spec) return { ok: false, msg: 'Esa cría no llega a montura.' };
-  const where = def.herbivore ? 'corral' : 'den';
+  let where = islandHatchlingHabitat(h.k);
+  // Si el hábitat ya no está en la isla (por ejemplo, se demolió después), la adulta
+  // arranca en la caballeriza de Ramón en vez de quedar en un lugar que no existe.
+  const habOk = where === 'corral' ? !!islandCorralOf(state.island) : where === 'laguna' ? !!islandLagunaOf(state.island) : !!islandDenOf(state.island);
+  if (!habOk) where = 'stable';
   islandRemoveHatchling(state.island, id);
   const m = newMount(def.mount, { where, tx: null, ty: null });
   m.id = `m${state.mounts.nextId++}`;
   const sameKind = state.mounts.owned.filter(o => o.kind === def.mount).length;
   m.name = sameKind > 0 ? `${spec.name} ${sameKind + 1}` : spec.name;
   state.mounts.owned.push(m);
-  const lugar = where === 'corral' ? 'en tu corral de pasto' : 'en tu criadero';
+  const lugar = where === 'corral' ? 'en tu corral de pasto' : where === 'laguna' ? 'en tu laguna' : where === 'den' ? 'en tu criadero' : 'en la caballeriza de Ramón';
   return { ok: true, mount: m, msg: `🎉 ¡La ${def.name.toLowerCase()} ya es adulta! La ensillaste: ${m.name} te espera ${lugar}. Tocá «Llamar» para que venga a tu lado.` };
 }
 
@@ -7154,7 +7264,7 @@ function stableMountOnTravel(state) {
   state.mounts.activeId = null;
   return active;
 }
-function mountStatusText(state) {
+function mountStatusText(state, onWater = false) {
   ensureMountState(state);
   const active = getActiveMount(state);
   if (!active) {
@@ -7163,12 +7273,17 @@ function mountStatusText(state) {
       const m = stored[0];
       if (m.where === 'corral') return { state: 'stored', mount: m, text: `🏝️ ${m.name} en tu corral · tocá para llamar` };
       if (m.where === 'den') return { state: 'stored', mount: m, text: `🕸️ ${m.name} en tu criadero · tocá para llamar` };
+      if (m.where === 'laguna') return { state: 'stored', mount: m, text: `💧 ${m.name} en tu laguna · tocá para llamar` };
       return { state: 'stored', mount: m, text: `🏠 ${m.name} en caballeriza · tocá para llamar` };
     }
     return null;
   }
   if (state.mounts.riding) {
-    const f = getMountSpeedFactor(state);
+    const f = getMountSpeedFactor(state, onWater);
+    if (isSwimMount(active)) {
+      if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
+      return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
+    }
     return { state: 'riding', mount: active, text: `🐎 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
@@ -7520,7 +7635,10 @@ const ISLAND_FURNITURE = {
   corral: { icon: '🐴', name: 'Corral de pasto', prop: 'island_corral', ground: true, cost: { madera: 8, piedra: 2, cuero_curtido: 2 } },
   /* Criadero (fase 6): recinto de piedra, redes y huesos de 3×3 donde viven las monturas
      NO herbívoras (araña gigante domada) y las crías. Tampoco necesita piso. */
-  den: { icon: '🕸️', name: 'Criadero', prop: 'island_den', ground: true, cost: { madera: 6, piedra: 4, cuero_curtido: 3, lingote_hierro: 2 } }
+  den: { icon: '🕸️', name: 'Criadero', prop: 'island_den', ground: true, cost: { madera: 6, piedra: 4, cuero_curtido: 3, lingote_hierro: 2 } },
+  /* Laguna artificial (fase 7): pileta de 4×4 de pasto donde viven las monturas ACUÁTICAS
+     (cuellilargo manso) y sus crías. Tampoco necesita piso. */
+  laguna: { icon: '💧', name: 'Laguna', prop: 'island_laguna', ground: true, cost: { piedra: 8, madera: 4, junco: 4 } }
 };
 /** Oficio que atiende cada estación (por id de mueble). */
 const ISLAND_STATION_TRADES = { forge: 'smithing', loom: 'textil', tannery: 'leatherwork' };
@@ -7544,15 +7662,25 @@ const ISLAND_CORRAL_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 const ISLAND_DEN_SIZE = 3;
 const ISLAND_DEN_CAPACITY = 3;
 const ISLAND_DEN_PARTS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
+/* Laguna artificial (fase 7): pileta de 4×4. El borde (tl…br) es la orilla de piedras,
+   arena y juncos; el centro 2×2 (w1…w4) es el agua. La casilla que se guarda en el mapa
+   es la esquina superior izquierda (tl); la 'w4' (agua abajo a la derecha) es la que
+   lleva el muellecito y donde se dibujan las monturas acuáticas y las crías. */
+const ISLAND_LAGUNA_SIZE = 4;
+const ISLAND_LAGUNA_CAPACITY = 3;
+const ISLAND_LAGUNA_PARTS = ['tl', 't1', 't2', 'tr', 'l1', 'w1', 'w2', 'r1', 'l2', 'w3', 'w4', 'r2', 'bl', 'b1', 'b2', 'br'];
+/** Casilla del 4×4 que hace de "centro" de la laguna (donde se dibujan monturas y crías). */
+const ISLAND_LAGUNA_CENTER = 'w4';
 /* Cupo total de cada hábitat: monturas guardadas + crías que crecen adentro. */
 const ISLAND_HABITAT_CAPACITY = 3;
 /* Crías (fase 6): caen del animal salvaje (botín) y crecen con los días de juego:
    cría (0) → joven (1) → adulta (2, se ensilla y pasa a ser montura). Las herbívoras
-   van al corral de pasto; la cría de araña, al criadero. */
+   van al corral de pasto; la cría de araña, al criadero; la del cuellilargo, a la laguna. */
 const ISLAND_HATCHLINGS = {
-  caballo: { item: 'cria_caballo', mount: 'wildhorse', herbivore: true, days: 4, icon: '🐴', name: 'Cría de caballo', adult: 'Caballo salvaje domado' },
-  camello: { item: 'cria_camello', mount: 'camel', herbivore: true, days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
-  arana: { item: 'cria_arana', mount: 'spider', herbivore: false, days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' }
+  caballo: { item: 'cria_caballo', mount: 'wildhorse', herbivore: true, habitat: 'corral', days: 4, icon: '🐴', name: 'Cría de caballo', adult: 'Caballo salvaje domado' },
+  camello: { item: 'cria_camello', mount: 'camel', herbivore: true, habitat: 'corral', days: 4, icon: '🐫', name: 'Cría de camello', adult: 'Camello domado' },
+  arana: { item: 'cria_arana', mount: 'spider', herbivore: false, habitat: 'den', days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' },
+  cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
 const ISLAND_TOOLS = [
@@ -7568,6 +7696,7 @@ const ISLAND_TOOLS = [
   { id: 'tannery', name: 'Curtiembre', icon: '🥾' },
   { id: 'corral', name: 'Corral', icon: '🐴' },
   { id: 'den', name: 'Criadero', icon: '🕸️' },
+  { id: 'laguna', name: 'Laguna', icon: '💧' },
   { id: 'plant', name: 'Plantar', icon: '🌱' },
   { id: 'demolish', name: 'Demoler', icon: '⛏️' }
 ];
@@ -7625,21 +7754,26 @@ function islandHatchlingStage(h, nowMinutes) {
   const stage = pct >= 1 ? 2 : (pct >= 0.34 ? 1 : 0);
   return { stage, pct, daysLeft: Math.max(0, def.days - elapsed), days: def.days };
 }
-/** ¿A qué hábitat va esta cría? 'corral' si es herbívora, 'den' si no. */
+/** Hábitat de una cría: 'corral' (herbívora), 'den' (no herbívora) o 'laguna' (acuática).
+    Los guardados viejos sin `habitat` se resuelven por `herbivore`, como antes. */
 function islandHatchlingHabitat(kind) {
   const def = ISLAND_HATCHLINGS[kind];
-  return def && def.herbivore ? 'corral' : 'den';
+  if (!def) return 'den';
+  return def.habitat || (def.herbivore ? 'corral' : 'den');
 }
-/** Crías que viven en un hábitat ('corral' | 'den'), en orden de llegada. */
+/** Crías que viven en un hábitat ('corral' | 'den' | 'laguna'), en orden de llegada. */
 function islandHatchlingsIn(island, habitat) {
   const out = [];
   const list = island && Array.isArray(island.hatchlings) ? island.hatchlings : [];
   for (const h of list) {
-    const def = h && ISLAND_HATCHLINGS[h.k];
-    if (!def) continue;
-    if ((def.herbivore ? 'corral' : 'den') === habitat) out.push(h);
+    if (!h || !ISLAND_HATCHLINGS[h.k]) continue;
+    if (islandHatchlingHabitat(h.k) === habitat) out.push(h);
   }
   return out;
+}
+/** Nombre del hábitat para los mensajes. */
+function islandHabitatName(habitat) {
+  return habitat === 'corral' ? 'el corral de pasto' : habitat === 'laguna' ? 'la laguna' : 'el criadero';
 }
 /** Cupo ocupado de un hábitat: monturas guardadas + crías. */
 function islandHabitatUsed(state, habitat) {
@@ -7649,21 +7783,24 @@ function islandHabitatUsed(state, habitat) {
   n += islandHatchlingsIn(state && state.island, habitat).length;
   return n;
 }
-/** Pone una cría de la mochila en su hábitat (corral si es herbívora, criadero si no). */
+/** Pone una cría de la mochila en su hábitat (corral, criadero o laguna según la especie). */
 function islandPlaceHatchling(state, itemId) {
   const kind = Object.keys(ISLAND_HATCHLINGS).find(k => ISLAND_HATCHLINGS[k].item === itemId);
   if (!kind) return { ok: false, msg: 'Eso no es una cría.' };
   const def = ISLAND_HATCHLINGS[kind];
   const island = state && state.island;
   if (!island) return { ok: false, msg: 'Necesitás tu isla para criar.' };
-  const habitat = def.herbivore ? 'corral' : 'den';
-  const has = habitat === 'corral' ? islandCorralOf(island) : islandDenOf(island);
+  const habitat = islandHatchlingHabitat(kind);
+  const has = habitat === 'corral' ? islandCorralOf(island) : habitat === 'laguna' ? islandLagunaOf(island) : islandDenOf(island);
   if (!has) {
+    const low = def.name.toLowerCase();
     return {
       ok: false,
-      msg: def.herbivore
-        ? `Necesitás un corral de pasto en tu isla para poner a la ${def.name.toLowerCase()} (🔨 → 🐴 Corral).`
-        : `Necesitás un criadero en tu isla para poner a la ${def.name.toLowerCase()} (🔨 → 🕸️ Criadero).`
+      msg: habitat === 'corral'
+        ? `Necesitás un corral de pasto en tu isla para poner a la ${low} (🔨 → 🐴 Corral).`
+        : habitat === 'laguna'
+          ? `Necesitás una laguna en tu isla para poner a la ${low} (🔨 → 💧 Laguna).`
+          : `Necesitás un criadero en tu isla para poner a la ${low} (🔨 → 🕸️ Criadero).`
     };
   }
   const bag = state.inventory && state.inventory.bag ? state.inventory.bag : null;
@@ -7676,7 +7813,9 @@ function islandPlaceHatchling(state, itemId) {
       ok: false,
       msg: habitat === 'corral'
         ? `El corral de pasto está lleno (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
-        : `El criadero está lleno (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
+        : habitat === 'laguna'
+          ? `La laguna está llena (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
+          : `El criadero está lleno (${used}/${cap}): llamá a una montura o guardala en la caballeriza para hacer lugar.`
     };
   }
   if (have <= 1) delete bag[itemId]; else bag[itemId] = have - 1;
@@ -7689,7 +7828,7 @@ function islandPlaceHatchling(state, itemId) {
   const id = 'h' + (maxN + 1);
   island.hatchlings.push({ id, k: kind, t: Math.max(0, Math.floor(Number(state.totalMinutes) || 0)) });
   island.rev = (island.rev || 0) + 1;
-  const where = habitat === 'corral' ? 'el corral de pasto' : 'el criadero';
+  const where = islandHabitatName(habitat);
   return { ok: true, id, kind, msg: `🐣 Pusiste la ${def.name.toLowerCase()} en ${where}: en ${def.days} días de juego crece y se puede ensillar.` };
 }
 /** Saca una cría del hábitat (para ensillarla cuando es adulta). Devuelve { ok, hatch }. */
@@ -7710,6 +7849,7 @@ function isIslandPlantable(island, lx, ly) {
   if (islandPlantAt(island, lx, ly)) return false;
   if (islandCorralPartAt(island, lx, ly)) return false;
   if (islandDenPartAt(island, lx, ly)) return false;
+  if (islandLagunaPartAt(island, lx, ly)) return false;
   return true;
 }
 
@@ -7728,6 +7868,7 @@ function islandPlantSeed(island, bag, lx, ly, seedId, nowMinutes) {
   if (islandPlantAt(island, lx, ly)) return { ok: false, msg: 'Ahí ya hay una planta: cosechala o arrancala con ⛏️ Demoler' };
   if (islandCorralPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu corral de pasto: plantá en otra casilla de pasto' };
   if (islandDenPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu criadero: plantá en otra casilla de pasto' };
+  if (islandLagunaPartAt(island, lx, ly)) return { ok: false, msg: 'Ahí está tu laguna: plantá en otra casilla de pasto' };
   const have = Math.floor(Number(bag && bag[seedId]) || 0);
   if (have < 1) {
     return { ok: false, msg: crop.tree ? 'No te queda ningún retoño de árbol' : `No te queda ninguna semilla de ${crop.name.toLowerCase()}` };
@@ -7853,7 +7994,7 @@ function sanitizeIslandCell(raw) {
     cell.wl = Number.isFinite(wl) ? Math.max(0, Math.min(2, wl)) : 0;
     if (cell.wl > cell.f) cell.wl = cell.f;
   } else if (typeof raw.m === 'string' && Object.prototype.hasOwnProperty.call(ISLAND_FURNITURE, raw.m)) {
-    if (cell.f === undefined && raw.m !== 'corral' && raw.m !== 'den') return null;
+    if (cell.f === undefined && raw.m !== 'corral' && raw.m !== 'den' && raw.m !== 'laguna') return null;
     cell.m = raw.m;
   }
   if (cell.f === undefined && cell.m === undefined) return null;
@@ -7915,10 +8056,20 @@ function sanitizeIslandState(raw) {
     if (denVisto || !dm || !islandDenAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
     denVisto = true;
   }
+  // Laguna artificial (fase 7): una sola, con el 4×4 de pasto dentro del claro.
+  let lagunaVista = false;
+  for (const key of Object.keys(isl.cells)) {
+    const c = isl.cells[key];
+    if (!c || c.m !== 'laguna') continue;
+    const lm = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    const lx = lm ? Number(lm[1]) : -1, ly = lm ? Number(lm[2]) : -1;
+    if (lagunaVista || !lm || !islandLagunaAreaValid(lx, ly)) { delete isl.cells[key]; continue; }
+    lagunaVista = true;
+  }
   // Crías (fase 6): guardados viejos sin `hatchlings` quedan sin crías. Solo sobreviven
   // las que tienen su hábitat armado y entran en el cupo (3 por hábitat).
   const hatchRaw = Array.isArray(raw.hatchlings) ? raw.hatchlings : [];
-  const hab = { corral: islandCorralOf(isl) ? 0 : -99, den: islandDenOf(isl) ? 0 : -99 };
+  const hab = { corral: islandCorralOf(isl) ? 0 : -99, den: islandDenOf(isl) ? 0 : -99, laguna: islandLagunaOf(isl) ? 0 : -99 };
   const seenIds = new Set();
   for (const hRaw of hatchRaw) {
     if (!hRaw || typeof hRaw !== 'object') continue;
@@ -7926,7 +8077,7 @@ function sanitizeIslandState(raw) {
     if (!def) continue;
     const t = Number(hRaw.t);
     if (!Number.isFinite(t)) continue;
-    const where = def.herbivore ? 'corral' : 'den';
+    const where = islandHatchlingHabitat(hRaw.k);
     if (hab[where] < 0 || hab[where] >= ISLAND_HABITAT_CAPACITY) continue;
     let id = typeof hRaw.id === 'string' && hRaw.id ? hRaw.id.slice(0, 16) : ('h' + (isl.hatchlings.length + 1));
     while (seenIds.has(id)) id = id + 'x';
@@ -8082,6 +8233,7 @@ function islandCorralBlockReason(island, lx, ly) {
       const x = lx + dx, y = ly + dy;
       if (getIslandCell(island, x, y)) celda = true;
       if (islandDenPartAt(island, x, y)) celda = true;
+      if (islandLagunaPartAt(island, x, y)) celda = true;
       if (islandPlantAt(island, x, y)) planta = true;
       if (islandDecor(x, y, 'grass')) deco = true;
     }
@@ -8145,6 +8297,7 @@ function islandDenBlockReason(island, lx, ly) {
       const x = lx + dx, y = ly + dy;
       if (getIslandCell(island, x, y)) celda = true;
       if (islandCorralPartAt(island, x, y)) celda = true;
+      if (islandLagunaPartAt(island, x, y)) celda = true;
       if (islandPlantAt(island, x, y)) planta = true;
       if (islandDecor(x, y, 'grass')) deco = true;
     }
@@ -8167,6 +8320,73 @@ function islandBuildDen(island, bag, lx, ly) {
   islandSetCell(island, lx, ly, { m: 'den' });
   island.rev = (island.rev || 0) + 1;
   return { ok: true, msg: `🕸️ Armaste el criadero (${islandCostText(furn.cost)}): 3×3 en el claro, ahí viven tus monturas no herbívoras (araña gigante) y sus crías`, spent: furn.cost, den: true };
+}
+
+/* ---------- Laguna artificial (fase 7) ----------
+ * Pileta de 4×4 en el pasto del claro para las monturas ACUÁTICAS (el cuellilargo manso)
+ * y sus crías. Se guarda como una sola casilla `m:'laguna'` en la esquina superior
+ * izquierda del 4×4; las 16 partes salen de la planta ISLAND_LAGUNA_PARTS. */
+/** Busca la laguna construida. Devuelve { lx, ly } (esquina superior izquierda) o null. */
+function islandLagunaOf(island) {
+  const cells = (island && island.cells) || {};
+  for (const key of Object.keys(cells)) {
+    const c = cells[key];
+    if (!c || c.del || c.m !== 'laguna') continue;
+    const m = /^(\d{1,2}),(\d{1,2})$/.exec(key);
+    if (m) return { lx: Number(m[1]), ly: Number(m[2]) };
+  }
+  return null;
+}
+/** ¿La casilla es parte de la laguna? Devuelve la parte (tl, t1, …, w4, …, br) o null. */
+function islandLagunaPartAt(island, lx, ly) {
+  const g = islandLagunaOf(island);
+  if (!g) return null;
+  const dx = lx - g.lx, dy = ly - g.ly;
+  if (dx < 0 || dx > ISLAND_LAGUNA_SIZE - 1 || dy < 0 || dy > ISLAND_LAGUNA_SIZE - 1) return null;
+  return ISLAND_LAGUNA_PARTS[dy * ISLAND_LAGUNA_SIZE + dx];
+}
+/** El 4×4 con esquina en (lx, ly) es todo pasto del claro edificable. */
+function islandLagunaAreaValid(lx, ly) {
+  for (let dy = 0; dy < ISLAND_LAGUNA_SIZE; dy++) {
+    for (let dx = 0; dx < ISLAND_LAGUNA_SIZE; dx++) {
+      if (islandBaseKind(lx + dx, ly + dy) !== 'grass') return false;
+      if (!isIslandInBuildZone(lx + dx, ly + dy)) return false;
+    }
+  }
+  return true;
+}
+/** Motivo por el que la laguna no se puede cavar con esquina en (lx, ly), o null si se puede. */
+function islandLagunaBlockReason(island, lx, ly) {
+  if (!islandLagunaAreaValid(lx, ly)) return 'La laguna ocupa 4×4 casillas de pasto dentro del claro: ahí no entra';
+  let planta = false, celda = false, deco = false;
+  for (let dy = 0; dy < ISLAND_LAGUNA_SIZE; dy++) {
+    for (let dx = 0; dx < ISLAND_LAGUNA_SIZE; dx++) {
+      const x = lx + dx, y = ly + dy;
+      if (getIslandCell(island, x, y)) celda = true;
+      if (islandCorralPartAt(island, x, y)) celda = true;
+      if (islandDenPartAt(island, x, y)) celda = true;
+      if (islandPlantAt(island, x, y)) planta = true;
+      if (islandDecor(x, y, 'grass')) deco = true;
+    }
+  }
+  if (celda) return 'La laguna necesita 4×4 de pasto libre: hay algo construido en esas casillas';
+  if (planta) return 'La laguna necesita 4×4 de pasto libre: hay plantas del huerto ahí (arrancalas con ⛏️ Demoler)';
+  if (deco) return 'La laguna necesita 4×4 de pasto libre: hay árboles o arbustos del lugar';
+  return null;
+}
+function islandBuildLaguna(island, bag, lx, ly) {
+  const furn = ISLAND_FURNITURE.laguna;
+  if (islandLagunaOf(island)) return { ok: false, msg: 'Ya tenés una laguna en la isla: podés tener una sola' };
+  const kind = islandBaseKind(lx, ly);
+  if (!kind) return { ok: false, msg: 'Ahí es el mar: la laguna se cava en el pasto de la isla' };
+  if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: la laguna va en el pasto del claro' };
+  const why = islandLagunaBlockReason(island, lx, ly);
+  if (why) return { ok: false, msg: why };
+  if (!islandCanPay(bag, furn.cost)) return { ok: false, msg: `Te falta material para la laguna: necesitás ${islandCostText(furn.cost)}` };
+  islandPay(bag, furn.cost);
+  islandSetCell(island, lx, ly, { m: 'laguna' });
+  island.rev = (island.rev || 0) + 1;
+  return { ok: true, msg: `💧 Cavaste la laguna (${islandCostText(furn.cost)}): 4×4 en el claro, ahí nadan tus monturas acuáticas y sus crías`, spent: furn.cost, laguna: true };
 }
 
 /** ¿Se puede construir en esta casilla? (zona edificable, pasto, sin decoración) */
@@ -8259,11 +8479,15 @@ function islandBuild(island, bag, lx, ly, tool, level = 0) {
   if (kind === 'pier') return { ok: false, msg: 'El muelle no se toca: construí en el pasto de la isla' };
   if (tool === 'corral') return islandBuildCorral(island, bag, lx, ly);
   if (tool === 'den') return islandBuildDen(island, bag, lx, ly);
+  if (tool === 'laguna') return islandBuildLaguna(island, bag, lx, ly);
   if (islandCorralPartAt(island, lx, ly)) {
     return { ok: false, msg: 'Ahí está tu corral de pasto: demolelo con ⛏️ Demoler antes de construir' };
   }
   if (islandDenPartAt(island, lx, ly)) {
     return { ok: false, msg: 'Ahí está tu criadero: demolelo con ⛏️ Demoler antes de construir' };
+  }
+  if (islandLagunaPartAt(island, lx, ly)) {
+    return { ok: false, msg: 'Ahí está tu laguna: demolela con ⛏️ Demoler antes de construir' };
   }
   if (!isIslandInBuildZone(lx, ly) && !getIslandCell(island, lx, ly)) {
     return { ok: false, msg: 'Fuera de la zona edificable: construí en el claro de pasto' };
@@ -8349,7 +8573,7 @@ function islandHatchlingsToBag(island, bag, habitat) {
   let n = 0;
   for (const h of list) {
     const def = h && ISLAND_HATCHLINGS[h.k];
-    if (def && (def.herbivore ? 'corral' : 'den') === habitat) {
+    if (def && islandHatchlingHabitat(h.k) === habitat) {
       if (bag) bag[def.item] = Math.floor(Number(bag[def.item]) || 0) + 1;
       n++;
     } else if (def) kept.push(h);
@@ -8388,6 +8612,19 @@ function islandDemolish(island, bag, lx, ly) {
       const backTxtD = Object.keys(backD).length ? ` · recuperaste ${islandCostText(backD)}` : '';
       const backHD = islandHatchlingsToBag(island, bag, 'den');
       return { ok: true, msg: `Demoliste el criadero${backTxtD} · las monturas vuelven a la caballeriza${backHD ? ' y las crías a la mochila' : ''}`, refunded: backD, removedDen: true, backHatch: backHD };
+    }
+  }
+  // Laguna artificial (fase 7): demoler CUALQUIER casilla del 4×4 la vacía entera.
+  const lagunaPart = islandLagunaPartAt(island, lx, ly);
+  if (lagunaPart) {
+    const g = islandLagunaOf(island);
+    if (g) {
+      islandSetCell(island, g.lx, g.ly, null);
+      island.rev = (island.rev || 0) + 1;
+      const backG = islandRefund(bag, ISLAND_FURNITURE.laguna.cost, ISLAND_DEMOLISH_REFUND);
+      const backTxtG = Object.keys(backG).length ? ` · recuperaste ${islandCostText(backG)}` : '';
+      const backHG = islandHatchlingsToBag(island, bag, 'laguna');
+      return { ok: true, msg: `Rellenaste la laguna${backTxtG} · las monturas acuáticas vuelven a la caballeriza${backHG ? ' y las crías a la mochila' : ''}`, refunded: backG, removedLaguna: true, backHatch: backHG };
     }
   }
   const cur = getIslandCell(island, lx, ly);
@@ -8590,9 +8827,22 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0,
   for (const h of islandHatchlingsIn(island, 'den')) {
     if (denHatch.length < ISLAND_DEN_CAPACITY) denHatch.push(`${h.k}:${islandHatchlingStage(h, nowMin).stage}`);
   }
+  // Laguna artificial (fase 7): monturas acuáticas guardadas y crías que nadan adentro.
+  const laguna = islandLagunaOf(island);
+  const lagunaKinds = [];
+  if (laguna && mounts && Array.isArray(mounts.owned)) {
+    for (const m of mounts.owned) {
+      if (m && m.where === 'laguna' && lagunaKinds.length < ISLAND_LAGUNA_CAPACITY) lagunaKinds.push(m.kind);
+    }
+  }
+  const lagunaHatch = [];
+  for (const h of islandHatchlingsIn(island, 'laguna')) {
+    if (lagunaHatch.length < ISLAND_LAGUNA_CAPACITY) lagunaHatch.push(`${h.k}:${islandHatchlingStage(h, nowMin).stage}`);
+  }
   const corralSig = corral ? `${corral.lx},${corral.ly}:${corralKinds.join('+')}:${corralHatch.join('+')}` : '-';
   const denSig = den ? `${den.lx},${den.ly}:${denKinds.join('+')}:${denHatch.join('+')}` : '-';
-  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}:${denSig}`;
+  const lagunaSig = laguna ? `${laguna.lx},${laguna.ly}:${lagunaKinds.join('+')}:${lagunaHatch.join('+')}` : '-';
+  const key = `${rev}:${anchorTx}:${anchorTy}:${timeBucket}:${corralSig}:${denSig}:${lagunaSig}`;
   const hit = islandLayoutCache.get(key);
   if (hit) return hit;
 
@@ -8689,6 +8939,27 @@ function getIslandLayout(island, origin, lat, lon, subFloor = 0, nowMinutes = 0,
         dt.islandProp = 'den';
         dt.islandDenMounts = denKinds.slice();
         dt.islandDenHatch = denHatch.slice();
+      }
+    }
+  }
+
+  // Laguna artificial (fase 7): las 16 casillas del 4×4. El borde es la orilla (piedras,
+  // arena y juncos) y el centro 2×2 es el agua; la parte w4 lleva el muellecito, las
+  // monturas acuáticas y las crías que nadan adentro.
+  if (laguna) {
+    for (let i = 0; i < ISLAND_LAGUNA_PARTS.length; i++) {
+      const dx = i % ISLAND_LAGUNA_SIZE, dy = Math.floor(i / ISLAND_LAGUNA_SIZE);
+      const part = ISLAND_LAGUNA_PARTS[i];
+      const p = islandTileCoords(anchorTx, anchorTy, laguna.lx + dx, laguna.ly + dy);
+      const gt = tiles.get(`${p.tx},${p.ty}`);
+      if (!gt) continue;
+      gt.prop = 'island_laguna_' + part;
+      gt.islandLaguna = part;
+      gt.walkable = false;
+      gt.islandProp = part === ISLAND_LAGUNA_CENTER ? 'laguna' : null;
+      if (part === ISLAND_LAGUNA_CENTER) {
+        gt.islandLagunaMounts = lagunaKinds.slice();
+        gt.islandLagunaHatch = lagunaHatch.slice();
       }
     }
   }
@@ -8795,6 +9066,19 @@ function describeIslandTile(t) {
       : 'Ves el muro de piedra y redes de tu criadero.';
   }
   if (t.islandTrophy) return `Ves ${ISLAND_TROPHY_NAMES[t.islandTrophy] || 'un trofeo'} colgado en la pared de tu casa.`;
+  if (t.islandLaguna) {
+    const n = Array.isArray(t.islandLagunaMounts) ? t.islandLagunaMounts.length : 0;
+    const nh = Array.isArray(t.islandLagunaHatch) ? t.islandLagunaHatch.length : 0;
+    if (t.islandLaguna === ISLAND_LAGUNA_CENTER) {
+      if (!n && !nh) return 'Ves tu laguna vacía: agua clara y juncos en la orilla. Con ✋ abrís Monturas para guardar acá tu cuellilargo manso y sus crías.';
+      const partes = [];
+      if (n) partes.push(`${n} cuellilargo${n === 1 ? '' : 's'} manso${n === 1 ? '' : 's'} nadando`);
+      if (nh) partes.push(`${nh} cría${nh === 1 ? '' : 's'} en la orilla`);
+      return `Ves tu laguna con ${partes.join(' y ')}. Con ✋ abrís Monturas.`;
+    }
+    if (t.islandLaguna[0] === 'w') return 'Ves el agua mansa de tu laguna artificial.';
+    return 'Ves la orilla de piedras y juncos de tu laguna artificial.';
+  }
   if (t.islandPlant) {
     const crop = ISLAND_CROPS[t.islandPlant.k];
     if (crop) {
@@ -8978,9 +9262,10 @@ const ITEMS = {
   manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
   herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
   /* ---------- Crías (isla, fase 6): caen de los animales salvajes monturables ---------- */
-  cria_caballo: { id: 'cria_caballo', name: 'Cría de Caballo', icon: '🐣', category: 'material', desc: 'Potrillo recién nacido, hijo de un caballo salvaje. Llevalo a tu isla y ponelo en el corral de pasto desde 🎎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura.', sellPrice: 12 },
-  cria_camello: { id: 'cria_camello', name: 'Cría de Camello', icon: '🐣', category: 'material', desc: 'Cría de camello errante. Llevala a tu isla y ponela en el corral de pasto desde 🎎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 12 },
-  cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🎎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
+  cria_caballo: { id: 'cria_caballo', name: 'Cría de Caballo', icon: '🐣', category: 'material', desc: 'Potrillo recién nacido, hijo de un caballo salvaje. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura.', sellPrice: 12 },
+  cria_camello: { id: 'cria_camello', name: 'Cría de Camello', icon: '🐣', category: 'material', desc: 'Cría de camello errante. Llevala a tu isla y ponela en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 12 },
+  cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
+  cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
   kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
   piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
@@ -10804,6 +11089,39 @@ const ZONE_RING_NAMES = ['Campiña', 'Campos', 'Frontera'];
 const ZONE_WILD_NAMES = ['Tierras Salvajes', 'Tierras Salvajes Profundas', 'Confines del Mundo'];
 
 /**
+ * Cuenca de los lagos del noreste: el único sistema de lagos del mundo y el
+ * único hogar salvaje del cuellilargo. Sobre el agua y la orilla (hasta
+ * LAKE_SHORE_TILES de distancia) manda una zona de lago tranquila, con fauna
+ * de nivel bajo; más adentro vuelve la tierra salvaje que corresponda.
+ */
+const LAKE_BASIN = { latMin: 21.4, latMax: 28.6, lonMin: 32.2, lonMax: 35.8 };
+const LAKE_SHORE_TILES = 12;
+const LAKE_ZONE_LABEL = 'Lagos del Noreste';
+const lakeBasinCache = new Map();
+
+/** ¿Esta coordenada es agua de lago o su orilla (dentro de la cuenca del noreste)? */
+function isLakeBasinAt(lat, lon) {
+  if (!(lat >= LAKE_BASIN.latMin && lat <= LAKE_BASIN.latMax && lon >= LAKE_BASIN.lonMin && lon <= LAKE_BASIN.lonMax)) return false;
+  // caché por celdas de ~0,002° (~220 m): alcanza para la píldora de zona y el sembrado
+  const key = `${Math.round(lat * 500)}:${Math.round(lon * 500)}`;
+  const hit = lakeBasinCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const self = sampleLocalTile(lat, lon);
+  if (self && self.isLake) ok = true;
+  const d = LAKE_SHORE_TILES * TILE_METERS;
+  for (let a = 0; a < 8 && !ok; a++) {
+    const ang = (a / 8) * Math.PI * 2;
+    const c = metersToLatLon(lat, lon, Math.cos(ang) * d, Math.sin(ang) * d);
+    const t = sampleLocalTile(c.lat, c.lon);
+    if (t && t.isLake) ok = true;
+  }
+  if (lakeBasinCache.size > 4000) lakeBasinCache.clear();
+  lakeBasinCache.set(key, ok);
+  return ok;
+}
+
+/**
  * Nivel FIJO de cada especie: vida, ataque y XP salen de acá y no cambian nunca.
  * Es la única fuente de verdad (fauna.js y spriteArt.js la usan).
  */
@@ -10822,6 +11140,7 @@ const SPECIES_LEVEL = {
   gator: 4,
   camel: 4,
   wild_horse: 3,
+  cuellilargo: 6,
   goat: 5,
   wolf: 5,
   // Nv.7–13: bosque profundo y montaña.
@@ -10927,6 +11246,14 @@ const ZONE_BANDS = {
       ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
       ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
     ]
+  },
+  /* Lagos del noreste: agua dulce mansa, sin bichos de nivel alto en la orilla.
+     Acá vive el cuellilargo (Nv.6), que no aparece en ninguna otra zona. */
+  lake: {
+    icon: '💧',
+    rosters: [
+      ['heron', 'crab', 'fish', 'snake', 'deer', 'cuellilargo']
+    ]
   }
 };
 
@@ -10973,11 +11300,13 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
   const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
   const [lo, hi] = rosterRange(roster);
   const isWild = bandKey === 'wild';
-  const label = isWild
-    ? ZONE_WILD_NAMES[ring]
-    : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  const label = bandKey === 'lake'
+    ? LAKE_ZONE_LABEL
+    : isWild
+      ? ZONE_WILD_NAMES[ring]
+      : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
   return {
-    key: `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    key: bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
     bandKey,
     isWild,
     icon: band.icon,
@@ -10994,6 +11323,7 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 function getZoneAt(lat, lon) {
+  if (isLakeBasinAt(lat, lon)) return buildZone('lake', 0, null, Infinity, Infinity);
   const settlements = (settlementsProvider && settlementsProvider()) || [];
   let best = null;
   let bestKm = Infinity;
@@ -11664,6 +11994,31 @@ const FAUNA_SPECIES = {
     loot: [{ id: 'carne', qty: 1, chance: 0.7 }],
     biomes: ['Costa Arenosa']
   },
+  /* Cuellilargo del lago (fase 7): la montura acuática. Mansa como pocas, de cuello
+     largo y caparazón redondo donde te subís; sale a la orilla de lagos y aguas mansas
+     y se deja domar con lazo de cuero. Vive en la laguna artificial de la isla. */
+  cuellilargo: {
+    id: 'fa_cuellilargo',
+    name: 'Cuellilargo del lago',
+    temperament: 'Manso',
+    habitat: 'amphibious',
+    maxHp: 60,
+    atk: 0,
+    xp: 26,
+    hostile: false,
+    retaliates: false,
+    loot: [{ id: 'carne', qty: 1, chance: 0.75 }, { id: 'cria_cuellilargo', qty: 1, chance: 0.13 }],
+    biomes: ['Lago Interior'],
+    capturable: {
+      mount: 'cuellilargo',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.4,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
+  },
   fish: {
     id: 'fa_pez',
     name: 'Cardumen de agua dulce',
@@ -11996,6 +12351,7 @@ const FAUNA_AI = {
   camel: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 640, steps: 3 },
   heron: { kind: 'prey', flee: 'fly', fleeRadius: 4.6, stepMs: 340, steps: 6 },
   crab: { kind: 'prey', flee: 'hide', fleeRadius: 2.4, stepMs: 420, steps: 2, hideMs: 3200 },
+  cuellilargo: { kind: 'prey', flee: 'hide', fleeRadius: 3.2, stepMs: 560, steps: 2, hideMs: 3800 },
   penguin: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 460, steps: 4 },
   fish: { kind: 'prey', flee: 'dart', fleeRadius: 2.6, stepMs: 360, steps: 3 },
   boar: {
@@ -12349,9 +12705,62 @@ function getLabyrinthHostiles(townLayout) {
   return townHostilesMap.get(tid).filter(a => a.hp > 0);
 }
 
+/* ---------------------------------------------------------------------------
+ * Cuellilargo del lago: vive SOLO en el sistema de lagos del noreste, en el
+ * agua del lago o pegado a su orilla. No aparece en la campiña de Puerto Alba
+ * ni en ninguna otra tierra firme del mundo.
+ * ------------------------------------------------------------------------- */
+const LAKE_HAUNT = { latMin: 21.4, latMax: 28.6, lonMin: 32.2, lonMax: 35.8 };
+const cuellilargoSpotCache = new Map();
+
+function tileLatLon(tile) {
+  if (!tile || !tile.tileKey) return null;
+  const parts = String(tile.tileKey).split(':');
+  const lat = Number(parts[0]) / 100000;
+  const lon = Number(parts[1]) / 100000;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon };
+}
+
+function inLakeHaunt(lat, lon) {
+  return lat >= LAKE_HAUNT.latMin && lat <= LAKE_HAUNT.latMax && lon >= LAKE_HAUNT.lonMin && lon <= LAKE_HAUNT.lonMax;
+}
+
+function isLakeShoreTile(tile) {
+  const ll = tileLatLon(tile);
+  if (!ll) return false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const c = metersToLatLon(ll.lat, ll.lon, dx * TILE_METERS, -dy * TILE_METERS);
+      const t = sampleLocalTile(c.lat, c.lon);
+      if (t && t.isLake) return true;
+    }
+  }
+  return false;
+}
+
+/** ¿Tile válido para un cuellilargo salvaje? Agua de lago u orilla, sólo en el noreste. */
+function isCuellilargoSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = cuellilargoSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && inLakeHaunt(ll.lat, ll.lon)) {
+    if (tile.isLake) ok = true;
+    else if (tile.elev > 0 && tile.walkable && !tile.isRiver) ok = isLakeShoreTile(tile);
+  }
+  if (cuellilargoSpotCache.size > 6000) cuellilargoSpotCache.clear();
+  cuellilargoSpotCache.set(key, ok);
+  return ok;
+}
+
 function isTileValidForSpecies(tile, speciesKey) {
   const sp = FAUNA_SPECIES[speciesKey];
   if (!sp || !tile) return false;
+  if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -12428,6 +12837,67 @@ function buildCampSquad(roster, count) {
     squad.push(i === 1 && shaman ? shaman : fighter);
   }
   return squad;
+}
+
+/**
+ * Cuellilargos salvajes del sistema de lagos del noreste. Sólo se llama en
+ * chunks que tocan esa cuenca: unos intentos deterministas sobre tiles de
+ * agua u orilla y una pareja fija frente al muelle de la expedición, para que
+ * al desembarcar ya se los vea nadando o tomando sol en la orilla.
+ */
+function seedLakeCuellilargos(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  if (!inLakeHaunt(center.lat, center.lon)) return;
+  const taken = new Set();
+  let added = 0;
+  const MAX_LAKE_CUELLILARGOS = 3;
+  const add = (tx, ty, lat, lon, suffix) => {
+    if (added >= MAX_LAKE_CUELLILARGOS) return;
+    const key = `${tx},${ty}`;
+    if (taken.has(key)) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const id = `w_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}_${suffix}`;
+    if (isFaunaDeadPending(id)) return;
+    taken.add(key);
+    added++;
+    list.push(makeFaunaAnimal('cuellilargo', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: added % 2 === 0 ? 'E' : 'W',
+      nextMoveAt: performance.now() + 700 + added * 420,
+      isLakeFauna: true
+    }));
+  };
+  for (let i = 0; i < 14 && added < MAX_LAKE_CUELLILARGOS; i++) {
+    const h1 = hash2(cx * 31.7 + i * 9.1, cy * 17.3 + i * 4.7);
+    const h2 = hash2(cx * 13.9 + i * 5.3, cy * 23.1 + i * 8.9);
+    const tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    const ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!inLakeHaunt(ll.lat, ll.lon)) continue;
+    if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
+    add(tx, ty, ll.lat, ll.lon, `lk${i}`);
+  }
+  // Pareja fija frente al muelle de la expedición (en el agua y en la orilla).
+  const dLon = ((LAKE_EXPEDITION_LANDING.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((LAKE_EXPEDITION_LANDING.lat - origin.lat) * 111320) / TILE_METERS);
+  if (Math.floor(atx / CHUNK_SIZE) === cx && Math.floor(aty / CHUNK_SIZE) === cy) {
+    const offsets = [[1, -1], [-2, -1], [2, -2], [-1, -2], [3, -1], [-3, -2], [2, -3], [-2, -3]];
+    for (let k = 0; k < offsets.length && added < 2; k++) {
+      const tx = atx + offsets[k][0];
+      const ty = aty + offsets[k][1];
+      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+      if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
+      add(tx, ty, ll.lat, ll.lon, `lkp${k}`);
+    }
+  }
 }
 
 function seedChunk(cx, cy, origin) {
@@ -12572,6 +13042,9 @@ function seedChunk(cx, cy, origin) {
       });
     }
   }
+
+  // Cuellilargos del lago: sólo en el sistema de lagos del noreste.
+  seedLakeCuellilargos(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
@@ -19263,9 +19736,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -20500,6 +20973,187 @@ function spiderMountN(c, step, saddle) {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Cuellilargo del lago (fauna) y Cuellilargo manso (montura) — fase 7 */
+/* ------------------------------------------------------------------ */
+/* Bestia mansa de lagos profundos: cuerpo bajo y redondeado, caparazón */
+/* gris azulado con bultos en el lomo (ahí va la montura), cuello largo */
+/* en S, cabecita con dos cuernitos claros y aletas de remo. Propia, no  */
+/* copia de ninguna criatura conocida. Lienzo lógico 44×44 (fauna) y    */
+/* 48×48 (montura, con manta y correa).                                  */
+const EG_CUEL = {
+  body: '#4f8fa8', bodyD: '#356b82', bodyL: '#7fb6c9', belly: '#e6e1c2', bellyD: '#c6bd96',
+  shell: '#8791a6', shellD: '#5a6479', shellL: '#b9c2d1', rim: '#dde3ec',
+  horn: '#efe6c8', hornD: '#c2b085', eye: '#16212b', eyeHi: '#ffffff',
+  flip: '#3f7d95', flipD: '#2a5a6e', flipL: '#63a3b8', mouth: '#a85555'
+};
+function egCuellilargoSprite(view, frame, saddle, size) {
+  const P = EG_CUEL, G = MOUNT_GEAR;
+  const N = size || 44;
+  const o = Math.round((N - 44) / 2);
+  const b = new EgPix(N, N);
+  const R = (x, y, w, h, c, clip) => b.rect(Math.round(x) + o, Math.round(y) + o, Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), c, clip);
+  const EL = (cx, cy, rx, ry, c, clip) => b.ell(cx + o, cy + o, rx, ry, c, clip);
+  const POLY = (pts, c, clip) => b.poly(pts.map(p => [p[0] + o, p[1] + o]), c, clip);
+  const LN = (x0, y0, x1, y1, r, c, clip) => b.line(x0 + o, y0 + o, x1 + o, y1 + o, r, c, clip);
+  const bob = frame ? -1 : 0;
+  if (view === 'E') {
+    /* cola corta y gruesa */
+    POLY([[12, 30], [4, 27], [2.5, 29.5], [6, 33], [12, 36]], P.bodyD);
+    POLY([[11, 31], [5.5, 28.8], [4.5, 30], [8.5, 33]], P.body);
+    /* aleta trasera (detrás del cuerpo) */
+    POLY([[12, 34.5], [17, 35.5], [19 + (frame ? 1 : 0), 41], [13, 41]], P.flipD);
+    /* cuerpo bajo y redondo */
+    EL(21, 33.2, 11.4, 6.8, P.body);
+    EL(22, 36.8, 9.4, 3.2, P.belly, true);
+    EL(22, 39.0, 8.2, 2.0, P.bellyD, true);
+    R(11.5, 39.2, 19, 1.4, P.bodyD, true);
+    EL(15, 30.5, 3.4, 2.2, P.bodyL, true);
+    /* caparazón gris azulado con bultos */
+    EL(15, 22.8, 2.0, 1.7, P.shell);
+    EL(20, 21.4, 2.4, 1.9, P.shell);
+    EL(25, 22.6, 2.0, 1.7, P.shell);
+    EL(20, 27.2, 10.4, 6.4, P.shell);
+    EL(18.6, 25.2, 7.4, 3.1, P.shellL, true);
+    EL(22.8, 30.8, 7.4, 2.1, P.shellD, true);
+    R(14.2, 23.4, 1, 5.2, P.shellD, true);
+    R(18.7, 21.4, 1, 8.4, P.shellD, true);
+    R(23.2, 22.0, 1, 8.2, P.shellD, true);
+    R(27.2, 24.4, 1, 5.2, P.shellD, true);
+    EL(19.8, 20.4, 1.0, 0.8, P.shellL);
+    /* cuello largo en S, sube desde el frente del cuerpo */
+    LN(29.5, 29.5, 32, 21.5, 3.2, P.body);
+    LN(32, 21.5, 35, 14.5 + bob, 3.0, P.body);
+    LN(35, 14.5 + bob, 37, 10.5 + bob, 2.7, P.body);
+    LN(31.2, 22.5, 34.2, 15.5 + bob, 1.2, P.bodyL, true);
+    LN(29.8, 28, 31.4, 23, 1.1, P.bodyL, true);
+    /* cabeza mansa */
+    EL(38.4, 9.8 + bob, 4.4, 3.6, P.body);
+    EL(41.5, 11.4 + bob, 2.7, 2.3, P.body);
+    EL(42.0, 12.5 + bob, 2.0, 1.1, P.belly, true);
+    /* cuernitos/orejitas claras */
+    POLY([[35.8, 6.8 + bob], [36.8, 2.6 + bob], [38.9, 6.2 + bob]], P.horn);
+    POLY([[39.4, 6.2 + bob], [41.4, 3.0 + bob], [42.4, 7.0 + bob]], P.horn);
+    POLY([[36.2, 6.4 + bob], [36.8, 4.0 + bob], [38.2, 6.2 + bob]], P.hornD);
+    /* aleta delantera como remo */
+    const fx = frame ? 1.6 : 0, fy = frame ? -0.8 : 0;
+    POLY([[22 + fx, 34 + fy], [29 + fx, 34 + fy], [33 + fx, 39 + fy], [31 + fx, 41.5], [24 + fx, 41.5], [21 + fx, 37 + fy]], P.flip);
+    POLY([[23 + fx, 35 + fy], [28 + fx, 35 + fy], [31 + fx, 38.4 + fy], [25 + fx, 38.4 + fy]], P.flipL);
+    POLY([[26 + fx, 39.4], [32 + fx, 40.2], [31 + fx, 41.5], [25 + fx, 41.5]], P.flipD);
+    /* manta de montura sobre el caparazón */
+    if (saddle) {
+      R(15, 23.2, 10.4, 3.8, G.blanket, true);
+      R(15, 26.2, 10.4, 0.9, G.trim, true);
+      R(15, 27.1, 10.4, 0.9, G.blanketDark, true);
+      R(19.4, 29.5, 1.3, 5.4, G.leatherDark, true);
+      R(18.6, 34.4, 2.6, 1.6, G.leather);
+    }
+    /* ojo y boca */
+    R(39.0, 8.8 + bob, 1.4, 1.7, P.eye);
+    R(39.4, 9.0 + bob, 0.6, 0.6, P.eyeHi);
+    R(41.4, 12.7 + bob, 1.8, 0.5, P.mouth, true);
+  } else if (view === 'S') {
+    const d = frame ? 1 : 0;
+    /* aletas traseras asomando a los costados */
+    POLY([[12, 32.5], [7, 35.5], [5.5 - d, 40], [12, 40]], P.flipD);
+    POLY([[32, 32.5], [37, 35.5], [38.5 + d, 40], [32, 40]], P.flipD);
+    /* caparazón detrás, con bultos */
+    EL(16, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 19.8, 2.4, 1.9, P.shell);
+    EL(28, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 28.2, 13.2, 8.6, P.shell);
+    EL(22, 24.6, 10.8, 4.4, P.shellL, true);
+    EL(22, 33.4, 10.2, 3.0, P.shellD, true);
+    R(15.4, 23.6, 1, 8.4, P.shellD, true);
+    R(22, 20.6, 1, 12, P.shellD, true);
+    R(28.6, 23.6, 1, 8.4, P.shellD, true);
+    /* cuerpo y panza al frente */
+    EL(22, 35.0, 11.6, 6.6, P.body);
+    EL(22, 36.4, 8.6, 4.4, P.belly, true);
+    EL(22, 39.4, 8.0, 1.8, P.bellyD, true);
+    R(11.4, 39.4, 21.2, 1.3, P.bodyD, true);
+    EL(16.5, 32.0, 2.6, 1.8, P.bodyL, true);
+    /* cuello alto y recto, de frente */
+    LN(22, 31, 22, 21, 3.6, P.body);
+    LN(22, 21, 22, 13.5 + bob, 3.3, P.body);
+    LN(20.6, 29, 20.6, 15 + bob, 1.2, P.bodyL, true);
+    LN(23.4, 27, 23.4, 20, 1.0, P.bodyD, true);
+    /* cabeza */
+    EL(22, 10.8 + bob, 5.6, 4.6, P.body);
+    EL(22, 13.4 + bob, 4.2, 2.3, P.belly, true);
+    EL(19.4, 8.6 + bob, 1.8, 1.3, P.bodyL, true);
+    /* cuernitos */
+    POLY([[17.6, 6.8 + bob], [16.6, 2.6 + bob], [19.8, 6.0 + bob]], P.horn);
+    POLY([[26.4, 6.8 + bob], [27.4, 2.6 + bob], [24.2, 6.0 + bob]], P.horn);
+    POLY([[17.9, 6.4 + bob], [17.2, 4.0 + bob], [19.2, 6.0 + bob]], P.hornD);
+    /* ojos */
+    R(18.6, 9.4 + bob, 1.6, 1.9, P.eye);
+    R(23.8, 9.4 + bob, 1.6, 1.9, P.eye);
+    R(19.0, 9.7 + bob, 0.6, 0.6, P.eyeHi);
+    R(24.2, 9.7 + bob, 0.6, 0.6, P.eyeHi);
+    /* boca */
+    R(20.4, 13.8 + bob, 3.2, 0.6, P.mouth, true);
+    /* aletas delanteras abiertas */
+    POLY([[12, 35], [6 - d, 38], [4 - d, 41.5], [10 - d, 41.5], [14, 38]], P.flip);
+    POLY([[32, 35], [38 + d, 38], [40 + d, 41.5], [34 + d, 41.5], [30, 38]], P.flip);
+    POLY([[11, 36], [7 - d, 38.4], [6 - d, 40], [11 - d, 39]], P.flipL);
+    POLY([[33, 36], [37 + d, 38.4], [38 + d, 40], [33 + d, 39]], P.flipL);
+    if (saddle) {
+      R(16.4, 24.4, 11.2, 3.8, G.blanket, true);
+      R(16.4, 27.4, 11.2, 0.9, G.trim, true);
+      R(16.4, 28.3, 11.2, 0.9, G.blanketDark, true);
+      R(21.4, 30.4, 1.3, 6.4, G.leatherDark, true);
+      R(20.6, 35.6, 2.8, 1.6, G.leather);
+    }
+  } else {
+    const d = frame ? 1 : 0;
+    /* cola asomando abajo */
+    POLY([[19.4, 38.5], [22, 42], [24.6, 38.5]], P.bodyD);
+    /* aletas a los costados */
+    POLY([[12, 32.5], [7, 35.5], [5.5 - d, 40], [12, 40]], P.flip);
+    POLY([[32, 32.5], [37, 35.5], [38.5 + d, 40], [32, 40]], P.flip);
+    /* cuerpo */
+    EL(22, 34.0, 12.0, 7.0, P.body);
+    EL(22, 39.0, 9.0, 1.8, P.bodyD, true);
+    /* caparazón grande visto de espaldas */
+    EL(16.5, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 20.2, 2.4, 1.9, P.shell);
+    EL(27.5, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 29.6, 12.6, 9.2, P.shell);
+    EL(22, 26.0, 10.4, 4.8, P.shellL, true);
+    EL(22, 35.4, 10.0, 3.2, P.shellD, true);
+    R(15.8, 23.4, 1, 11, P.shellD, true);
+    R(22, 20.8, 1, 14, P.shellD, true);
+    R(28.2, 23.4, 1, 11, P.shellD, true);
+    R(11.6, 37.4, 20.8, 1.0, P.rim, true);
+    /* cuello y nuca por delante del caparazón */
+    LN(22, 24, 22, 15 + bob, 3.4, P.body);
+    LN(20.8, 23, 20.8, 16 + bob, 1.1, P.bodyL, true);
+    /* cresta del cuello */
+    R(21.3, 16 + bob, 1.5, 2.0, P.shellD);
+    R(21.3, 20.0, 1.5, 2.0, P.shellD);
+    /* cabeza de espaldas */
+    EL(22, 10.8 + bob, 5.2, 4.4, P.body);
+    EL(22, 9.0 + bob, 3.4, 2.0, P.bodyL, true);
+    POLY([[17.8, 7.2 + bob], [16.8, 3.0 + bob], [20.0, 6.4 + bob]], P.horn);
+    POLY([[26.2, 7.2 + bob], [27.2, 3.0 + bob], [24.0, 6.4 + bob]], P.horn);
+    POLY([[18.2, 6.8 + bob], [17.5, 4.4 + bob], [19.4, 6.4 + bob]], P.hornD);
+    if (saddle) {
+      R(16.4, 25.2, 11.2, 3.8, G.blanket, true);
+      R(16.4, 28.2, 11.2, 0.9, G.trim, true);
+      R(16.4, 29.1, 11.2, 0.9, G.blanketDark, true);
+    }
+  }
+  b.outline(EG_OUTL);
+  return b;
+}
+function drawCuellilargoE(c, step) { egBlitPix(c, egCuellilargoSprite('E', step ? 1 : 0, false, 44)); }
+function drawCuellilargoS(c, step) { egBlitPix(c, egCuellilargoSprite('S', step ? 1 : 0, false, 44)); }
+function drawCuellilargoN(c, step) { egBlitPix(c, egCuellilargoSprite('N', step ? 1 : 0, false, 44)); }
+function drawMountCuellilargoE(c, step) { egBlitPix(c, egCuellilargoSprite('E', step ? 1 : 0, true, 48)); }
+function drawMountCuellilargoS(c, step) { egBlitPix(c, egCuellilargoSprite('S', step ? 1 : 0, true, 48)); }
+function drawMountCuellilargoN(c, step) { egBlitPix(c, egCuellilargoSprite('N', step ? 1 : 0, true, 48)); }
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -20543,9 +21197,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => spiderMountE(c, 0, true), (c) => spiderMountE(c, 1, true)],
     S: [(c) => spiderMountS(c, 0, true), (c) => spiderMountS(c, 1, true)],
     N: [(c) => spiderMountN(c, 0, true), (c) => spiderMountN(c, 1, true)]
+  },
+  mount_cuellilargo: {
+    E: [drawMountCuellilargoE, (c) => drawMountCuellilargoE(c, 1)],
+    S: [drawMountCuellilargoS, (c) => drawMountCuellilargoS(c, 1)],
+    N: [drawMountCuellilargoN, (c) => drawMountCuellilargoN(c, 1)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -20573,6 +21232,7 @@ const FAUNA_PIXEL_DRAWERS = {
   drake: { E: [drawFaunaPixelDrakeE, (c) => drawFaunaPixelDrakeE(c, 1)], S: [drawFaunaPixelDrakeFront, (c) => drawFaunaPixelDrakeFront(c, 1)], N: [drawFaunaPixelDrakeBack, (c) => drawFaunaPixelDrakeBack(c, 1)] },
   dragon: { E: [drawFaunaPixelDragonProfileE, (c) => drawFaunaPixelDragonProfileE(c, 1)], S: [drawFaunaPixelDragonFrontView, (c) => drawFaunaPixelDragonFrontView(c, 1)], N: [drawFaunaPixelDragonBackView, (c) => drawFaunaPixelDragonBackView(c, 1)] },
   dragon_elder: { E: [drawFaunaPixelDragonElderE, (c) => drawFaunaPixelDragonElderE(c, 1)], S: [drawFaunaPixelDragonElderFront, (c) => drawFaunaPixelDragonElderFront(c, 1)], N: [drawFaunaPixelDragonElderBack, (c) => drawFaunaPixelDragonElderBack(c, 1)] },
+  cuellilargo: { E: [drawCuellilargoE, (c) => drawCuellilargoE(c, 1)], S: [drawCuellilargoS, (c) => drawCuellilargoS(c, 1)], N: [drawCuellilargoN, (c) => drawCuellilargoN(c, 1)] },
   minotaur: { E: [drawFaunaPixelMinotaurProfileE, (c) => drawFaunaPixelMinotaurProfileE(c, 1)], S: [drawFaunaPixelMinotaurFrontView, (c) => drawFaunaPixelMinotaurFrontView(c, 1)], N: [drawFaunaPixelMinotaurBackView, (c) => drawFaunaPixelMinotaurBackView(c, 1)] },
   minotaur_king: { E: [drawFaunaPixelMinotaurKingE, (c) => drawFaunaPixelMinotaurKingE(c, 1)], S: [drawFaunaPixelMinotaurKingFront, (c) => drawFaunaPixelMinotaurKingFront(c, 1)], N: [drawFaunaPixelMinotaurKingBack, (c) => drawFaunaPixelMinotaurKingBack(c, 1)] },
 };
@@ -20678,7 +21338,8 @@ function clampFaunaLabelX(ctx, x, text) {
 }
 
 // Sprites de fauna silvestre pixel art
-function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
+// onOpenWater: el bicho está sobre agua abierta (lago, mar); el cardumen y el cuellilargo salvaje se hunden.
+function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWater = false) {
   const u = Math.max(1.5, s / 16);
   const cx = x + s * 0.5;
   const baseY = y + s * 0.78;
@@ -20735,15 +21396,27 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   }
 
   if (animal.species === 'fish') {
-    // El cardumen nuevo nada sobre una onda de agua en lugar de una sombra terrestre.
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.30)';
+    // El cardumen va debajo de la superficie: sprite semitraslúcido, velo de agua encima y la
+    // onda de la superficie por arriba del pez (no una sombra terrestre).
+    ctx.save();
+    ctx.globalAlpha *= 0.74;
+    drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    ctx.restore();
+    // Velo de agua: lo tiñe de azul y lo hunde en la superficie (centrado en el cuerpo del pez).
+    ctx.fillStyle = 'rgba(70, 150, 190, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(0, -u * 0.7, u * 4.4, u * 2.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -u * 6.9, u * 7.8, u * 6.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(226, 244, 255, 0.55)';
-    ctx.lineWidth = Math.max(1, u * 0.28);
+    // Ondas de la superficie, encima del pez.
+    ctx.strokeStyle = 'rgba(226, 244, 255, 0.34)';
+    ctx.lineWidth = Math.max(1, u * 0.22);
     ctx.beginPath();
-    ctx.ellipse(0, -u * 0.7, u * 3.6, u * 1.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -u * 6.9, u * 6.4, u * 4.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226, 244, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, u * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(0, -u * 6.9, u * 3.9, u * 2.7, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else {
     // Sombra (los sprites nuevos tienen una silueta más ancha y apoyan sobre una base acorde).
@@ -20773,7 +21446,35 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     }
     // Dragón volando: el sprite sube respecto de su sombra (el ala ya está desplegada en el dibujo).
     if (animal.flying) ctx.translate(0, -u * 2.6);
-    drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    if (animal.species === 'cuellilargo' && onOpenWater) {
+      // El cuellilargo salvaje también nada: la parte baja (aletas y panza) queda bajo el agua.
+      const waterY = -s * 0.25;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-s * 1.6, -s * 2.6, s * 3.2, waterY + s * 2.6);
+      ctx.clip();
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-s * 1.6, waterY, s * 3.2, s * 1.9);
+      ctx.clip();
+      ctx.globalAlpha *= 0.32;
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(0, waterY, s * 0.42, s * 0.085, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+      ctx.lineWidth = Math.max(1, s * 0.028);
+      ctx.stroke();
+      ctx.restore();
+    } else if (animal.species !== 'fish') {
+      // El cardumen ya se dibujó arriba, semitraslúcido y con el agua por encima.
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    }
   } else {
     switch (animal.species) {
       case 'deer':
@@ -22538,6 +23239,277 @@ function drawIslandDen(ctx, x, y, s, part = 'c', nb = null) {
   ctx.moveTo(cx - u * 1.5, baseY - u * 8.8); ctx.lineTo(cx - u * 2.6, baseY - u * 5.4); ctx.lineTo(cx - u * 1.3, baseY - u * 6.4);
   ctx.moveTo(cx + u * 1.5, baseY - u * 8.8); ctx.lineTo(cx + u * 2.4, baseY - u * 6.0);
   ctx.stroke();
+  ctx.restore();
+}
+/* ─────────────────────── LAGUNA ARTIFICIAL (fase 7) ───────────────────────
+ * Estanque de 4×4 tiles cavado en el claro de la isla, con orilla de arena y
+ * juncos y el centro de agua azul verdosa. Las 16 partes:
+ *     tl  t1  t2  tr
+ *     l1  w1  w2  r1
+ *     l2  w3  w4  r2
+ *     bl  b1  b2  br
+ * Las de borde (tl..br) llevan la orilla de arena, guijarros y juncos; las del
+ * centro (w1..w4) son agua con ondas y nenúfares. En 'b2' hay un muellecito de
+ * madera y en 'b1' una batenagua amarrada. Cada parte se dibuja sola en su tile,
+ * así que el agua y la orilla encajan solas entre vecinas.
+ */
+const LAG_PAL = {
+  deep: '#1c5580', mid: '#2a7fae', light: '#3f9bc6', shallow: '#69bcdc', foam: '#dbf3ff',
+  wave: '#8fd0ea', waveD: '#236d97',
+  sand: '#cdb583', sandL: '#e6d5a6', sandD: '#a48b5b', earth: '#6d5a38', earthD: '#4a3c25',
+  reed: '#4e7d33', reedL: '#7baa49', reedD: '#345a24', cattail: '#6b4423',
+  stone: '#a9a79d', stoneD: '#77756c', stoneL: '#cfcdc2',
+  wood: '#8b5a2b', woodL: '#b07a42', woodD: '#5b3a1c', woodDD: '#3b2410',
+  pad: '#3f8f4a', padL: '#63b062', padD: '#2c6b37', bloom: '#f5b7cf', bloomC: '#fde68a',
+  hull: '#7a4f27', hullD: '#4e2f14', hullL: '#a9713c'
+};
+const LAG_PARTS = ['tl', 't1', 't2', 'tr', 'l1', 'w1', 'w2', 'r1', 'l2', 'w3', 'w4', 'r2', 'bl', 'b1', 'b2', 'br'];
+function lagHash(a, b) {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function lagWaterPath(ctx, x, y, s, u, dx, dy) {
+  const L = dx === 0 ? u * 5 : 0, R = dx === 3 ? u * 5 : 0;
+  const T = dy === 0 ? u * 5 : 0, B = dy === 3 ? u * 5 : 0;
+  const rr = u * 3.4;
+  const cTL = dx === 0 && dy === 0, cTR = dx === 3 && dy === 0;
+  const cBL = dx === 0 && dy === 3, cBR = dx === 3 && dy === 3;
+  const x0 = x + L, x1 = x + s - R, y0 = y + T, y1 = y + s - B;
+  ctx.beginPath();
+  ctx.moveTo(x0 + (cTL ? rr : 0), y0);
+  ctx.lineTo(x1 - (cTR ? rr : 0), y0);
+  if (cTR) ctx.quadraticCurveTo(x1, y0, x1, y0 + rr);
+  ctx.lineTo(x1, y1 - (cBR ? rr : 0));
+  if (cBR) ctx.quadraticCurveTo(x1, y1, x1 - rr, y1);
+  ctx.lineTo(x0 + (cBL ? rr : 0), y1);
+  if (cBL) ctx.quadraticCurveTo(x0, y1, x0, y1 - rr);
+  ctx.lineTo(x0, y0 + (cTL ? rr : 0));
+  if (cTL) ctx.quadraticCurveTo(x0, y0, x0 + rr, y0);
+  ctx.closePath();
+}
+function lagReeds(ctx, bx, by, u, n, seed) {
+  for (let i = 0; i < n; i++) {
+    const h1 = lagHash(seed + i, 3), h2 = lagHash(seed + i, 7);
+    const px = bx + (i - (n - 1) / 2) * u * 1.15 + (h1 - 0.5) * u * 0.5;
+    const hh = u * (4.2 + h1 * 2.6);
+    const lean = (h2 - 0.5) * u * 1.1;
+    ctx.fillStyle = i % 2 ? LAG_PAL.reed : LAG_PAL.reedL;
+    // hoja: dos tramos finos inclinados
+    ctx.fillRect(Math.round(px), Math.round(by - hh * 0.55), Math.max(1, Math.round(u * 0.55)), Math.round(hh * 0.55));
+    ctx.fillRect(Math.round(px + lean * 0.45), Math.round(by - hh), Math.max(1, Math.round(u * 0.55)), Math.round(hh * 0.55));
+    if (i % 2 === 0) {
+      // espiga de totora
+      ctx.fillStyle = LAG_PAL.cattail;
+      ctx.fillRect(Math.round(px + lean * 0.7), Math.round(by - hh - u * 0.9), Math.max(1, Math.round(u * 0.85)), Math.max(1, Math.round(u * 1.7)));
+      ctx.fillStyle = LAG_PAL.reedD;
+      ctx.fillRect(Math.round(px + lean * 0.7), Math.round(by - hh - u * 0.15), Math.max(1, Math.round(u * 0.85)), Math.max(1, Math.round(u * 0.4)));
+    }
+  }
+}
+function lagPebbles(ctx, bx, by, u, seed) {
+  for (let i = 0; i < 3; i++) {
+    const h1 = lagHash(seed + i, 11), h2 = lagHash(seed + i, 13);
+    const px = bx + (h1 - 0.5) * u * 2.2, py = by + (h2 - 0.5) * u * 0.9;
+    const w = u * (0.9 + h1 * 0.8), h = u * (0.6 + h2 * 0.4);
+    ctx.fillStyle = i === 0 ? LAG_PAL.stoneL : i === 1 ? LAG_PAL.stone : LAG_PAL.stoneD;
+    ctx.beginPath();
+    ctx.ellipse(px, py, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function lagLily(ctx, cx, cy, u, withBloom) {
+  ctx.fillStyle = LAG_PAL.padD;
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.2, cy + u * 0.25, u * 1.45, u * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.pad;
+  ctx.beginPath(); ctx.ellipse(cx, cy, u * 1.4, u * 0.85, 0, 0.5, Math.PI * 2 - 0.1); ctx.fill();
+  ctx.fillStyle = LAG_PAL.padL;
+  ctx.beginPath(); ctx.ellipse(cx - u * 0.35, cy - u * 0.25, u * 0.6, u * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  if (withBloom) {
+    ctx.fillStyle = LAG_PAL.bloom;
+    ctx.beginPath(); ctx.ellipse(cx + u * 0.15, cy - u * 0.35, u * 0.55, u * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = LAG_PAL.bloomC;
+    ctx.fillRect(Math.round(cx + u * 0.05), Math.round(cy - u * 0.5), Math.max(1, Math.round(u * 0.45)), Math.max(1, Math.round(u * 0.35)));
+  }
+}
+function lagDock(ctx, x, y, s, u) {
+  // Muellecito de tablas que sale de la orilla sur hacia el agua (parte 'b2').
+  const dx0 = x + u * 5.2, dy0 = y + u * 0.8, dw = u * 5.8, dh = u * 9.4;
+  // sombra en el agua
+  ctx.fillStyle = 'rgba(10,40,62,.35)';
+  ctx.fillRect(Math.round(dx0 + u * 0.7), Math.round(dy0 + u * 0.9), Math.round(dw), Math.round(dh));
+  // postes
+  for (const px of [dx0 + u * 0.5, dx0 + dw - u * 0.9]) {
+    ctx.fillStyle = LAG_PAL.woodDD;
+    ctx.fillRect(Math.round(px - u * 0.25), Math.round(dy0 - u * 0.4), Math.round(u * 1.5), Math.round(u * 1.6));
+    ctx.fillStyle = LAG_PAL.woodD;
+    ctx.fillRect(Math.round(px), Math.round(dy0 - u * 0.2), Math.round(u * 0.9), Math.round(u * 1.2));
+  }
+  // tablas horizontales
+  const planks = 6, ph = dh / planks;
+  for (let i = 0; i < planks; i++) {
+    const py = dy0 + i * ph;
+    ctx.fillStyle = LAG_PAL.woodD;
+    ctx.fillRect(Math.round(dx0 - u * 0.35), Math.round(py - u * 0.25), Math.round(dw + u * 0.7), Math.round(ph + u * 0.35));
+    ctx.fillStyle = i % 2 ? LAG_PAL.wood : LAG_PAL.woodL;
+    ctx.fillRect(Math.round(dx0), Math.round(py), Math.round(dw), Math.round(ph - u * 0.45));
+    ctx.fillStyle = LAG_PAL.woodL;
+    ctx.fillRect(Math.round(dx0 + u * 0.3), Math.round(py + u * 0.1), Math.round(dw - u * 0.6), Math.max(1, Math.round(u * 0.35)));
+  }
+  // cuerda enrollada en un poste
+  ctx.fillStyle = '#d9c38c';
+  ctx.beginPath(); ctx.ellipse(dx0 + dw - u * 0.15, dy0 + u * 0.5, u * 0.75, u * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#a98d55';
+  ctx.beginPath(); ctx.ellipse(dx0 + dw - u * 0.15, dy0 + u * 0.5, u * 0.4, u * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+}
+function lagBoat(ctx, x, y, s, u) {
+  // Batenagua amarrada junto al muelle (parte 'b1'): casco de madera visto de arriba.
+  const cx = x + u * 9.2, cy = y + u * 5.6;
+  ctx.fillStyle = 'rgba(10,40,62,.30)';
+  ctx.beginPath(); ctx.ellipse(cx + u * 0.35, cy + u * 0.45, u * 3.6, u * 2.0, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hullD;
+  ctx.beginPath(); ctx.ellipse(cx, cy, u * 3.5, u * 1.9, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hull;
+  ctx.beginPath(); ctx.ellipse(cx, cy - u * 0.15, u * 3.0, u * 1.5, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = LAG_PAL.hullL;
+  ctx.beginPath(); ctx.ellipse(cx - u * 0.2, cy - u * 0.45, u * 2.3, u * 0.75, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3d2a12';
+  ctx.beginPath(); ctx.ellipse(cx, cy - u * 0.05, u * 2.1, u * 0.95, -0.25, 0, Math.PI * 2); ctx.fill();
+  // banco
+  ctx.fillStyle = LAG_PAL.woodL;
+  ctx.fillRect(Math.round(cx - u * 1.7), Math.round(cy - u * 0.5), Math.round(u * 3.4), Math.max(1, Math.round(u * 0.7)));
+  // remo
+  ctx.fillStyle = '#c9a86a';
+  ctx.fillRect(Math.round(cx + u * 0.4), Math.round(cy - u * 2.0), Math.max(1, Math.round(u * 0.5)), Math.round(u * 3.6));
+  ctx.fillStyle = '#e2c98f';
+  ctx.fillRect(Math.round(cx + u * 0.15), Math.round(cy - u * 2.7), Math.max(1, Math.round(u * 1.0)), Math.round(u * 1.2));
+}
+function drawIslandLaguna(ctx, x, y, s, part = 'w4', nb = null) {
+  const u = iaUnit(s);
+  let idx = LAG_PARTS.indexOf(part);
+  if (idx < 0) idx = LAG_PARTS.indexOf('w4');
+  const dx = idx % 4, dy = Math.floor(idx / 4);
+  const P = LAG_PAL;
+  const isBorder = dx === 0 || dx === 3 || dy === 0 || dy === 3;
+  ctx.save();
+  // 1) Orilla de arena en las partes de borde (toda la parte; el agua la tapa adentro)
+  if (isBorder) {
+    ctx.fillStyle = P.sand;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.ceil(s));
+    // sombra de tierra en el borde exterior y luz en el labio interior
+    if (dy === 0) {
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x), Math.round(y + u * 1.1), Math.ceil(s), Math.max(1, Math.round(u * 0.7)));
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x), Math.round(y + u * 2.2), Math.ceil(s), Math.max(1, Math.round(u * 0.55)));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.max(1, Math.round(u * 1.1)));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.max(1, Math.round(u * 0.45)));
+    }
+    if (dy === 3) {
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x), Math.round(y + s - u * 5), Math.ceil(s), Math.max(1, Math.round(u * 0.6)));
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x), Math.round(y + s - u * 1.7), Math.ceil(s), Math.max(1, Math.round(u * 0.6)));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y + s - u * 1.1), Math.ceil(s), Math.max(1, Math.round(u * 1.1)));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y + s - u * 0.45), Math.ceil(s), Math.max(1, Math.round(u * 0.45)));
+    }
+    if (dx === 0) {
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x + u * 1.1), Math.round(y), Math.max(1, Math.round(u * 0.7)), Math.ceil(s));
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x + u * 2.2), Math.round(y), Math.max(1, Math.round(u * 0.55)), Math.ceil(s));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(u * 1.1)), Math.ceil(s));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.ceil(s));
+    }
+    if (dx === 3) {
+      ctx.fillStyle = P.sandL; ctx.fillRect(Math.round(x + s - u * 5), Math.round(y), Math.max(1, Math.round(u * 0.6)), Math.ceil(s));
+      ctx.fillStyle = P.sandD; ctx.fillRect(Math.round(x + s - u * 1.7), Math.round(y), Math.max(1, Math.round(u * 0.6)), Math.ceil(s));
+      ctx.fillStyle = P.earth; ctx.fillRect(Math.round(x + s - u * 1.1), Math.round(y), Math.max(1, Math.round(u * 1.1)), Math.ceil(s));
+      ctx.fillStyle = P.earthD; ctx.fillRect(Math.round(x + s - u * 0.45), Math.round(y), Math.max(1, Math.round(u * 0.45)), Math.ceil(s));
+    }
+  }
+  // 2) Agua
+  lagWaterPath(ctx, x, y, s, u, dx, dy);
+  ctx.fillStyle = P.mid;
+  ctx.fill();
+  ctx.save();
+  lagWaterPath(ctx, x, y, s, u, dx, dy);
+  ctx.clip();
+  // fondo más profundo en el centro del estanque
+  // Degradado radial desde el centro del estanque (la esquina que comparten w1..w4),
+  // aplicado a todo el agua y recortado por la forma del agua: la profundidad queda
+  // como un óvalo suave, sin bloques ni costuras entre tiles.
+  {
+    // centro del estanque (esquina compartida por w1..w4), relativo a este tile
+    const cx = x + (2 - dx) * s, cy = y + (2 - dy) * s;
+    const g = ctx.createRadialGradient(cx, cy, u * 1.2, cx, cy, s * 1.52);
+    g.addColorStop(0, 'rgba(14,54,90,0.40)');
+    g.addColorStop(0.5, 'rgba(18,62,100,0.20)');
+    g.addColorStop(1, 'rgba(20,66,102,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(s), Math.ceil(s));
+  }
+  // orilla poco profunda (banda clara pegada a la arena). Solo en los lados que dan a la
+  // orilla: así el agua de los tiles interiores queda continua, sin costuras de grilla.
+  const band = u * 5.4;
+  ctx.beginPath();
+  if (dx === 0) ctx.rect(x, y, band, s);
+  if (dx === 3) ctx.rect(x + s - band, y, band, s);
+  if (dy === 0) ctx.rect(x, y, s, band);
+  if (dy === 3) ctx.rect(x, y + s - band, s, band);
+  if (isBorder) {
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = P.shallow;
+    ctx.lineWidth = Math.max(3, u * 8.4);
+    lagWaterPath(ctx, x, y, s, u, dx, dy);
+    ctx.stroke();
+    ctx.strokeStyle = P.foam;
+    ctx.lineWidth = Math.max(1, u * 0.9);
+    lagWaterPath(ctx, x, y, s, u, dx, dy);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // ondas y brillos
+  for (let i = 0; i < 4; i++) {
+    const h1 = lagHash(idx + 1, i * 3 + 1), h2 = lagHash(idx + 5, i * 5 + 2);
+    const wx = x + (u * 1.6 + h1 * u * 11.5), wy = y + (u * 1.6 + h2 * u * 11.5);
+    const ww = u * (1.8 + h1 * 1.8);
+    ctx.fillStyle = i % 2 ? P.wave : P.waveD;
+    ctx.fillRect(Math.round(wx), Math.round(wy), Math.round(ww), Math.max(1, Math.round(u * 0.5)));
+    if (i % 2 === 0) {
+      ctx.fillStyle = P.foam;
+      ctx.fillRect(Math.round(wx + ww * 0.35), Math.round(wy - u * 0.45), Math.round(ww * 0.5), Math.max(1, Math.round(u * 0.35)));
+    }
+  }
+  ctx.restore();
+  // 3) Detalles de orilla (afuera del agua): guijarros y juncos
+  if (isBorder) {
+    if (dy === 0) {
+      lagPebbles(ctx, x + s * 0.30, y + u * 3.4, u, idx * 7 + 1);
+      lagPebbles(ctx, x + s * 0.72, y + u * 3.6, u, idx * 7 + 2);
+      if (dx === 1 || dx === 2) lagReeds(ctx, x + s * (dx === 1 ? 0.72 : 0.26), y + u * 4.9, u, 4, idx * 11 + 3);
+      if (dx === 0) lagReeds(ctx, x + u * 6.4, y + u * 6.0, u, 4, idx * 11 + 4);
+      if (dx === 3) lagReeds(ctx, x + s - u * 6.0, y + u * 6.0, u, 4, idx * 11 + 5);
+    }
+    if (dy === 3) {
+      lagPebbles(ctx, x + s * 0.26, y + s - u * 3.2, u, idx * 7 + 6);
+      lagPebbles(ctx, x + s * 0.74, y + s - u * 3.4, u, idx * 7 + 7);
+      if (dx === 0) lagReeds(ctx, x + u * 6.2, y + s - u * 4.2, u, 3, idx * 11 + 8);
+      if (dx === 3) lagReeds(ctx, x + s - u * 6.0, y + s - u * 4.2, u, 3, idx * 11 + 9);
+    }
+    if (dx === 0 && dy === 1) { lagPebbles(ctx, x + u * 3.0, y + s * 0.35, u, idx * 7 + 10); lagReeds(ctx, x + u * 3.2, y + s * 0.86, u, 3, idx * 11 + 11); }
+    if (dx === 0 && dy === 2) { lagReeds(ctx, x + u * 3.2, y + s * 0.30, u, 3, idx * 11 + 12); lagPebbles(ctx, x + u * 3.0, y + s * 0.74, u, idx * 7 + 13); }
+    if (dx === 3 && dy === 1) { lagPebbles(ctx, x + s - u * 3.0, y + s * 0.40, u, idx * 7 + 14); lagReeds(ctx, x + s - u * 3.2, y + s * 0.88, u, 3, idx * 11 + 15); }
+    if (dx === 3 && dy === 2) { lagReeds(ctx, x + s - u * 3.2, y + s * 0.32, u, 3, idx * 11 + 16); lagPebbles(ctx, x + s - u * 3.0, y + s * 0.72, u, idx * 7 + 17); }
+  }
+  // 4) Vida en el agua: nenúfares y el muellecito con su bote
+  if (part === 'w1') {
+    lagLily(ctx, x + u * 4.2, y + u * 5.0, u, true);
+    lagLily(ctx, x + u * 10.6, y + u * 10.8, u, false);
+  } else if (part === 'w2') {
+    lagLily(ctx, x + u * 11.2, y + u * 4.2, u, false);
+    lagLily(ctx, x + u * 4.6, y + u * 11.4, u, true);
+  } else if (part === 'w3') {
+    lagLily(ctx, x + u * 9.6, y + u * 11.0, u, false);
+  } else if (part === 'w4') {
+    lagLily(ctx, x + u * 3.4, y + u * 11.8, u, false);
+  }
+  if (part === 'b2') lagDock(ctx, x, y, s, u);
+  if (part === 'b1') lagBoat(ctx, x, y, s, u);
   ctx.restore();
 }
 
@@ -25756,6 +26728,10 @@ function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, tempC = 10)
   if (prop.indexOf('island_den_') === 0) {
     drawIslandDen(ctx, x, y, s, prop.slice('island_den_'.length), nb);
     return;
+  }
+  if (prop.indexOf('island_laguna_') === 0) {
+    drawIslandLaguna(ctx, x, y, s, prop.slice('island_laguna_'.length), nb);
+    return true;
   }
   if (prop.indexOf('island_corral_') === 0) {
     drawIslandCorral(ctx, x, y, s, prop.slice('island_corral_'.length), nb);
@@ -31312,7 +32288,74 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo' };
+// Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
+// central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
+// agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
+const LAGUNA_MOUNT_SPOTS = [
+  { x: -0.52, y: -0.42, dir: 'E' },
+  { x: 0.56, y: -0.30, dir: 'W' },
+  { x: 0.04, y: 0.56, dir: 'S' }
+];
+const LAGUNA_HATCH_SPOTS = [
+  { x: -0.58, y: 0.46, dir: 'E' },
+  { x: 0.62, y: 0.38, dir: 'W' },
+  { x: 0.00, y: -0.58, dir: 'S' }
+];
+// Cuellilargos nadando en la laguna: flotan con un vaivén suave (sube y baja unos
+// píxeles y alterna el fotograma de aletas) para que se note que están en el agua.
+function drawLagunaMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
+  if (!Array.isArray(kinds) || !kinds.length) return;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  for (let i = 0; i < kinds.length && i < LAGUNA_MOUNT_SPOTS.length; i++) {
+    const spec = MOUNT_SPECS[kinds[i]];
+    if (!spec) continue;
+    const sp = LAGUNA_MOUNT_SPOTS[i];
+    const seed = ((i * 43 + 19) % 100) / 100;
+    let frame = 0, bob = 0;
+    if (!reduceMotion) {
+      bob = Math.sin(now * 1.5 + seed * 6.28) * tileSize * 0.022;
+      if ((now + seed * 9) % (3.6 + seed * 1.4) < 0.6) frame = 1;
+    }
+    ctx.save();
+    ctx.translate(baseX + sp.x * tileSize, baseY + sp.y * tileSize + bob);
+    const sz = tileSize * 0.78;
+    if (spec.swims) {
+      // Igual que cuando se lo monta: en el agua lleva la panza y las aletas hundidas
+      // por debajo de la línea de flotación, con el velo de agua por encima.
+      const waterY = -sz * 0.34;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-sz * 1.6, -sz * 2.6, sz * 3.2, waterY + sz * 2.6);
+      ctx.clip();
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-sz * 1.6, waterY, sz * 3.2, sz * 1.9);
+      ctx.clip();
+      ctx.globalAlpha = 0.32;
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(0, waterY, sz * 0.44, sz * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+      ctx.lineWidth = Math.max(1, sz * 0.028);
+      ctx.stroke();
+    } else {
+      // Onditas bajo la montura para asentarla en el agua.
+      ctx.fillStyle = 'rgba(224,242,254,0.45)';
+      const rw = tileSize * 0.34, rh = tileSize * 0.07;
+      ctx.beginPath();
+      ctx.ellipse(0, tileSize * 0.02, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawMountSprite(ctx, spec.sprite, sz, sp.dir, frame);
+    }
+    ctx.restore();
+  }
+}
 function drawDenMountsAt(ctx, baseX, baseY, tileSize, kinds, reduceMotion) {
   if (!Array.isArray(kinds) || !kinds.length) return;
   const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
@@ -31357,7 +32400,7 @@ function drawHabitatHatchlingsAt(ctx, baseX, baseY, tileSize, hatch, spots, redu
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
  * encima, sin sombra ni nombre propios para no tapar la montura.
  */
-function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance) {
+function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance, onTownTile = false) {
   if (!isRidingMount(state)) {
     drawCharacterAppearance(ctx, cx, cy, tileSize, state.player, tile, isNight, activeAppearance);
     return;
@@ -31368,11 +32411,64 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
   const animMs = p.moveAnimMs || 150;
   const moving = typeof p.moveAnimStart === 'number' && now - p.moveAnimStart >= 0 && now - p.moveAnimStart < animMs;
   const frame = moving ? (Number(p.steps) || 0) % 2 : 0;
-  const baseY = cy + tileSize * 0.20;
+  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
+  // El cuellilargo manso nada en cualquier agua: vaivén suave y ondas alrededor.
+  // Sobre muelles o pisos de pueblo (aunque abajo haya mar) no está nadando.
+  const swimming = Boolean(spec.swims) && isOpenWaterTile(tile) && !onTownTile;
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bob = swimming && !reduceMotion ? Math.sin(now / 320) * tileSize * 0.022 : 0;
+  const baseY = cy + tileSize * 0.20 + bob;
+  const mountSize = tileSize * 1.08;
+  // Línea de flotación: en el agua el cuerpo se hunde hasta acá (aletas y panza quedan abajo).
+  const waterY = -tileSize * 0.34;
   ctx.save();
   ctx.translate(cx, baseY);
-  const spec = MOUNT_SPECS[mount.kind] || MOUNT_SPECS.horse;
-  drawMountSprite(ctx, spec.sprite, tileSize * 1.08, p.dir || 'S', frame);
+  if (swimming) {
+    // Ondas que se abren desde el cuerpo (dos anillos que crecen y se desvanecen).
+    const t = reduceMotion ? 0.35 : ((now % 1300) / 1300);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+    ctx.lineWidth = Math.max(1.2, tileSize * 0.035);
+    for (let i = 0; i < 2; i++) {
+      const k = (t + i * 0.5) % 1;
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0, waterY * 0.35, tileSize * (0.20 + k * 0.30), tileSize * (0.06 + k * 0.10), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (swimming) {
+    // Mitad de abajo hundida: se recorta en la línea del agua y se dibuja semitraslúcida, así
+    // se leen las aletas y la panza por debajo de la superficie en vez de flotar arriba.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-tileSize * 1.5, -tileSize * 2.4, tileSize * 3, waterY + tileSize * 2.4);
+    ctx.clip();
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-tileSize * 1.5, waterY, tileSize * 3, tileSize * 1.6);
+    ctx.clip();
+    ctx.globalAlpha = 0.32;
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+    ctx.restore();
+    // Velo y brillo de la superficie justo donde corta el cuerpo.
+    ctx.save();
+    ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(0, waterY, tileSize * 0.44, tileSize * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+    ctx.lineWidth = Math.max(1, tileSize * 0.028);
+    ctx.beginPath();
+    ctx.ellipse(0, waterY, tileSize * 0.44, tileSize * 0.09, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
+  }
   ctx.restore();
   // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
   // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
@@ -32289,7 +33385,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
             drawTownProp(ctx, screenX, screenY, tileSize, tTile.prop, tx, ty,
               [qProp(tx, ty - 1), qProp(tx, ty + 1), qProp(tx + 1, ty), qProp(tx - 1, ty)],
               tile.tempC);
-          } else if (tTile.prop.indexOf('island_corral_') === 0 || tTile.prop.indexOf('island_den_') === 0) {
+          } else if (tTile.prop.indexOf('island_corral_') === 0 || tTile.prop.indexOf('island_den_') === 0 || tTile.prop.indexOf('island_laguna_') === 0) {
             const qProp = (nx, ny) => {
               const z = townLayout.tiles.get(`${nx},${ny}`);
               return z ? z.prop : null;
@@ -32316,6 +33412,12 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         }
         if (tTile.islandDenHatch && tTile.islandDenHatch.length) {
           drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandDenHatch, DEN_HATCH_SPOTS, reduceMotion);
+        }
+        if (tTile.islandLagunaMounts && tTile.islandLagunaMounts.length) {
+          drawLagunaMountsAt(ctx, screenX, screenY, tileSize, tTile.islandLagunaMounts, reduceMotion);
+        }
+        if (tTile.islandLagunaHatch && tTile.islandLagunaHatch.length) {
+          drawHabitatHatchlingsAt(ctx, screenX, screenY, tileSize, tTile.islandLagunaHatch, LAGUNA_HATCH_SPOTS, reduceMotion);
         }
         if (tTile.npc) {
           drawTownNpc(
@@ -32360,7 +33462,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
 
       if (!playerDrawn && tx === Math.round(px) && ty === Math.round(py)) {
         const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, tile, state, isNight, activeAppearance, !!tTile);
         playerDrawn = true;
       }
       // Montura que espera afuera (comprada, capturada o llamada): se dibuja en su tile,
@@ -32454,7 +33556,8 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
   if (!playerDrawn) {
     const centerTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
     const activeAppearance = spritePreviewVariant || state.player.appearance || 'base';
-    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance);
+    const centerTown = layout && layout.tiles ? layout.tiles.get(`${state.player.x},${state.player.y}`) : null;
+    drawPlayerSprite(ctx, w / 2, h / 2, tileSize, centerTile, state, isNight, activeAppearance, !!centerTown);
   }
 
   const interpPos = (ent, currX, currY, prevX, prevY) => {
@@ -32503,7 +33606,15 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
         ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
       }
     }
-    drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget);
+    // ¿Está sobre agua abierta? (el cardumen y el cuellilargo salvaje se dibujan hundidos)
+    let faunaOnWater = false;
+    if (a.species === 'fish' || a.species === 'cuellilargo') {
+      const gcol = Math.round(ap.x) - startTx + 1;
+      const grow = Math.round(ap.y) - startTy + 1;
+      const gTile = grid[grow] && grid[grow][gcol];
+      faunaOnWater = isOpenWaterTile(gTile);
+    }
+    drawFaunaSprite(ctx, sx, sy, tileSize, a, isTarget, faunaOnWater);
   }
 
   // 2a. Barco mercante atracado en el muelle del pueblo (tiles 'V')
@@ -32539,7 +33650,7 @@ function renderLocalSector(canvas, ctx, state, minimapCanvas) {
       const qb = lorienTreeBox(q.sx, q.sy, tileSize, q.t);
       if (playerDrawn && q.t.key !== 'bush' && qb.Y <= lorPb.y1 &&
           lorienBoxesOverlap({ x0: qb.x0, x1: qb.x1, y0: qb.y0, y1: qb.Y }, lorPb)) {
-        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance);
+        drawPlayerSprite(ctx, w / 2, h / 2, tileSize, q.tile, state, isNight, activeAppearance, !!(layout && layout.tiles && layout.tiles.get(`${state.player.x},${state.player.y}`)));
       }
     }
   }
@@ -32881,6 +33992,10 @@ function renderMinimap(minimapCanvas, state, townLayout = null) {
         } else if (tTile.islandDen) {
           if (tTile.islandDen === 'c') { r = 104; g = 84; b = 132; }
           else { r = 74; g = 64; b = 96; }
+        } else if (tTile.islandLaguna) {
+          const wtr = 'w1w2w3w4'.indexOf(tTile.islandLaguna) >= 0;
+          if (wtr) { r = 56; g = 132; b = 196; }
+          else { r = 196; g = 178; b = 128; }
         } else if (tTile.prop === 'island_fire') {
           r = 249; g = 115; b = 22;
         } else if (tTile.prop === 'island_chest') {
@@ -33315,7 +34430,17 @@ function sailToRoute(route) {
   state.inventory.gold -= route.cost;
   advanceWorldMinutesWithFactions(route.hours * 60);
 
-  const landing = findSafeLandingNear(route.lat, route.lon);
+  // Rutas de expedición (lagos del noreste): desembarcan en una orilla fija,
+  // con el muelle y el velero anclado entrando al agua del lago.
+  const landing = route.inland
+    ? {
+        lat: route.lat,
+        lon: route.lon,
+        biome: (sampleLocalTile(route.lat, route.lon) || {}).biome || 'Lagos del Noreste',
+        oceanDx: route.oceanDx ?? 0,
+        oceanDy: route.oceanDy ?? -1
+      }
+    : findSafeLandingNear(route.lat, route.lon);
   state.anchoredShip = {
     routeId: route.id,
     routeName: route.name,
@@ -33324,7 +34449,8 @@ function sailToRoute(route) {
     oceanDx: landing.oceanDx,
     oceanDy: landing.oceanDy,
     cost: route.cost,
-    hours: route.hours
+    hours: route.hours,
+    inland: Boolean(route.inland)
   };
   sendMountBackToStable();
   state.localOrigin = { lat: landing.lat, lon: landing.lon };
@@ -33366,6 +34492,9 @@ function sailToRoute(route) {
   spawnFloatingText(`⛵ ${route.name}`, '#38bdf8');
   addLog(msg, 'info');
   showToast(msg);
+  if (route.inland) {
+    addLog('💧 Los cuellilargos viven en este lago: herí uno con un arma a distancia (arco o báculo) desde la orilla y, cuando quede agotado, usá el lazo de cuero (✋) para domarlo. En la orilla hay juncos y agua dulce para pescar.', 'info');
+  }
   return { ok: true, msg, closeModal: true };
 }
 
@@ -34048,6 +35177,34 @@ function exitLocalMode() {
   render();
 }
 
+/* ¿El jugador está sobre agua abierta (mar, océano o lago interior)? Solo se llega
+   ahí nadando con el cuellilargo manso. */
+function playerOnOpenWater() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
+  if (!isOpenWaterTile(sampleLocalTile(state.player.coord.lat, state.player.coord.lon))) return false;
+  // Sobre un muelle, un barco anclado o cualquier piso de pueblo no está "en el agua".
+  const layout = getActiveLayout();
+  const tt = layout && layout.tiles ? layout.tiles.get(`${state.player.x},${state.player.y}`) : null;
+  if (tt && tt.walkable) return false;
+  const pier = getAnchoredPierTiles(state.anchoredShip, state.localOrigin);
+  if (pier && pier.tiles.has(`${state.player.x},${state.player.y}`)) return false;
+  return true;
+}
+/* ¿Está montando una montura que nada (el cuellilargo manso)? */
+function isRidingSwimMount() {
+  if (!isRidingMount(state)) return false;
+  const m = getActiveMount(state);
+  return Boolean(m && isSwimMount(m));
+}
+/* Aviso cuando se intenta desmontar, guardar o cambiar de montura en medio del agua. */
+function warnCannotLeaveWater() {
+  const msg = 'Estás en el agua: no podés desmontar ni guardar la montura acá. Nadá hasta la orilla con el cuellilargo.';
+  spawnFloatingText('🌊 Nadá hasta la orilla', '#38bdf8');
+  addLog(msg, 'warn');
+  showToast('🌊 Nadá hasta la orilla para desmontar');
+  return msg;
+}
+
 function movePlayer(dx, dy, dir, silent = false) {
   if (state.viewMode !== 'local') return false;
   state.player.dir = dir;
@@ -34129,6 +35286,16 @@ function movePlayer(dx, dy, dir, silent = false) {
         status: 'Paso firme'
       };
     }
+  } else if (isRidingSwimMount() && isOpenWaterTile(nextTile)) {
+    // El cuellilargo manso nada en cualquier agua: lagos y mar abierto (no hace falta
+    // balsa ni barco). En tierra sigue con las reglas de siempre.
+    step = {
+      allowed: true,
+      cost: 0,
+      zLevel: 7,
+      slopeLabel: nextTile.isLake ? 'Lago (nadando)' : 'Mar abierto (nadando)',
+      status: 'Nadando con el cuellilargo manso'
+    };
   } else {
     const effectiveCurr = (currTownTile && currTownTile.walkable) ? { ...currTile, walkable: true } : currTile;
     step = evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina);
@@ -34154,7 +35321,9 @@ function movePlayer(dx, dy, dir, silent = false) {
   state.player.renderFromX = state.player.x;
   state.player.renderFromY = state.player.y;
   state.player.moveAnimStart = performance.now();
-  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state));
+  // Velocidad de animación: nadando (agua abierta de verdad) ×1.90, en tierra ×0.85 si es nadadora.
+  const nextIsOpenWater = isOpenWaterTile(nextTile) && !nextTownTile && !nextPierTile;
+  state.player.moveAnimMs = Math.round(150 * getMountSpeedMult(state, nextIsOpenWater));
   state.player.x = nx;
   state.player.y = ny;
   if (nextTownTile && nextTownTile.prop === 'stair_down') {
@@ -35713,7 +36882,7 @@ function openNpcModal(npc, feedback = null) {
           active.where = 'ridden';
           active.tx = state.player.x;
           active.ty = state.player.y;
-          const f = getMountSpeedFactor(state);
+          const f = getMountSpeedFactor(state, playerOnOpenWater());
           spawnFloatingText(`🐎 ×${f.toFixed(2)}`, '#fbbf24');
           showToast(`🐎 Montado: ${active.name} · ×${f.toFixed(2)}`);
           addLog(`Montaste a ${active.name}: velocidad ×${f.toFixed(2)}.`, 'info');
@@ -35724,11 +36893,11 @@ function openNpcModal(npc, feedback = null) {
           return { ok: true, msg: `Montaste a ${active.name}.`, closeModal: true };
         }
       }] : []),
-      ...(active ? [{ label: `🏠 Guardar a ${active.name} en ${getMountStoreDest(state, active).dest === 'corral' ? 'tu corral de pasto' : 'la caballeriza'}`, run: () => storeActiveMount(state) }] : []),
+      ...(active ? [{ label: `🏠 Guardar a ${active.name} en ${getMountStoreDest(state, active).dest === 'corral' ? 'tu corral de pasto' : getMountStoreDest(state, active).dest === 'den' ? 'tu criadero' : getMountStoreDest(state, active).dest === 'laguna' ? 'tu laguna' : 'la caballeriza'}`, run: () => storeActiveMount(state) }] : []),
       ...stored.map(m => ({
         label: active
-          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — ${m.where === 'corral' ? 'lo saca de tu corral' : 'sale de la caballeriza'} y guarda a ${active.name}`
-          : `${m.where === 'corral' ? '🏝️' : '📣'} Llamar a ${m.name} (${describeMountUpgrades(m)})${m.where === 'corral' ? ' desde tu corral de pasto' : ''}`,
+          ? `🔄 Cambiar a ${m.name} (${describeMountUpgrades(m)}) — ${m.where === 'corral' ? 'lo saca de tu corral' : m.where === 'den' ? 'lo saca de tu criadero' : m.where === 'laguna' ? 'lo saca de tu laguna' : 'sale de la caballeriza'} y guarda a ${active.name}`
+          : `${m.where === 'corral' ? '🏝️' : m.where === 'laguna' ? '💧' : m.where === 'den' ? '🕸️' : '📣'} Llamar a ${m.name} (${describeMountUpgrades(m)})${m.where === 'corral' ? ' desde tu corral de pasto' : m.where === 'laguna' ? ' desde tu laguna' : m.where === 'den' ? ' desde tu criadero' : ''}`,
         run: () => callMount(state, m.id, getActiveLayout())
       })),
       ...(active ? Object.keys(MOUNT_UPGRADES).filter(k => !active.upgrades[k]).map(k => ({
@@ -35812,7 +36981,7 @@ function openNpcModal(npc, feedback = null) {
       ...SEA_ROUTES.map(r => {
         const visited = state.player.visitedPorts?.includes(r.id);
         return {
-          label: `⛵ ${r.icon} ${r.name} (${r.hours}h · ${r.cost} 💰)${visited ? ' ✓' : ''}`,
+          label: `⛵ ${r.icon} ${r.name}${r.inland ? ' · expedición' : ''} (${r.hours}h · ${r.cost} 💰)${visited ? ' ✓' : ''}`,
           run: () => sailToRoute(r)
         };
       })
@@ -35864,7 +37033,9 @@ function openNpcModal(npc, feedback = null) {
   } else if (npc.id === 'npc_anchored_ship') {
     const retCost = Math.max(5, Math.round((state.anchoredShip?.cost || 10) * 0.8));
     const retHours = state.anchoredShip?.hours || 16;
-    descEl.textContent = `Tu velero está anclado frente a ${state.anchoredShip?.routeName || 'la costa'}. Podés zarpar de vuelta a Puerto Alba.`;
+    descEl.textContent = state.anchoredShip?.inland
+      ? `Tu velero está anclado en la orilla de ${state.anchoredShip?.routeName || 'el lago'}. Podés zarpar de vuelta a Puerto Alba.`
+      : `Tu velero está anclado frente a ${state.anchoredShip?.routeName || 'la costa'}. Podés zarpar de vuelta a Puerto Alba.`;
     actions = [
       {
         label: `⚓ Regresar a Puerto Alba (${retHours}h · ${retCost} 💰)`,
@@ -35995,6 +37166,9 @@ function getMountContextAction(townLayout = null) {
   if (state.viewMode !== 'local') return null;
   if (isRidingMount(state)) {
     const m = getActiveMount(state);
+    if (isSwimMount(m) && playerOnOpenWater()) {
+      return { kind: 'dismount', mount: m, icon: '🌊', title: `Nadando con ${m.name} — en el agua no se desmonta: nadá hasta la orilla` };
+    }
     return { kind: 'dismount', mount: m, icon: '🐎', title: `Desmontar a ${m.name}` };
   }
   // Captura: criatura montable, herida/agotada, con el señuelo en la mochila y a pocos pasos.
@@ -36026,7 +37200,7 @@ function getMountContextAction(townLayout = null) {
   }
   if (!active) {
     const stored = getCallableMounts(state);
-    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : stored[0].where === 'den' ? 'desde tu criadero' : 'desde la caballeriza'}` };
+    if (stored.length) return { kind: 'call', mount: stored[0], icon: '📣', title: `Llamar a ${stored[0].name} ${stored[0].where === 'corral' ? 'desde tu corral de pasto' : stored[0].where === 'den' ? 'desde tu criadero' : stored[0].where === 'laguna' ? 'desde tu laguna' : 'desde la caballeriza'}` };
   }
   return null;
 }
@@ -36034,6 +37208,10 @@ function getMountContextAction(townLayout = null) {
 function performMountAction(act, townLayout = null) {
   if (!act) return;
   if (act.kind === 'dismount') {
+    if (playerOnOpenWater()) {
+      warnCannotLeaveWater();
+      return;
+    }
     const m = dismountActiveMount(townLayout);
     addLog(`Te bajaste de ${m ? m.name : 'la montura'}.`, 'info');
     showToast('🐎 Desmontaste');
@@ -36061,6 +37239,12 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'call') {
+    if (playerOnOpenWater()) {
+      const msg = 'Estás en el agua: no podés cambiar de montura acá. Seguí con el cuellilargo hasta la orilla.';
+      addLog(msg, 'warn');
+      showToast('🌊 Nadá hasta la orilla para cambiar de montura');
+      return;
+    }
     const rc = canRideHere(state, townLayout);
     if (!rc.ok) {
       addLog(rc.reason + '.', 'warn');
@@ -36459,10 +37643,21 @@ function getIslandContextAction(townLayout = null) {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = townLayout.tiles.get(`${px + dx},${py + dy}`);
-      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral && !t.islandDen)) continue;
+      if (!t || (!t.islandProp && !t.islandPlant && !t.islandCorral && !t.islandDen && !t.islandLaguna)) continue;
       const d = Math.hypot(t.tx - state.player.x, t.ty - state.player.y);
       if (d > ISLAND_INTERACT_RANGE || d >= bestD) continue;
-      if (t.islandDen) {
+      if (t.islandLaguna) {
+        const n = (t.islandLagunaMounts || []).length;
+        const h = (t.islandLagunaHatch || []).length;
+        const inLaguna = t.islandLaguna === 'w4';
+        best = {
+          kind: 'island_laguna',
+          icon: '💧',
+          title: inLaguna
+            ? `Laguna (${n}/${ISLAND_LAGUNA_CAPACITY}${h ? ` · ${h} cría${h === 1 ? '' : 's'}` : ''}): abrir 🐎 Monturas`
+            : 'Laguna: abrir 🐎 Monturas (guardá tu cuellilargo o poné crías)'
+        };
+      } else if (t.islandDen) {
         const n = (t.islandDenMounts || []).length;
         const h = (t.islandDenHatch || []).length;
         const inDen = t.islandDen === 'c';
@@ -36470,8 +37665,8 @@ function getIslandContextAction(townLayout = null) {
           kind: 'island_den',
           icon: '🕸️',
           title: inDen
-            ? `Criadero (${n}/${ISLAND_HABITAT_CAPACITY}${h ? ` · ${h} cría${h === 1 ? '' : 's'}` : ''}): abrir 🎎 Monturas`
-            : 'Criadero: abrir 🎎 Monturas (guardá tu araña o poné crías)'
+            ? `Criadero (${n}/${ISLAND_HABITAT_CAPACITY}${h ? ` · ${h} cría${h === 1 ? '' : 's'}` : ''}): abrir 🐎 Monturas`
+            : 'Criadero: abrir 🐎 Monturas (guardá tu araña o poné crías)'
         };
       } else if (t.islandCorral) {
         const n = (t.islandCorralMounts || []).length;
@@ -36542,6 +37737,7 @@ function performIslandAction(act) {
   if (act.kind === 'island_station') { openIslandStation(act.station); return; }
   if (act.kind === 'island_corral') { openMountModal(); return; }
   if (act.kind === 'island_den') { openMountModal(); return; }
+  if (act.kind === 'island_laguna') { openMountModal(); return; }
   if (act.kind === 'island_fire') {
     const res = rechargeReturnStone(state.base.stone, state.totalMinutes, true, 'Todavía no tenés fogata en la isla');
     showToast(res.msg);
@@ -36598,6 +37794,7 @@ const BUILD_TOOL_HELP = {
   tannery: 'Curtiembre (una propia): curtís recetas de Curtiembre tocándola con ✋ y sale 5 % de material extra. Va sobre piso libre.',
   corral: 'Corral de pasto (uno solo): cerco de madera de 3×3 sobre pasto libre del claro, con comedero, bebedero y heno. Va directo sobre el pasto (no necesita piso). Ahí guardás tus monturas herbívoras y sus crías desde 🐎 Monturas.',
   den: 'Criadero (uno solo): 3×3 de piedra oscura con reja, nido, redes y huesos, para monturas NO herbívoras (araña gigante) y sus crías. Va sobre pasto libre del claro (no necesita piso).',
+  laguna: 'Laguna (una sola): pileta de 4×4 de agua mansa con orilla de piedras y juncos, para monturas ACUÁTICAS (cuellilargo manso) y sus crías. Va sobre pasto libre del claro (no necesita piso): tocá la casilla de la esquina de arriba a la izquierda.',
   plant: 'Plantar: elegí una semilla o retoño y tocá una casilla de pasto libre (sin piso, muro ni árbol del lugar). Crecen con los días de juego (brote → joven → maduro): con ✋ cosechás las maduras.',
   demolish: 'Demoler: tocá una pieza para sacarla y recuperar el 75 % de lo que costó. También arranca plantas del huerto.'
 };
@@ -36714,16 +37911,28 @@ function renderBuildPanel() {
 function tryBuildAt(lx, ly) {
   if (!state.island || !state.island.visited) return;
   const tool = state.buildTool || 'floor';
-  // El corral y el criadero ocupan 3×3 no caminables: si el jugador está adentro quedaría encerrado.
-  if ((tool === 'corral' || tool === 'den') && (state.player.subFloor || 0) === 0) {
-    const pdx = state.player.x - (lx - 15), pdy = state.player.y - (ly - 15);
-    if (Math.abs(pdx) <= 1 && Math.abs(pdy) <= 1) {
-      const msg = tool === 'den'
-        ? 'Salí de esas 3×3 casillas para armar el criadero: si no, quedarías encerrado adentro'
-        : 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
-      showToast(msg);
-      addLog(msg + '.', 'warn');
-      return;
+  // El corral y el criadero ocupan 3×3 no caminables y la laguna 4×4: si el jugador está
+  // adentro quedaría encerrado (o parado en el agua). Se mide en casillas de la isla.
+  if ((tool === 'corral' || tool === 'den' || tool === 'laguna') && (state.player.subFloor || 0) === 0) {
+    const bLayout = getActiveLayout();
+    if (bLayout && bLayout.island) {
+      const plx = state.player.x - bLayout.anchorTx, ply = state.player.y - bLayout.anchorTy;
+      const ptx = Math.floor(plx), pty = Math.floor(ply);
+      if (tool === 'laguna') {
+        if (ptx >= lx && ptx <= lx + 3 && pty >= ly && pty <= ly + 3) {
+          const msg = 'Salí de esas 4×4 casillas para cavar la laguna: si no, quedarías en el agua';
+          showToast(msg);
+          addLog(msg + '.', 'warn');
+          return;
+        }
+      } else if (Math.abs(ptx - lx) <= 1 && Math.abs(pty - ly) <= 1) {
+        const msg = tool === 'den'
+          ? 'Salí de esas 3×3 casillas para armar el criadero: si no, quedarías encerrado adentro'
+          : 'Salí de esas 3×3 casillas para armar el corral: si no, quedarías encerrado adentro';
+        showToast(msg);
+        addLog(msg + '.', 'warn');
+        return;
+      }
     }
   }
   const res = tool === 'demolish'
@@ -36744,7 +37953,11 @@ function tryBuildAt(lx, ly) {
       const backDen = sendDenMountsToStable(state);
       if (backDen.moved) addLog(`${backDen.names.join(', ')} ${backDen.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
     }
-    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : tool === 'den' ? '🕸️ Criadero armado' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : '#fde047');
+    if (res.removedLaguna) {
+      const backLag = sendLagunaMountsToStable(state);
+      if (backLag.moved) addLog(`${backLag.names.join(', ')} ${backLag.moved === 1 ? 'vuelve' : 'vuelven'} a la caballeriza de Ramón.`, 'info');
+    }
+    spawnFloatingText(tool === 'demolish' ? '⛏️ Demolido' : tool === 'plant' ? '🌱 Plantado' : tool === 'corral' ? '🐴 Corral armado' : tool === 'den' ? '🕸️ Criadero armado' : tool === 'laguna' ? '💧 Laguna cavada' : '🔨 Colocado', tool === 'plant' ? '#a3e635' : tool === 'laguna' ? '#7dd3fc' : '#fde047');
     persistGameQuietly();
     renderInventoryUI();
     renderBuildPanel();
@@ -36842,7 +38055,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -36851,6 +38064,7 @@ function mountWhereLabel(m) {
   }
   if (m.where === 'corral') return 'En tu corral';
   if (m.where === 'den') return 'En tu criadero';
+  if (m.where === 'laguna') return 'En tu laguna';
   return 'Guardada';
 }
 function openMountModal() {
@@ -36874,18 +38088,23 @@ function renderMountModal() {
   const riding = isRidingMount(state);
   const rc = canRideHere(state, getActiveLayout());
   const rideWarn = rc.ok ? '' : ` · ⛔ ${rc.reason}`;
+  const onWater = playerOnOpenWater();
   const corral = islandCorralOf(state.island);
   const corralMounts = getCorralMounts(state);
   const corralHatch = islandHatchlingsIn(state.island, 'corral');
   const den = islandDenOf(state.island);
   const denMounts = getDenMounts(state);
   const denHatch = islandHatchlingsIn(state.island, 'den');
+  const laguna = islandLagunaOf(state.island);
+  const lagunaMounts = getLagunaMounts(state);
+  const lagunaHatch = islandHatchlingsIn(state.island, 'laguna');
   // 🐣 Crías: las que viven en un hábitat (crecen con los días de juego) y las que
   // esperan en la mochila para poner en el corral o el criadero.
   const hatchCards = [];
   const habitats = [
     { key: 'corral', label: 'Corral de pasto', icon: '🏝️', list: corralHatch, built: !!corral },
-    { key: 'den', label: 'Criadero', icon: '🕸️', list: denHatch, built: !!den }
+    { key: 'den', label: 'Criadero', icon: '🕸️', list: denHatch, built: !!den },
+    { key: 'laguna', label: 'Laguna', icon: '💧', list: lagunaHatch, built: !!laguna }
   ];
   for (const hb of habitats) {
     for (const h of hb.list) {
@@ -36910,51 +38129,61 @@ function renderMountModal() {
     const def = ISLAND_HATCHLINGS[key];
     const n = getItemCount(state.inventory.bag, def.item);
     if (n <= 0) continue;
-    const hab = def.herbivore ? 'corral' : 'den';
-    const habBuilt = hab === 'corral' ? !!corral : !!den;
-    const habName = hab === 'corral' ? 'corral de pasto' : 'criadero';
+    const hab = islandHatchlingHabitat(key);
+    const habBuilt = hab === 'corral' ? !!corral : hab === 'laguna' ? !!laguna : !!den;
+    const habName = hab === 'corral' ? 'corral de pasto' : hab === 'laguna' ? 'laguna' : 'criadero';
+    const habShort = hab === 'corral' ? 'el corral' : hab === 'laguna' ? 'la laguna' : 'el criadero';
+    const habIcon = hab === 'corral' ? '🐴 Corral' : hab === 'laguna' ? '💧 Laguna' : '🕸️ Criadero';
     const used = islandHabitatUsed(state, hab);
     const full = used >= ISLAND_HABITAT_CAPACITY;
     const why = !habBuilt
-      ? `Necesitás un ${habName} en tu isla (🔨 Construir → ${hab === 'corral' ? '🐴 Corral' : '🕸️ Criadero'})`
-      : full ? `El ${habName} está lleno (${ISLAND_HABITAT_CAPACITY}/${ISLAND_HABITAT_CAPACITY})` : `Poner la cría en tu ${habName}`;
+      ? `Necesitás ${hab === 'laguna' ? 'una' : 'un'} ${habName} en tu isla (🔨 Construir → ${habIcon})`
+      : full ? `La ${habName} está llena (${ISLAND_HABITAT_CAPACITY}/${ISLAND_HABITAT_CAPACITY})`.replace('La criadero', 'El criadero').replace('La corral', 'El corral') : `Poner la cría en ${habShort}`;
     const canPlace = habBuilt && !full;
     hatchCards.push(`<div class="mount-item is-hatch">
       <div class="mount-head"><span class="mount-name">${def.icon} ${def.name} ×${n}</span><span class="mount-badge hatch">🎒 Mochila</span></div>
-      <div class="mount-meta">${def.herbivore ? 'Herbívora: va al corral de pasto.' : 'No herbívora: va al criadero.'} Crece con los días de juego y de adulta se ensilla.</div>
-      <div class="mount-btns"><button class="btn btn-primary" data-hatch-act="place" data-hatch-item="${def.item}" ${canPlace ? '' : 'disabled'} title="${why}">${canPlace ? `🐣 Poner en ${hab === 'corral' ? 'el corral' : 'el criadero'}` : `⛔ ${why}`}</button></div>
+      <div class="mount-meta">${hab === 'corral' ? 'Herbívora: va al corral de pasto.' : hab === 'laguna' ? 'Acuática: va a la laguna artificial.' : 'No herbívora: va al criadero.'} Crece con los días de juego y de adulta se ensilla.</div>
+      <div class="mount-btns"><button class="btn btn-primary" data-hatch-act="place" data-hatch-item="${def.item}" ${canPlace ? '' : 'disabled'} title="${why}">${canPlace ? `🐣 Poner en ${habShort}` : `⛔ ${why}`}</button></div>
     </div>`);
   }
   const hatchHtml = hatchCards.length ? `<div class="mount-section">🐣 Crías</div>` + hatchCards.join('') : '';
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello o una araña gigante con señuelos.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
   }
   let head;
   if (riding) {
-    head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${getMountSpeedFactor(state).toFixed(2)}${rideWarn}</div>`;
+    const f = getMountSpeedFactor(state, onWater);
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : '';
+    head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
+    if (isSwimMount(active) && onWater) {
+      head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
+    }
   } else if (active) {
     head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> ${active.name} te espera ${mountWhereLabel(active).toLowerCase()}.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
   } else {
     head = `<div class="base-line"><strong>🚶 Estás a pie.</strong> Todas tus monturas están guardadas: silbá para llamar a una.${rideWarn ? `<span class="base-line warn">${rideWarn}</span>` : ''}</div>`;
   }
-  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den').length;
+  const storedCount = owned.filter(m => m.where === 'stable' || m.where === 'corral' || m.where === 'den' || m.where === 'laguna').length;
   const corralLine = corral
     ? `<div class="base-line">🏝️ Corral de pasto: ${corralMounts.length}/${ISLAND_CORRAL_CAPACITY}${corralMounts.length ? ' · ' + corralMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐎'} ${m.name}`).join(', ') : ' (vacío: guardá una montura herbívora y se queda pastando ahí)'}${corralHatch.length ? ` · 🐣 ${corralHatch.length} cría${corralHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante) que guardes vuelven a la caballeriza de Ramón.</div>`;
-  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
+  const lagunaLine = laguna
+    ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
+    : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
+  statusEl.innerHTML = head + `<div class="base-line">${owned.length} montura${owned.length === 1 ? '' : 's'} en total · ${storedCount} guardada${storedCount === 1 ? '' : 's'}</div>` + corralLine + denLine + lagunaLine + `<div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
   listEl.innerHTML = hatchHtml + owned.map(m => {
-    const factor = getMountFactorFor(m);
+    const factorTxt = describeMountSpeed(m);
     const icon = MOUNT_KIND_ICON[m.kind] || '🐎';
     const where = mountWhereLabel(m);
-    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : 'stored';
+    const badgeClass = m.where === 'ridden' ? 'riding' : m.where === 'out' ? 'out' : m.where === 'corral' ? 'corral' : m.where === 'den' ? 'den' : m.where === 'laguna' ? 'laguna' : 'stored';
     const btns = [];
     // Destino al guardar: corral de pasto (herbívoras) o criadero (no herbívoras) si hay lugar; si no, caballeriza.
     const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
@@ -36962,14 +38191,16 @@ function renderMountModal() {
       ? `Mandar a ${m.name} a tu corral de pasto en la isla`
       : destInfo && destInfo.dest === 'den'
         ? `Mandar a ${m.name} a tu criadero en la isla`
-        : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
-    if (m.where === 'stable' || m.where === 'corral' || m.where === 'den') {
+        : destInfo && destInfo.dest === 'laguna'
+          ? `Mandar a ${m.name} a tu laguna en la isla`
+          : `Mandar a ${m.name} de vuelta a la caballeriza de Ramón`;
+    if (m.where === 'stable' || m.where === 'corral' || m.where === 'den' || m.where === 'laguna') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
-      const canCall = rc.ok;
+      const canCall = rc.ok && !onWater;
       const swap = Boolean(active);
-      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : m.where === 'den' ? 'desde tu criadero' : 'desde la caballeriza';
-      const why = !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
+      const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : m.where === 'den' ? 'desde tu criadero' : m.where === 'laguna' ? 'desde tu laguna' : 'desde la caballeriza';
+      const why = onWater ? 'Estás en el agua: nadá hasta la orilla para cambiar de montura' : !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
     if (m.where === 'out') {
@@ -36980,8 +38211,8 @@ function renderMountModal() {
       btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
     }
     if (m.where === 'ridden') {
-      btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" title="Bajarte de ${m.name}">🦶 Desmontar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para desmontar' : `Bajarte de ${m.name}`}">🦶 Desmontar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para guardarlo' : storeTitle}">🏠 Guardar</button>`);
     }
     let storeNote = '';
     if (destInfo && destInfo.reason === 'no-corral') {
@@ -36998,10 +38229,19 @@ function renderMountModal() {
       storeNote = `<div class="mount-meta">🏝️ Al guardarla, ${m.name} se queda pastando en tu corral de pasto.</div>`;
     } else if (destInfo && destInfo.dest === 'den') {
       storeNote = `<div class="mount-meta">🕸️ Al guardarla, ${m.name} se queda en tu criadero de la isla.</div>`;
+    } else if (destInfo && destInfo.reason === 'no-laguna') {
+      storeNote = `<div class="mount-meta">💧 Necesitás una laguna en tu isla para guardar a ${m.name} ahí: cavala con 🔨 → 💧 Laguna (es acuática). Por ahora vuelve a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.reason === 'full-laguna') {
+      storeNote = `<div class="mount-meta">💧 Tu laguna ya tiene ${ISLAND_LAGUNA_CAPACITY} lugares ocupados (monturas y crías): ${m.name} va a la caballeriza de Ramón.</div>`;
+    } else if (destInfo && destInfo.dest === 'laguna') {
+      storeNote = `<div class="mount-meta">💧 Al guardarlo, ${m.name} se queda nadando en tu laguna de la isla.</div>`;
     }
-    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : m.where === 'den' ? 'is-den' : ''}">
+    if (isSwimMount(m)) {
+      storeNote += `<div class="mount-meta">🌊 Nada en cualquier agua: lagos, mar abierto y océano (×${getMountFactorFor(m, true).toFixed(2)}), y sale a la orilla donde quieras. En tierra se arrastra (×${getMountFactorFor(m, false).toFixed(2)}): conviene bajarse. Para viajar lejos y rápido sigue estando el barco.</div>`;
+    }
+    return `<div class="mount-item ${m.where === 'ridden' ? 'is-riding' : m.where === 'out' ? 'is-out' : m.where === 'corral' ? 'is-corral' : m.where === 'den' ? 'is-den' : m.where === 'laguna' ? 'is-laguna' : ''}">
       <div class="mount-head"><span class="mount-name">${icon} ${m.name}</span><span class="mount-badge ${badgeClass}">${where}</span></div>
-      <div class="mount-meta">Vel. ×${factor.toFixed(2)} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
+      <div class="mount-meta">Vel. ${factorTxt} · Mejoras: ${describeMountUpgrades(m)}</div>${storeNote}
       <div class="mount-btns">${btns.join('')}</div>
     </div>`;
   }).join('');
@@ -37037,6 +38277,11 @@ document.getElementById('mountModal')?.addEventListener('click', (e) => {
   } else if (act === 'dismount') {
     performMountAction({ kind: 'dismount', mount: m }, layout);
   } else if (act === 'store') {
+    if (playerOnOpenWater()) {
+      warnCannotLeaveWater();
+      renderMountModal();
+      return;
+    }
     const res = storeActiveMount(state);
     showToast(res.msg);
     addLog(res.msg, res.ok ? 'info' : 'warn');
@@ -37645,7 +38890,7 @@ function updateMountPill() {
   const pill = document.getElementById('mountPill');
   const txt = document.getElementById('mountText');
   if (!pill || !txt) return;
-  const info = state.viewMode === 'local' ? mountStatusText(state) : null;
+  const info = state.viewMode === 'local' ? mountStatusText(state, playerOnOpenWater()) : null;
   if (!info) {
     pill.classList.add('hidden');
     return;
@@ -37654,13 +38899,14 @@ function updateMountPill() {
   pill.classList.remove('hidden');
   pill.classList.toggle('near', info.state === 'out');
   pill.classList.toggle('stored', info.state === 'stored');
-  pill.title = info.state === 'riding' ? 'Montura: tocá para desmontar'
+  pill.title = info.state === 'riding'
+    ? (info.onWater ? 'Nadando en el agua: no se puede desmontar — nadá hasta la orilla' : 'Montura: tocá para desmontar')
     : info.state === 'out' ? 'Montura esperando al lado: tocá para montar'
       : 'Montura guardada en la caballeriza: tocá para llamarla';
 }
 document.getElementById('mountPill')?.addEventListener('click', () => {
   if (state.viewMode !== 'local') return;
-  const info = mountStatusText(state);
+  const info = mountStatusText(state, playerOnOpenWater());
   if (!info) return;
   const townLayout = getActiveLayout();
   if (info.state === 'riding') {
@@ -38342,6 +39588,8 @@ function isAutoStepAllowed(fromTx, fromTy, toTx, toTy, townLayout, pierInfo) {
   const toCoord = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, toTx * TILE_METERS, -toTy * TILE_METERS);
   const currTile = sampleLocalTile(fromCoord.lat, fromCoord.lon);
   const nextTile = sampleLocalTile(toCoord.lat, toCoord.lon);
+  // Montando al cuellilargo se puede tocar el mapa y nadar hasta allá (mar, océano, lagos).
+  if (isRidingSwimMount() && isOpenWaterTile(nextTile)) return true;
   const currTown = townLayout ? townLayout.tiles.get(`${fromTx},${fromTy}`) : null;
   const effectiveCurr = (currTown && currTown.walkable) ? { ...currTile, walkable: true } : currTile;
   return evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina).allowed;
@@ -38516,7 +39764,7 @@ function awardFaunaKill(res, animalId = null) {
   showToast(msg);
   if (gotCria) {
     spawnFloatingText(`🐣 ¡${gotCria.name}!`, '#fde047');
-    addLog(`🐣 ¡Cayó una cría (${gotCria.name})! Llevala a tu isla y ponela en el hábitat desde 🎎 Monturas: crece con los días de juego y de adulta se ensilla.`, 'look');
+    addLog(`🐣 ¡Cayó una cría (${gotCria.name})! Llevala a tu isla y ponela en el hábitat desde 🐎 Monturas: crece con los días de juego y de adulta se ensilla.`, 'look');
   }
   if (lvlRes.leveledUp) {
     spawnFloatingText(`⭐ ¡Nivel ${lvlRes.level}!`, '#fde047');
@@ -38734,7 +39982,8 @@ function tick(now) {
   let walkedThisTick = false;
   // Peso de la armadura pesada (Herrería): cada punto resta 1% a la cadencia de paso (tope 15%).
   // El veneno de araña suma un 12% de lentitud mientras está activo.
-  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state);
+  // Montando al cuellilargo, la cadencia depende del terreno: ×1.90 nadando y ×0.85 en tierra.
+  const walkSlowMult = (1 + getArmorWeightSlow(state.inventory) + getPoisonStepSlow(state.player, now)) * getMountSpeedMult(state, isRidingSwimMount() && playerOnOpenWater());
   if (state.viewMode === 'local' && joyState.active && joyState.dir && now >= joyState.nextStepAt) {
     // El primer paso de cada empuje se da al tocar; acá siguen las repeticiones tras la demora inicial.
     lastWalkStep = now;
@@ -39046,6 +40295,22 @@ function applySavedData(data) {
   };
   if (!Object.keys(CHARACTER_APPEARANCES).includes(state.player.appearance)) {
     state.player.appearance = 'base';
+  }
+  // Si la partida se guardó nadando con el cuellilargo manso en un lago o en el mar,
+  // al cargar se sigue montando: si no, quedarías parado sobre el agua sin la montura.
+  if (isOpenWaterTile(sampleLocalTile(state.player.coord.lat, state.player.coord.lon))) {
+    const swimmer = state.mounts.owned.find(m => m && m.id === state.mounts.activeId && isSwimMount(m))
+      // Solo una montura que estaba fuera (o montada): las guardadas en la laguna, el corral,
+      // el criadero o la caballeriza no se sacan de su hábitat al cargar (la isla se dibuja
+      // sobre tiles de mar, así que el chequeo de agua también da verdadero ahí).
+      || state.mounts.owned.find(m => m && isSwimMount(m) && (m.where === 'out' || m.where === 'ridden'));
+    if (swimmer) {
+      swimmer.where = 'ridden';
+      swimmer.tx = state.player.x;
+      swimmer.ty = state.player.y;
+      state.mounts.activeId = swimmer.id;
+      state.mounts.riding = true;
+    }
   }
   ensurePlayerSkills(state.player);
   const baseInv = createInventoryState();

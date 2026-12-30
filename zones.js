@@ -1,5 +1,6 @@
 import { TILE_METERS } from './config.js';
-import { haversineKm } from './coords.js';
+import { haversineKm, metersToLatLon } from './coords.js';
+import { sampleLocalTile } from './worldGen.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
@@ -27,6 +28,39 @@ export const ZONE_RING_NAMES = ['Campiña', 'Campos', 'Frontera'];
 export const ZONE_WILD_NAMES = ['Tierras Salvajes', 'Tierras Salvajes Profundas', 'Confines del Mundo'];
 
 /**
+ * Cuenca de los lagos del noreste: el único sistema de lagos del mundo y el
+ * único hogar salvaje del cuellilargo. Sobre el agua y la orilla (hasta
+ * LAKE_SHORE_TILES de distancia) manda una zona de lago tranquila, con fauna
+ * de nivel bajo; más adentro vuelve la tierra salvaje que corresponda.
+ */
+export const LAKE_BASIN = { latMin: 21.4, latMax: 28.6, lonMin: 32.2, lonMax: 35.8 };
+export const LAKE_SHORE_TILES = 12;
+export const LAKE_ZONE_LABEL = 'Lagos del Noreste';
+const lakeBasinCache = new Map();
+
+/** ¿Esta coordenada es agua de lago o su orilla (dentro de la cuenca del noreste)? */
+export function isLakeBasinAt(lat, lon) {
+  if (!(lat >= LAKE_BASIN.latMin && lat <= LAKE_BASIN.latMax && lon >= LAKE_BASIN.lonMin && lon <= LAKE_BASIN.lonMax)) return false;
+  // caché por celdas de ~0,002° (~220 m): alcanza para la píldora de zona y el sembrado
+  const key = `${Math.round(lat * 500)}:${Math.round(lon * 500)}`;
+  const hit = lakeBasinCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const self = sampleLocalTile(lat, lon);
+  if (self && self.isLake) ok = true;
+  const d = LAKE_SHORE_TILES * TILE_METERS;
+  for (let a = 0; a < 8 && !ok; a++) {
+    const ang = (a / 8) * Math.PI * 2;
+    const c = metersToLatLon(lat, lon, Math.cos(ang) * d, Math.sin(ang) * d);
+    const t = sampleLocalTile(c.lat, c.lon);
+    if (t && t.isLake) ok = true;
+  }
+  if (lakeBasinCache.size > 4000) lakeBasinCache.clear();
+  lakeBasinCache.set(key, ok);
+  return ok;
+}
+
+/**
  * Nivel FIJO de cada especie: vida, ataque y XP salen de acá y no cambian nunca.
  * Es la única fuente de verdad (fauna.js y spriteArt.js la usan).
  */
@@ -45,6 +79,7 @@ export const SPECIES_LEVEL = {
   gator: 4,
   camel: 4,
   wild_horse: 3,
+  cuellilargo: 6,
   goat: 5,
   wolf: 5,
   // Nv.7–13: bosque profundo y montaña.
@@ -150,6 +185,14 @@ export const ZONE_BANDS = {
       ['wolf_black', 'bear', 'spider', 'scorpion', 'wolf'],
       ['bear', 'scorpion', 'orc_scout', 'orc_warrior', 'wolf_black']
     ]
+  },
+  /* Lagos del noreste: agua dulce mansa, sin bichos de nivel alto en la orilla.
+     Acá vive el cuellilargo (Nv.6), que no aparece en ninguna otra zona. */
+  lake: {
+    icon: '💧',
+    rosters: [
+      ['heron', 'crab', 'fish', 'snake', 'deer', 'cuellilargo']
+    ]
   }
 };
 
@@ -196,11 +239,13 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
   const roster = (band.rosters && (band.rosters[ring] || band.rosters[band.rosters.length - 1])) || [];
   const [lo, hi] = rosterRange(roster);
   const isWild = bandKey === 'wild';
-  const label = isWild
-    ? ZONE_WILD_NAMES[ring]
-    : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
+  const label = bandKey === 'lake'
+    ? LAKE_ZONE_LABEL
+    : isWild
+      ? ZONE_WILD_NAMES[ring]
+      : `${ZONE_RING_NAMES[ring]} de ${settlement ? settlement.name : 'la comarca'}`;
   return {
-    key: `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
+    key: bandKey === 'lake' ? 'lake:lagos_noreste:0' : `${bandKey}:${settlement ? settlement.id : 'none'}:${ring}`,
     bandKey,
     isWild,
     icon: band.icon,
@@ -217,6 +262,7 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles) {
 
 /** Zona (banda + anillo) que corresponde a una coordenada del mundo. */
 export function getZoneAt(lat, lon) {
+  if (isLakeBasinAt(lat, lon)) return buildZone('lake', 0, null, Infinity, Infinity);
   const settlements = (settlementsProvider && settlementsProvider()) || [];
   let best = null;
   let bestKm = Infinity;

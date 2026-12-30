@@ -3,6 +3,14 @@ import { metersToLatLon } from './coords.js';
 import { sampleLocalTile, sampleWorld } from './worldGen.js';
 
 /**
+ * Expedición a los lagos del noreste: el único sistema de lagos del mundo y
+ * el único hogar salvaje del cuellilargo. No desembarca en una costa de
+ * océano sino en la orilla sur de un lago (bosque templado, lat 27.3525,
+ * lon 33.585); el muelle y el velero anclado entran al agua rumbo norte.
+ */
+export const LAKE_EXPEDITION_LANDING = { lat: 27.3525, lon: 33.585, oceanDx: 0, oceanDy: -1 };
+
+/**
  * Rutas marítimas reales desde Puerto Alba (v0.36).
  * Cada travesía busca el borde exacto tierra-océano al metro y despliega
  * un muelle de madera sobre el agua con el velero amarrado al extremo.
@@ -62,6 +70,20 @@ export const SEA_ROUTES = [
     cost: 20,
     discoverXp: 55,
     desc: 'Archipiélago tropical del lejano oriente'
+  },
+  {
+    id: 'lagos_noreste',
+    name: 'Lagos del Noreste',
+    icon: '💧',
+    lat: LAKE_EXPEDITION_LANDING.lat,
+    lon: LAKE_EXPEDITION_LANDING.lon,
+    hours: 36,
+    cost: 30,
+    discoverXp: 80,
+    inland: true,
+    oceanDx: LAKE_EXPEDITION_LANDING.oceanDx,
+    oceanDy: LAKE_EXPEDITION_LANDING.oceanDy,
+    desc: 'Expedición a los lagos del noreste: agua dulce y cuellilargos salvajes'
   }
 ];
 

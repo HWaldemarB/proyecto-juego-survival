@@ -5,6 +5,7 @@ import { sampleLocalTile } from './worldGen.js';
 import { ZONE_MAX_LEVEL, getOrcCampChance, getOrcCampRoster, getSpeciesLevel, getZoneAt, getZoneRoster } from './zones.js';
 import { tickCreaturePoison } from './poison.js';
 import { ENDGAME_ZONES } from './endgame.js';
+import { LAKE_EXPEDITION_LANDING } from './seaRoutes.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -171,6 +172,31 @@ export const FAUNA_SPECIES = {
     retaliates: false,
     loot: [{ id: 'carne', qty: 1, chance: 0.7 }],
     biomes: ['Costa Arenosa']
+  },
+  /* Cuellilargo del lago (fase 7): la montura acuática. Mansa como pocas, de cuello
+     largo y caparazón redondo donde te subís; sale a la orilla de lagos y aguas mansas
+     y se deja domar con lazo de cuero. Vive en la laguna artificial de la isla. */
+  cuellilargo: {
+    id: 'fa_cuellilargo',
+    name: 'Cuellilargo del lago',
+    temperament: 'Manso',
+    habitat: 'amphibious',
+    maxHp: 60,
+    atk: 0,
+    xp: 26,
+    hostile: false,
+    retaliates: false,
+    loot: [{ id: 'carne', qty: 1, chance: 0.75 }, { id: 'cria_cuellilargo', qty: 1, chance: 0.13 }],
+    biomes: ['Lago Interior'],
+    capturable: {
+      mount: 'cuellilargo',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.4,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
   },
   fish: {
     id: 'fa_pez',
@@ -504,6 +530,7 @@ export const FAUNA_AI = {
   camel: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 640, steps: 3 },
   heron: { kind: 'prey', flee: 'fly', fleeRadius: 4.6, stepMs: 340, steps: 6 },
   crab: { kind: 'prey', flee: 'hide', fleeRadius: 2.4, stepMs: 420, steps: 2, hideMs: 3200 },
+  cuellilargo: { kind: 'prey', flee: 'hide', fleeRadius: 3.2, stepMs: 560, steps: 2, hideMs: 3800 },
   penguin: { kind: 'prey', flee: 'run', fleeRadius: 3.0, stepMs: 460, steps: 4 },
   fish: { kind: 'prey', flee: 'dart', fleeRadius: 2.6, stepMs: 360, steps: 3 },
   boar: {
@@ -857,9 +884,62 @@ function getLabyrinthHostiles(townLayout) {
   return townHostilesMap.get(tid).filter(a => a.hp > 0);
 }
 
+/* ---------------------------------------------------------------------------
+ * Cuellilargo del lago: vive SOLO en el sistema de lagos del noreste, en el
+ * agua del lago o pegado a su orilla. No aparece en la campiña de Puerto Alba
+ * ni en ninguna otra tierra firme del mundo.
+ * ------------------------------------------------------------------------- */
+const LAKE_HAUNT = { latMin: 21.4, latMax: 28.6, lonMin: 32.2, lonMax: 35.8 };
+const cuellilargoSpotCache = new Map();
+
+function tileLatLon(tile) {
+  if (!tile || !tile.tileKey) return null;
+  const parts = String(tile.tileKey).split(':');
+  const lat = Number(parts[0]) / 100000;
+  const lon = Number(parts[1]) / 100000;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon };
+}
+
+function inLakeHaunt(lat, lon) {
+  return lat >= LAKE_HAUNT.latMin && lat <= LAKE_HAUNT.latMax && lon >= LAKE_HAUNT.lonMin && lon <= LAKE_HAUNT.lonMax;
+}
+
+function isLakeShoreTile(tile) {
+  const ll = tileLatLon(tile);
+  if (!ll) return false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const c = metersToLatLon(ll.lat, ll.lon, dx * TILE_METERS, -dy * TILE_METERS);
+      const t = sampleLocalTile(c.lat, c.lon);
+      if (t && t.isLake) return true;
+    }
+  }
+  return false;
+}
+
+/** ¿Tile válido para un cuellilargo salvaje? Agua de lago u orilla, sólo en el noreste. */
+export function isCuellilargoSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = cuellilargoSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && inLakeHaunt(ll.lat, ll.lon)) {
+    if (tile.isLake) ok = true;
+    else if (tile.elev > 0 && tile.walkable && !tile.isRiver) ok = isLakeShoreTile(tile);
+  }
+  if (cuellilargoSpotCache.size > 6000) cuellilargoSpotCache.clear();
+  cuellilargoSpotCache.set(key, ok);
+  return ok;
+}
+
 function isTileValidForSpecies(tile, speciesKey) {
   const sp = FAUNA_SPECIES[speciesKey];
   if (!sp || !tile) return false;
+  if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -936,6 +1016,67 @@ function buildCampSquad(roster, count) {
     squad.push(i === 1 && shaman ? shaman : fighter);
   }
   return squad;
+}
+
+/**
+ * Cuellilargos salvajes del sistema de lagos del noreste. Sólo se llama en
+ * chunks que tocan esa cuenca: unos intentos deterministas sobre tiles de
+ * agua u orilla y una pareja fija frente al muelle de la expedición, para que
+ * al desembarcar ya se los vea nadando o tomando sol en la orilla.
+ */
+function seedLakeCuellilargos(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  if (!inLakeHaunt(center.lat, center.lon)) return;
+  const taken = new Set();
+  let added = 0;
+  const MAX_LAKE_CUELLILARGOS = 3;
+  const add = (tx, ty, lat, lon, suffix) => {
+    if (added >= MAX_LAKE_CUELLILARGOS) return;
+    const key = `${tx},${ty}`;
+    if (taken.has(key)) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const id = `w_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}_${suffix}`;
+    if (isFaunaDeadPending(id)) return;
+    taken.add(key);
+    added++;
+    list.push(makeFaunaAnimal('cuellilargo', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: added % 2 === 0 ? 'E' : 'W',
+      nextMoveAt: performance.now() + 700 + added * 420,
+      isLakeFauna: true
+    }));
+  };
+  for (let i = 0; i < 14 && added < MAX_LAKE_CUELLILARGOS; i++) {
+    const h1 = hash2(cx * 31.7 + i * 9.1, cy * 17.3 + i * 4.7);
+    const h2 = hash2(cx * 13.9 + i * 5.3, cy * 23.1 + i * 8.9);
+    const tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    const ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!inLakeHaunt(ll.lat, ll.lon)) continue;
+    if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
+    add(tx, ty, ll.lat, ll.lon, `lk${i}`);
+  }
+  // Pareja fija frente al muelle de la expedición (en el agua y en la orilla).
+  const dLon = ((LAKE_EXPEDITION_LANDING.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((LAKE_EXPEDITION_LANDING.lat - origin.lat) * 111320) / TILE_METERS);
+  if (Math.floor(atx / CHUNK_SIZE) === cx && Math.floor(aty / CHUNK_SIZE) === cy) {
+    const offsets = [[1, -1], [-2, -1], [2, -2], [-1, -2], [3, -1], [-3, -2], [2, -3], [-2, -3]];
+    for (let k = 0; k < offsets.length && added < 2; k++) {
+      const tx = atx + offsets[k][0];
+      const ty = aty + offsets[k][1];
+      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+      if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
+      add(tx, ty, ll.lat, ll.lon, `lkp${k}`);
+    }
+  }
 }
 
 function seedChunk(cx, cy, origin) {
@@ -1080,6 +1221,9 @@ function seedChunk(cx, cy, origin) {
       });
     }
   }
+
+  // Cuellilargos del lago: sólo en el sistema de lagos del noreste.
+  seedLakeCuellilargos(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;

@@ -5,7 +5,7 @@
 
 import { drawCharacterAppearance } from './spriteVariants.js';
 import { drawBaseChest, drawBaseFire } from './baseArt.js';
-import { drawIslandCorral, drawIslandDen, drawIslandForge, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
+import { drawIslandCorral, drawIslandDen, drawIslandForge, drawIslandLaguna, drawIslandLoom, drawIslandPlant, drawIslandTannery } from './islandArt.js';
 import { drawTrophySprite } from './trophyArt.js';
 
 /* ------------------------------------------------------------------ */
@@ -4150,9 +4150,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -5387,6 +5387,187 @@ function spiderMountN(c, step, saddle) {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Cuellilargo del lago (fauna) y Cuellilargo manso (montura) — fase 7 */
+/* ------------------------------------------------------------------ */
+/* Bestia mansa de lagos profundos: cuerpo bajo y redondeado, caparazón */
+/* gris azulado con bultos en el lomo (ahí va la montura), cuello largo */
+/* en S, cabecita con dos cuernitos claros y aletas de remo. Propia, no  */
+/* copia de ninguna criatura conocida. Lienzo lógico 44×44 (fauna) y    */
+/* 48×48 (montura, con manta y correa).                                  */
+const EG_CUEL = {
+  body: '#4f8fa8', bodyD: '#356b82', bodyL: '#7fb6c9', belly: '#e6e1c2', bellyD: '#c6bd96',
+  shell: '#8791a6', shellD: '#5a6479', shellL: '#b9c2d1', rim: '#dde3ec',
+  horn: '#efe6c8', hornD: '#c2b085', eye: '#16212b', eyeHi: '#ffffff',
+  flip: '#3f7d95', flipD: '#2a5a6e', flipL: '#63a3b8', mouth: '#a85555'
+};
+function egCuellilargoSprite(view, frame, saddle, size) {
+  const P = EG_CUEL, G = MOUNT_GEAR;
+  const N = size || 44;
+  const o = Math.round((N - 44) / 2);
+  const b = new EgPix(N, N);
+  const R = (x, y, w, h, c, clip) => b.rect(Math.round(x) + o, Math.round(y) + o, Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), c, clip);
+  const EL = (cx, cy, rx, ry, c, clip) => b.ell(cx + o, cy + o, rx, ry, c, clip);
+  const POLY = (pts, c, clip) => b.poly(pts.map(p => [p[0] + o, p[1] + o]), c, clip);
+  const LN = (x0, y0, x1, y1, r, c, clip) => b.line(x0 + o, y0 + o, x1 + o, y1 + o, r, c, clip);
+  const bob = frame ? -1 : 0;
+  if (view === 'E') {
+    /* cola corta y gruesa */
+    POLY([[12, 30], [4, 27], [2.5, 29.5], [6, 33], [12, 36]], P.bodyD);
+    POLY([[11, 31], [5.5, 28.8], [4.5, 30], [8.5, 33]], P.body);
+    /* aleta trasera (detrás del cuerpo) */
+    POLY([[12, 34.5], [17, 35.5], [19 + (frame ? 1 : 0), 41], [13, 41]], P.flipD);
+    /* cuerpo bajo y redondo */
+    EL(21, 33.2, 11.4, 6.8, P.body);
+    EL(22, 36.8, 9.4, 3.2, P.belly, true);
+    EL(22, 39.0, 8.2, 2.0, P.bellyD, true);
+    R(11.5, 39.2, 19, 1.4, P.bodyD, true);
+    EL(15, 30.5, 3.4, 2.2, P.bodyL, true);
+    /* caparazón gris azulado con bultos */
+    EL(15, 22.8, 2.0, 1.7, P.shell);
+    EL(20, 21.4, 2.4, 1.9, P.shell);
+    EL(25, 22.6, 2.0, 1.7, P.shell);
+    EL(20, 27.2, 10.4, 6.4, P.shell);
+    EL(18.6, 25.2, 7.4, 3.1, P.shellL, true);
+    EL(22.8, 30.8, 7.4, 2.1, P.shellD, true);
+    R(14.2, 23.4, 1, 5.2, P.shellD, true);
+    R(18.7, 21.4, 1, 8.4, P.shellD, true);
+    R(23.2, 22.0, 1, 8.2, P.shellD, true);
+    R(27.2, 24.4, 1, 5.2, P.shellD, true);
+    EL(19.8, 20.4, 1.0, 0.8, P.shellL);
+    /* cuello largo en S, sube desde el frente del cuerpo */
+    LN(29.5, 29.5, 32, 21.5, 3.2, P.body);
+    LN(32, 21.5, 35, 14.5 + bob, 3.0, P.body);
+    LN(35, 14.5 + bob, 37, 10.5 + bob, 2.7, P.body);
+    LN(31.2, 22.5, 34.2, 15.5 + bob, 1.2, P.bodyL, true);
+    LN(29.8, 28, 31.4, 23, 1.1, P.bodyL, true);
+    /* cabeza mansa */
+    EL(38.4, 9.8 + bob, 4.4, 3.6, P.body);
+    EL(41.5, 11.4 + bob, 2.7, 2.3, P.body);
+    EL(42.0, 12.5 + bob, 2.0, 1.1, P.belly, true);
+    /* cuernitos/orejitas claras */
+    POLY([[35.8, 6.8 + bob], [36.8, 2.6 + bob], [38.9, 6.2 + bob]], P.horn);
+    POLY([[39.4, 6.2 + bob], [41.4, 3.0 + bob], [42.4, 7.0 + bob]], P.horn);
+    POLY([[36.2, 6.4 + bob], [36.8, 4.0 + bob], [38.2, 6.2 + bob]], P.hornD);
+    /* aleta delantera como remo */
+    const fx = frame ? 1.6 : 0, fy = frame ? -0.8 : 0;
+    POLY([[22 + fx, 34 + fy], [29 + fx, 34 + fy], [33 + fx, 39 + fy], [31 + fx, 41.5], [24 + fx, 41.5], [21 + fx, 37 + fy]], P.flip);
+    POLY([[23 + fx, 35 + fy], [28 + fx, 35 + fy], [31 + fx, 38.4 + fy], [25 + fx, 38.4 + fy]], P.flipL);
+    POLY([[26 + fx, 39.4], [32 + fx, 40.2], [31 + fx, 41.5], [25 + fx, 41.5]], P.flipD);
+    /* manta de montura sobre el caparazón */
+    if (saddle) {
+      R(15, 23.2, 10.4, 3.8, G.blanket, true);
+      R(15, 26.2, 10.4, 0.9, G.trim, true);
+      R(15, 27.1, 10.4, 0.9, G.blanketDark, true);
+      R(19.4, 29.5, 1.3, 5.4, G.leatherDark, true);
+      R(18.6, 34.4, 2.6, 1.6, G.leather);
+    }
+    /* ojo y boca */
+    R(39.0, 8.8 + bob, 1.4, 1.7, P.eye);
+    R(39.4, 9.0 + bob, 0.6, 0.6, P.eyeHi);
+    R(41.4, 12.7 + bob, 1.8, 0.5, P.mouth, true);
+  } else if (view === 'S') {
+    const d = frame ? 1 : 0;
+    /* aletas traseras asomando a los costados */
+    POLY([[12, 32.5], [7, 35.5], [5.5 - d, 40], [12, 40]], P.flipD);
+    POLY([[32, 32.5], [37, 35.5], [38.5 + d, 40], [32, 40]], P.flipD);
+    /* caparazón detrás, con bultos */
+    EL(16, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 19.8, 2.4, 1.9, P.shell);
+    EL(28, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 28.2, 13.2, 8.6, P.shell);
+    EL(22, 24.6, 10.8, 4.4, P.shellL, true);
+    EL(22, 33.4, 10.2, 3.0, P.shellD, true);
+    R(15.4, 23.6, 1, 8.4, P.shellD, true);
+    R(22, 20.6, 1, 12, P.shellD, true);
+    R(28.6, 23.6, 1, 8.4, P.shellD, true);
+    /* cuerpo y panza al frente */
+    EL(22, 35.0, 11.6, 6.6, P.body);
+    EL(22, 36.4, 8.6, 4.4, P.belly, true);
+    EL(22, 39.4, 8.0, 1.8, P.bellyD, true);
+    R(11.4, 39.4, 21.2, 1.3, P.bodyD, true);
+    EL(16.5, 32.0, 2.6, 1.8, P.bodyL, true);
+    /* cuello alto y recto, de frente */
+    LN(22, 31, 22, 21, 3.6, P.body);
+    LN(22, 21, 22, 13.5 + bob, 3.3, P.body);
+    LN(20.6, 29, 20.6, 15 + bob, 1.2, P.bodyL, true);
+    LN(23.4, 27, 23.4, 20, 1.0, P.bodyD, true);
+    /* cabeza */
+    EL(22, 10.8 + bob, 5.6, 4.6, P.body);
+    EL(22, 13.4 + bob, 4.2, 2.3, P.belly, true);
+    EL(19.4, 8.6 + bob, 1.8, 1.3, P.bodyL, true);
+    /* cuernitos */
+    POLY([[17.6, 6.8 + bob], [16.6, 2.6 + bob], [19.8, 6.0 + bob]], P.horn);
+    POLY([[26.4, 6.8 + bob], [27.4, 2.6 + bob], [24.2, 6.0 + bob]], P.horn);
+    POLY([[17.9, 6.4 + bob], [17.2, 4.0 + bob], [19.2, 6.0 + bob]], P.hornD);
+    /* ojos */
+    R(18.6, 9.4 + bob, 1.6, 1.9, P.eye);
+    R(23.8, 9.4 + bob, 1.6, 1.9, P.eye);
+    R(19.0, 9.7 + bob, 0.6, 0.6, P.eyeHi);
+    R(24.2, 9.7 + bob, 0.6, 0.6, P.eyeHi);
+    /* boca */
+    R(20.4, 13.8 + bob, 3.2, 0.6, P.mouth, true);
+    /* aletas delanteras abiertas */
+    POLY([[12, 35], [6 - d, 38], [4 - d, 41.5], [10 - d, 41.5], [14, 38]], P.flip);
+    POLY([[32, 35], [38 + d, 38], [40 + d, 41.5], [34 + d, 41.5], [30, 38]], P.flip);
+    POLY([[11, 36], [7 - d, 38.4], [6 - d, 40], [11 - d, 39]], P.flipL);
+    POLY([[33, 36], [37 + d, 38.4], [38 + d, 40], [33 + d, 39]], P.flipL);
+    if (saddle) {
+      R(16.4, 24.4, 11.2, 3.8, G.blanket, true);
+      R(16.4, 27.4, 11.2, 0.9, G.trim, true);
+      R(16.4, 28.3, 11.2, 0.9, G.blanketDark, true);
+      R(21.4, 30.4, 1.3, 6.4, G.leatherDark, true);
+      R(20.6, 35.6, 2.8, 1.6, G.leather);
+    }
+  } else {
+    const d = frame ? 1 : 0;
+    /* cola asomando abajo */
+    POLY([[19.4, 38.5], [22, 42], [24.6, 38.5]], P.bodyD);
+    /* aletas a los costados */
+    POLY([[12, 32.5], [7, 35.5], [5.5 - d, 40], [12, 40]], P.flip);
+    POLY([[32, 32.5], [37, 35.5], [38.5 + d, 40], [32, 40]], P.flip);
+    /* cuerpo */
+    EL(22, 34.0, 12.0, 7.0, P.body);
+    EL(22, 39.0, 9.0, 1.8, P.bodyD, true);
+    /* caparazón grande visto de espaldas */
+    EL(16.5, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 20.2, 2.4, 1.9, P.shell);
+    EL(27.5, 21.8, 2.0, 1.7, P.shell);
+    EL(22, 29.6, 12.6, 9.2, P.shell);
+    EL(22, 26.0, 10.4, 4.8, P.shellL, true);
+    EL(22, 35.4, 10.0, 3.2, P.shellD, true);
+    R(15.8, 23.4, 1, 11, P.shellD, true);
+    R(22, 20.8, 1, 14, P.shellD, true);
+    R(28.2, 23.4, 1, 11, P.shellD, true);
+    R(11.6, 37.4, 20.8, 1.0, P.rim, true);
+    /* cuello y nuca por delante del caparazón */
+    LN(22, 24, 22, 15 + bob, 3.4, P.body);
+    LN(20.8, 23, 20.8, 16 + bob, 1.1, P.bodyL, true);
+    /* cresta del cuello */
+    R(21.3, 16 + bob, 1.5, 2.0, P.shellD);
+    R(21.3, 20.0, 1.5, 2.0, P.shellD);
+    /* cabeza de espaldas */
+    EL(22, 10.8 + bob, 5.2, 4.4, P.body);
+    EL(22, 9.0 + bob, 3.4, 2.0, P.bodyL, true);
+    POLY([[17.8, 7.2 + bob], [16.8, 3.0 + bob], [20.0, 6.4 + bob]], P.horn);
+    POLY([[26.2, 7.2 + bob], [27.2, 3.0 + bob], [24.0, 6.4 + bob]], P.horn);
+    POLY([[18.2, 6.8 + bob], [17.5, 4.4 + bob], [19.4, 6.4 + bob]], P.hornD);
+    if (saddle) {
+      R(16.4, 25.2, 11.2, 3.8, G.blanket, true);
+      R(16.4, 28.2, 11.2, 0.9, G.trim, true);
+      R(16.4, 29.1, 11.2, 0.9, G.blanketDark, true);
+    }
+  }
+  b.outline(EG_OUTL);
+  return b;
+}
+function drawCuellilargoE(c, step) { egBlitPix(c, egCuellilargoSprite('E', step ? 1 : 0, false, 44)); }
+function drawCuellilargoS(c, step) { egBlitPix(c, egCuellilargoSprite('S', step ? 1 : 0, false, 44)); }
+function drawCuellilargoN(c, step) { egBlitPix(c, egCuellilargoSprite('N', step ? 1 : 0, false, 44)); }
+function drawMountCuellilargoE(c, step) { egBlitPix(c, egCuellilargoSprite('E', step ? 1 : 0, true, 48)); }
+function drawMountCuellilargoS(c, step) { egBlitPix(c, egCuellilargoSprite('S', step ? 1 : 0, true, 48)); }
+function drawMountCuellilargoN(c, step) { egBlitPix(c, egCuellilargoSprite('N', step ? 1 : 0, true, 48)); }
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -5430,9 +5611,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => spiderMountE(c, 0, true), (c) => spiderMountE(c, 1, true)],
     S: [(c) => spiderMountS(c, 0, true), (c) => spiderMountS(c, 1, true)],
     N: [(c) => spiderMountN(c, 0, true), (c) => spiderMountN(c, 1, true)]
+  },
+  mount_cuellilargo: {
+    E: [drawMountCuellilargoE, (c) => drawMountCuellilargoE(c, 1)],
+    S: [drawMountCuellilargoS, (c) => drawMountCuellilargoS(c, 1)],
+    N: [drawMountCuellilargoN, (c) => drawMountCuellilargoN(c, 1)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -5460,6 +5646,7 @@ const FAUNA_PIXEL_DRAWERS = {
   drake: { E: [drawFaunaPixelDrakeE, (c) => drawFaunaPixelDrakeE(c, 1)], S: [drawFaunaPixelDrakeFront, (c) => drawFaunaPixelDrakeFront(c, 1)], N: [drawFaunaPixelDrakeBack, (c) => drawFaunaPixelDrakeBack(c, 1)] },
   dragon: { E: [drawFaunaPixelDragonProfileE, (c) => drawFaunaPixelDragonProfileE(c, 1)], S: [drawFaunaPixelDragonFrontView, (c) => drawFaunaPixelDragonFrontView(c, 1)], N: [drawFaunaPixelDragonBackView, (c) => drawFaunaPixelDragonBackView(c, 1)] },
   dragon_elder: { E: [drawFaunaPixelDragonElderE, (c) => drawFaunaPixelDragonElderE(c, 1)], S: [drawFaunaPixelDragonElderFront, (c) => drawFaunaPixelDragonElderFront(c, 1)], N: [drawFaunaPixelDragonElderBack, (c) => drawFaunaPixelDragonElderBack(c, 1)] },
+  cuellilargo: { E: [drawCuellilargoE, (c) => drawCuellilargoE(c, 1)], S: [drawCuellilargoS, (c) => drawCuellilargoS(c, 1)], N: [drawCuellilargoN, (c) => drawCuellilargoN(c, 1)] },
   minotaur: { E: [drawFaunaPixelMinotaurProfileE, (c) => drawFaunaPixelMinotaurProfileE(c, 1)], S: [drawFaunaPixelMinotaurFrontView, (c) => drawFaunaPixelMinotaurFrontView(c, 1)], N: [drawFaunaPixelMinotaurBackView, (c) => drawFaunaPixelMinotaurBackView(c, 1)] },
   minotaur_king: { E: [drawFaunaPixelMinotaurKingE, (c) => drawFaunaPixelMinotaurKingE(c, 1)], S: [drawFaunaPixelMinotaurKingFront, (c) => drawFaunaPixelMinotaurKingFront(c, 1)], N: [drawFaunaPixelMinotaurKingBack, (c) => drawFaunaPixelMinotaurKingBack(c, 1)] },
 };
@@ -5565,7 +5752,8 @@ function clampFaunaLabelX(ctx, x, text) {
 }
 
 // Sprites de fauna silvestre pixel art
-export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
+// onOpenWater: el bicho está sobre agua abierta (lago, mar); el cardumen y el cuellilargo salvaje se hunden.
+export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWater = false) {
   const u = Math.max(1.5, s / 16);
   const cx = x + s * 0.5;
   const baseY = y + s * 0.78;
@@ -5622,15 +5810,27 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
   }
 
   if (animal.species === 'fish') {
-    // El cardumen nuevo nada sobre una onda de agua en lugar de una sombra terrestre.
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.30)';
+    // El cardumen va debajo de la superficie: sprite semitraslúcido, velo de agua encima y la
+    // onda de la superficie por arriba del pez (no una sombra terrestre).
+    ctx.save();
+    ctx.globalAlpha *= 0.74;
+    drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    ctx.restore();
+    // Velo de agua: lo tiñe de azul y lo hunde en la superficie (centrado en el cuerpo del pez).
+    ctx.fillStyle = 'rgba(70, 150, 190, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(0, -u * 0.7, u * 4.4, u * 2.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -u * 6.9, u * 7.8, u * 6.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(226, 244, 255, 0.55)';
-    ctx.lineWidth = Math.max(1, u * 0.28);
+    // Ondas de la superficie, encima del pez.
+    ctx.strokeStyle = 'rgba(226, 244, 255, 0.34)';
+    ctx.lineWidth = Math.max(1, u * 0.22);
     ctx.beginPath();
-    ctx.ellipse(0, -u * 0.7, u * 3.6, u * 1.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -u * 6.9, u * 6.4, u * 4.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226, 244, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, u * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(0, -u * 6.9, u * 3.9, u * 2.7, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else {
     // Sombra (los sprites nuevos tienen una silueta más ancha y apoyan sobre una base acorde).
@@ -5660,7 +5860,35 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false) {
     }
     // Dragón volando: el sprite sube respecto de su sombra (el ala ya está desplegada en el dibujo).
     if (animal.flying) ctx.translate(0, -u * 2.6);
-    drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    if (animal.species === 'cuellilargo' && onOpenWater) {
+      // El cuellilargo salvaje también nada: la parte baja (aletas y panza) queda bajo el agua.
+      const waterY = -s * 0.25;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-s * 1.6, -s * 2.6, s * 3.2, waterY + s * 2.6);
+      ctx.clip();
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-s * 1.6, waterY, s * 3.2, s * 1.9);
+      ctx.clip();
+      ctx.globalAlpha *= 0.32;
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = 'rgba(120, 190, 235, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(0, waterY, s * 0.42, s * 0.085, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.40)';
+      ctx.lineWidth = Math.max(1, s * 0.028);
+      ctx.stroke();
+      ctx.restore();
+    } else if (animal.species !== 'fish') {
+      // El cardumen ya se dibujó arriba, semitraslúcido y con el agua por encima.
+      drawFaunaPixelSprite(ctx, animal.species, s, animal.dir, faunaFrame);
+    }
   } else {
     switch (animal.species) {
       case 'deer':
@@ -7824,6 +8052,10 @@ export function drawTownProp(ctx, x, y, s, prop, tx = 0, ty = 0, nb = null, temp
   if (prop.indexOf('island_den_') === 0) {
     drawIslandDen(ctx, x, y, s, prop.slice('island_den_'.length), nb);
     return;
+  }
+  if (prop.indexOf('island_laguna_') === 0) {
+    drawIslandLaguna(ctx, x, y, s, prop.slice('island_laguna_'.length), nb);
+    return true;
   }
   if (prop.indexOf('island_corral_') === 0) {
     drawIslandCorral(ctx, x, y, s, prop.slice('island_corral_'.length), nb);
