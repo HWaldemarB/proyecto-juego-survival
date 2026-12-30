@@ -7,6 +7,7 @@ import { wrapLon } from './coords.js';
 import { getNamedLakeFeature } from './lakes.js';
 import { getWolfGladeFeature, wolfGladeTuft } from './wolfglade.js';
 import { getBearCubilFeature, bearCubilTuft } from './osocubil.js';
+import { getGoatCragFeature, goatCragTuft } from './goatcrag.js';
 
 const worldCache = new Map();
 const MAX_WORLD_CACHE = 24000;
@@ -227,6 +228,28 @@ export function sampleLocalTile(lat, lon) {
       const h = bearCubilTuft(gx, gy);
       feature = h < 0.30 ? 'pebble' : h > 0.96 ? 'rock' : 'none';
     } else if (cubil.part === 'trail') {
+      walkable = true;
+      isPass = true;
+      feature = 'none';
+    } else {
+      walkable = false;
+      isPass = false;
+      feature = 'cliff_wall';
+    }
+  }
+
+  // Risco de la Cabra: una repisa de roca en Alta Montaña, a un sendero corto del
+  // camino del norte de Forja Alta. Paredones alrededor (cliff_wall, que bloquea
+  // el paso) y una sola boca; el piso y el sendero quedan siempre pisables
+  // (isPass) y sólo pisa tierra firme; afuera no se toca nada.
+  const risco = getGoatCragFeature(lat, wLon);
+  if (risco && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    if (risco.part === 'clearing') {
+      walkable = true;
+      isPass = true;
+      const h = goatCragTuft(gx, gy);
+      feature = h < 0.26 ? 'pebble' : h > 0.95 ? 'rock' : 'none';
+    } else if (risco.part === 'trail') {
       walkable = true;
       isPass = true;
       feature = 'none';

@@ -125,7 +125,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak', cabramontesa: 'goat_crag' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).

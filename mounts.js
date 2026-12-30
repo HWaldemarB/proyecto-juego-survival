@@ -105,6 +105,20 @@ export const MOUNT_SPECS = {
     price: 0,
     herbivore: false,
     desc: 'Oso gigante del Cubil de las Cumbres, en la Alta Montaña de Pico de Hierro, domado con lazo de cuero. Fuerte en tierra firme (×1.60) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×1.80. No se encabrita. Vive en el criadero.'
+  },
+  mountaingoat: {
+    kind: 'mountaingoat',
+    name: 'Cabra montesa',
+    sprite: 'mount_mountaingoat',
+    // Trepadora: sube la roca alta (la que pide Cuerda y Crampones) sin equipo y es
+    // la más ágil de la montaña (×1.50 en tierra firme, ×1.90 en Alta Montaña, Estepa
+    // Fría y Tundra). No herbívora: va al criadero. La cría sale del Risco de la Cabra.
+    speedMult: 0.6667,
+    speedMultMountain: 0.5263,
+    climbs: true,
+    price: 0,
+    herbivore: false,
+    desc: 'Cabra montesa del Risco de la Cabra, en la roca alta al norte de Forja Alta, domada con lazo de cuero. Trepadora: sube la roca alta sin 🧗 Cuerda y Crampones y en la montaña (Alta Montaña, Estepa Fría, Tundra) acelera a ×1.90 (×1.50 en tierra firme). Vive en el criadero.'
   }
 };
 
@@ -112,6 +126,11 @@ export const MOUNT_SPECS = {
 const MOUNTAIN_MOUNT_BIOMES = ['Alta Montaña', 'Estepa Fría', 'Tundra'];
 export function isMountainMountBiome(biome) {
   return MOUNTAIN_MOUNT_BIOMES.includes(biome);
+}
+/* ¿Esta montura trepa la roca alta sin Cuerda ni Crampones (la Cabra montesa)? */
+export function isClimbMount(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.climbs);
 }
 /* ¿Esta montura tiene ventaja en la montaña (el Oso de las Cumbres)? */
 export function hasMountainBonus(m) {
@@ -375,6 +394,10 @@ export function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
+  }
+  if (spec && spec.climbs) {
+    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now}) · trepa la roca alta sin Cuerda ni Crampones`;
   }
   if (spec && spec.speedMultMountain) {
     const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
@@ -685,6 +708,10 @@ export function mountStatusText(state, onWater = false, onMountain = false) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
+    if (mSpec && mSpec.climbs) {
+      if (onMountain) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
+      return { state: 'riding', mount: active, text: `🐐 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar`, climbs: true };
+    }
     if (mSpec && mSpec.speedMultMountain && onMountain) {
       return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
     }
@@ -693,6 +720,9 @@ export function mountStatusText(state, onWater = false, onMountain = false) {
   if (isMountSpooked(active)) {
     const s = spookSecondsLeft(active);
     return { state: 'out', mount: active, spooked: true, text: `🐺 ${active.name} agitado · esperá ${s} s para montarlo` };
+  }
+  if (isClimbMount(active)) {
+    return { state: 'out', mount: active, text: `🐐 ${active.name} cerca · tocá para montar` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }

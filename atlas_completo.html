@@ -3914,6 +3914,147 @@ function bearCubilTuft(gx, gy) {
 }
 
 
+// === goatcrag.js ===
+
+/**
+ * Risco de la Cabra — el único lugar del mundo donde vive la cabra montesa
+ * salvaje (la montura especial que trepa las cumbres de Forja Alta).
+ *
+ * Es una repisa de roca en la Alta Montaña, a un sendero corto del camino del
+ * norte de Forja Alta: un piso de roca pisable, rodeado por un anillo de
+ * paredones (cliff_wall, que bloquea el paso) y con una única boca: un sendero
+ * angosto que baja hasta el camino del pueblo. Adentro viven tres cabras
+ * montesas, siempre en los mismos puestos: se las puede herir y domar con lazo
+ * de cuero, y la cría cae como botín al matarlas.
+ *
+ * Igual que el Cubil del Oso de las Cumbres (osocubil.js) y el Claro del Lobo
+ * Negro (wolfglade.js), el sembrado es determinista (función pura de lat/lon) y
+ * sólo pisa tierra firme: no toca agua, ríos, pueblos ni caminos, así que lo ya
+ * recorrido y los guardados viejos no se mueven.
+ */
+
+
+/** Radio de la "zona del risco" (píldora, fauna y aviso de llegada), en tiles desde el borde. */
+const GOAT_CRAG_ZONE_TILES = 7;
+/** Ancho del anillo de roca que cierra el risco (en tiles, medido desde su borde). */
+const GOAT_CRAG_RING_TILES = 2.4;
+/** Ancho del sendero que sube al risco desde el camino del norte de Forja Alta (en tiles). */
+const GOAT_CRAG_TRAIL_HALF = 0.8;
+const GOAT_CRAG = {
+  id: 'risco_cabra_montesa',
+  name: 'Risco de la Cabra',
+  article: 'el',
+  icon: '🐐',
+  // A 33 tiles al norte del centro de Forja Alta (lat -32.0, lon -68.65), sobre la roca alta.
+  lat: -31.995553, lon: -68.648570,
+  rx: 4.8, ry: 4.0,
+  seed: 3.4,
+  // Boca del sendero: punta del camino del norte de Forja Alta (tile 0,-24).
+  trail: { lat: -31.996766, lon: -68.650000 },
+  region: 'Forja Alta',
+  biome: 'Alta Montaña',
+  tagline: 'Una repisa de roca colgada sobre Forja Alta, con paredones por todos lados y un solo sendero: acá vive la cabra montesa, la única que trepa las cumbres sin cuerda.',
+  roster: ['goat_crag']
+};
+const GC_G = GOAT_CRAG;
+const GC_LAT_PER_TILE = TILE_METERS / 111320;
+const GC_COS_LAT = Math.cos((GC_G.lat * Math.PI) / 180);
+const GC_LON_PER_TILE = GC_LAT_PER_TILE / Math.max(0.05, GC_COS_LAT);
+// El sendero, en tiles relativos al centro del risco (dx al este, dy al sur).
+const GC_TRAIL_A = { x: 0, y: GC_G.ry * 0.82 };
+const GC_TRAIL_B = { x: (GC_G.trail.lon - GC_G.lon) / GC_LON_PER_TILE, y: -(GC_G.trail.lat - GC_G.lat) / GC_LAT_PER_TILE };
+// Caja del risco: cubre el piso, el anillo y el sendero entero (que baja hasta el pueblo).
+const GC_BOX_X = Math.max(GC_G.rx + GOAT_CRAG_RING_TILES + 2, Math.abs(GC_TRAIL_B.x) + GOAT_CRAG_TRAIL_HALF + 2);
+const GC_BOX_Y = Math.max(GC_G.ry + GOAT_CRAG_RING_TILES + 2, Math.abs(GC_TRAIL_B.y) + GOAT_CRAG_TRAIL_HALF + 2);
+/** ¿Esta coordenada cae en la caja del risco (con margen para el anillo, el sendero y la zona)? */
+function gcInBox(lat, lon, extraTiles) {
+  const latSpan = (GC_BOX_Y + extraTiles) * GC_LAT_PER_TILE;
+  if (lat < GC_G.lat - latSpan || lat > GC_G.lat + latSpan) return false;
+  const lonSpan = (GC_BOX_X + extraTiles) * GC_LON_PER_TILE;
+  const dLon = ((lon - GC_G.lon + 540) % 360) - 180;
+  return dLon >= -lonSpan && dLon <= lonSpan;
+}
+/** Coordenadas en tiles relativas al centro del risco (dx al este, dy al sur). */
+function goatCragLocal(lat, lon) {
+  const dLon = ((lon - GC_G.lon + 540) % 360) - 180;
+  return { dx: dLon / GC_LON_PER_TILE, dy: -(lat - GC_G.lat) / GC_LAT_PER_TILE };
+}
+/** Distancia (en tiles) a la elipse del risco: <= 1 adentro del piso. */
+function gcEllipseMetric(dx, dy) {
+  const th = Math.atan2(dy, dx);
+  const wob = 1 + 0.07 * Math.sin(th * 3 + GC_G.seed * 2.1) + 0.05 * Math.sin(th * 5 + GC_G.seed * 4.3);
+  return Math.hypot(dx / (GC_G.rx * wob), dy / (GC_G.ry * wob));
+}
+/** Distancia (en tiles) al sendero que sube al risco. */
+function gcTrailDistance(dx, dy) {
+  const ax = GC_TRAIL_A.x, ay = GC_TRAIL_A.y, bx = GC_TRAIL_B.x, by = GC_TRAIL_B.y;
+  const vx = bx - ax, vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  let t = ((dx - ax) * vx + (dy - ay) * vy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(dx - (ax + vx * t), dy - (ay + vy * t));
+}
+/**
+ * Huella del risco sobre un tile: null si está lejos, o { id, part } con
+ * part = 'clearing' (piso de roca pisable) | 'ring' (paredón de roca que lo cierra) |
+ * 'trail' (sendero angosto desde el camino del norte de Forja Alta). Se llama desde worldGen.js.
+ */
+function getGoatCragFeature(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!gcInBox(lat, lon, 0)) return null;
+  const { dx, dy } = goatCragLocal(lat, lon);
+  const m = gcEllipseMetric(dx, dy);
+  if (m <= 1) return { id: GC_G.id, part: 'clearing' };
+  if (gcTrailDistance(dx, dy) <= GOAT_CRAG_TRAIL_HALF) return { id: GC_G.id, part: 'trail' };
+  // El anillo se mide en tiles reales desde el borde del risco.
+  const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+  if (edgeTiles <= GOAT_CRAG_RING_TILES) return { id: GC_G.id, part: 'ring' };
+  return null;
+}
+/** ¿La coordenada está adentro del piso del risco? */
+function isInGoatCrag(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (!gcInBox(lat, lon, 0)) return false;
+  const { dx, dy } = goatCragLocal(lat, lon);
+  return gcEllipseMetric(dx, dy) <= 1;
+}
+const goatCragZoneCache = new Map();
+/**
+ * Zona del risco (píldora de zona, aviso de llegada y exclusión de la fauna normal):
+ * el piso, el anillo, unos tiles alrededor y el sendero. null si está lejos.
+ */
+function getGoatCragZoneAt(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const key = `${Math.round(lat * 2000)}:${Math.round(lon * 2000)}`;
+  const cached = goatCragZoneCache.get(key);
+  if (cached !== undefined) return cached;
+  let hit = null;
+  if (gcInBox(lat, lon, GOAT_CRAG_ZONE_TILES)) {
+    const { dx, dy } = goatCragLocal(lat, lon);
+    const m = gcEllipseMetric(dx, dy);
+    const edgeTiles = Math.hypot(dx, dy) * (1 - 1 / Math.max(m, 1e-6));
+    if (m <= 1 || edgeTiles <= GOAT_CRAG_ZONE_TILES || gcTrailDistance(dx, dy) <= GOAT_CRAG_TRAIL_HALF) hit = GC_G;
+  }
+  if (goatCragZoneCache.size > 4000) goatCragZoneCache.clear();
+  goatCragZoneCache.set(key, hit);
+  return hit;
+}
+/**
+ * Puestos fijos de las cabras, en tiles relativos al centro del risco: el macho
+ * viejo arriba (al norte), una al oeste y otra al este. Siempre los mismos
+ * (mismo guardado, mismas coordenadas). Se usa desde fauna.js para sembrarlas.
+ */
+const GOAT_CRAG_PACK = [
+  { dx: 0.6, dy: -1.4, dir: 'S' },
+  { dx: -2.2, dy: 0.4, dir: 'E' },
+  { dx: 2.0, dy: 1.0, dir: 'W' }
+];
+/** Variación determinista para el piso del risco (piedritas, matas secas). */
+function goatCragTuft(gx, gy) {
+  return hash2(gx * 1.9 - 3.1, gy * 2.1 + 7.7);
+}
+
+
 // === lakes.js ===
 
 /**
@@ -4414,6 +4555,28 @@ function sampleLocalTile(lat, lon) {
       const h = bearCubilTuft(gx, gy);
       feature = h < 0.30 ? 'pebble' : h > 0.96 ? 'rock' : 'none';
     } else if (cubil.part === 'trail') {
+      walkable = true;
+      isPass = true;
+      feature = 'none';
+    } else {
+      walkable = false;
+      isPass = false;
+      feature = 'cliff_wall';
+    }
+  }
+
+  // Risco de la Cabra: una repisa de roca en Alta Montaña, a un sendero corto del
+  // camino del norte de Forja Alta. Paredones alrededor (cliff_wall, que bloquea
+  // el paso) y una sola boca; el piso y el sendero quedan siempre pisables
+  // (isPass) y sólo pisa tierra firme; afuera no se toca nada.
+  const risco = getGoatCragFeature(lat, wLon);
+  if (risco && base.elev > 0 && !base.isAnomaly && !base.isRiver && !base.isLake) {
+    if (risco.part === 'clearing') {
+      walkable = true;
+      isPass = true;
+      const h = goatCragTuft(gx, gy);
+      feature = h < 0.26 ? 'pebble' : h > 0.95 ? 'rock' : 'none';
+    } else if (risco.part === 'trail') {
       walkable = true;
       isPass = true;
       feature = 'none';
@@ -5966,10 +6129,12 @@ function hasColdProtection(inv) {
   );
 }
 
-function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) {
+function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false, opts = null) {
   const deltaMeters = nextTile.meters - currTile.meters;
   const nextZ = metersToZLevel(nextTile.meters);
   const hasClimb = !!(inv && (inv.equippedTool === 'equipo_escalada' || (inv.bag?.equipo_escalada || 0) > 0));
+  // Montura trepadora (Cabra montesa): sube la roca alta sin Cuerda ni Crampones.
+  const climbMount = Boolean(opts && opts.climbMount);
   const hasRaft = !!(inv && (inv.equippedTool === 'balsa_madera' || (inv.bag?.balsa_madera || 0) > 0));
   const useStam = realisticStamina || !FREE_EXPLORATION_MODE;
 
@@ -6031,6 +6196,15 @@ function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) 
         status: 'Escalando cima con Cuerda y Crampones'
       };
     }
+    if (climbMount) {
+      return {
+        allowed: true,
+        cost: useStam ? 2 : 0,
+        zLevel: nextZ,
+        slopeLabel: `Cima (${nextTile.meters} m)`,
+        status: 'Trepa la roca alta con la Cabra montesa'
+      };
+    }
     return {
       allowed: false,
       cost: 0,
@@ -6048,6 +6222,15 @@ function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) 
         zLevel: nextZ,
         slopeLabel: `Escalada (${deltaMeters > 0 ? '+' : ''}${deltaMeters} m)`,
         status: 'Superando escarpa con Cuerda y Crampones'
+      };
+    }
+    if (climbMount && Math.abs(deltaMeters) <= 260) {
+      return {
+        allowed: true,
+        cost: useStam ? 2 : 0,
+        zLevel: nextZ,
+        slopeLabel: `Escalada (${deltaMeters > 0 ? '+' : ''}${deltaMeters} m)`,
+        status: 'Superando la escarpa con la Cabra montesa'
       };
     }
     return {
@@ -7441,6 +7624,20 @@ const MOUNT_SPECS = {
     price: 0,
     herbivore: false,
     desc: 'Oso gigante del Cubil de las Cumbres, en la Alta Montaña de Pico de Hierro, domado con lazo de cuero. Fuerte en tierra firme (×1.60) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×1.80. No se encabrita. Vive en el criadero.'
+  },
+  mountaingoat: {
+    kind: 'mountaingoat',
+    name: 'Cabra montesa',
+    sprite: 'mount_mountaingoat',
+    // Trepadora: sube la roca alta (la que pide Cuerda y Crampones) sin equipo y es
+    // la más ágil de la montaña (×1.50 en tierra firme, ×1.90 en Alta Montaña, Estepa
+    // Fría y Tundra). No herbívora: va al criadero. La cría sale del Risco de la Cabra.
+    speedMult: 0.6667,
+    speedMultMountain: 0.5263,
+    climbs: true,
+    price: 0,
+    herbivore: false,
+    desc: 'Cabra montesa del Risco de la Cabra, en la roca alta al norte de Forja Alta, domada con lazo de cuero. Trepadora: sube la roca alta sin 🧗 Cuerda y Crampones y en la montaña (Alta Montaña, Estepa Fría, Tundra) acelera a ×1.90 (×1.50 en tierra firme). Vive en el criadero.'
   }
 };
 
@@ -7448,6 +7645,11 @@ const MOUNT_SPECS = {
 const MOUNTAIN_MOUNT_BIOMES = ['Alta Montaña', 'Estepa Fría', 'Tundra'];
 function isMountainMountBiome(biome) {
   return MOUNTAIN_MOUNT_BIOMES.includes(biome);
+}
+/* ¿Esta montura trepa la roca alta sin Cuerda ni Crampones (la Cabra montesa)? */
+function isClimbMount(m) {
+  const spec = m && MOUNT_SPECS[typeof m === 'string' ? m : m.kind];
+  return Boolean(spec && spec.climbs);
 }
 /* ¿Esta montura tiene ventaja en la montaña (el Oso de las Cumbres)? */
 function hasMountainBonus(m) {
@@ -7711,6 +7913,10 @@ function describeMountSpeed(m, onMountain = false) {
   const spec = MOUNT_SPECS[m && m.kind];
   if (spec && spec.swims) {
     return `×${getMountFactorFor(m, true).toFixed(2)} en el agua · ×${getMountFactorFor(m, false).toFixed(2)} en tierra`;
+  }
+  if (spec && spec.climbs) {
+    const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
+    return `×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme · ×${getMountFactorFor(m, false, true).toFixed(2)} en la montaña (ahora ×${now}) · trepa la roca alta sin Cuerda ni Crampones`;
   }
   if (spec && spec.speedMultMountain) {
     const now = getMountFactorFor(m, false, Boolean(onMountain)).toFixed(2);
@@ -8021,6 +8227,10 @@ function mountStatusText(state, onWater = false, onMountain = false) {
       if (onWater) return { state: 'riding', mount: active, text: `🐉 ${active.name} · 🌊 Nadando ×${f.toFixed(2)}`, onWater: true };
       return { state: 'riding', mount: active, text: `🐉 ${active.name} · En tierra ×${f.toFixed(2)} · tocá para desmontar`, onWater: false };
     }
+    if (mSpec && mSpec.climbs) {
+      if (onMountain) return { state: 'riding', mount: active, text: `🐐 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar`, climbs: true };
+      return { state: 'riding', mount: active, text: `🐐 ${active.name} · Vel. ×${f.toFixed(2)} · tocá para desmontar`, climbs: true };
+    }
     if (mSpec && mSpec.speedMultMountain && onMountain) {
       return { state: 'riding', mount: active, text: `🐻 ${active.name} · ⛰️ Vel. ×${f.toFixed(2)} en la montaña · tocá para desmontar` };
     }
@@ -8029,6 +8239,9 @@ function mountStatusText(state, onWater = false, onMountain = false) {
   if (isMountSpooked(active)) {
     const s = spookSecondsLeft(active);
     return { state: 'out', mount: active, spooked: true, text: `🐺 ${active.name} agitado · esperá ${s} s para montarlo` };
+  }
+  if (isClimbMount(active)) {
+    return { state: 'out', mount: active, text: `🐐 ${active.name} cerca · tocá para montar` };
   }
   return { state: 'out', mount: active, text: `🐎 ${active.name} cerca · tocá para montar` };
 }
@@ -8426,6 +8639,7 @@ const ISLAND_HATCHLINGS = {
   arana: { item: 'cria_arana', mount: 'spider', herbivore: false, habitat: 'den', days: 5, icon: '🕷️', name: 'Cría de araña', adult: 'Araña gigante domada' },
   lobonegro: { item: 'cria_lobo_negro', mount: 'blackwolf', herbivore: false, habitat: 'den', days: 5, icon: '🐺', name: 'Cría de lobo negro', adult: 'Lobo negro' },
   osocumbres: { item: 'cria_oso_cumbres', mount: 'peakbear', herbivore: false, habitat: 'den', days: 6, icon: '🐻', name: 'Cría de oso de las cumbres', adult: 'Oso de las Cumbres' },
+  cabramontesa: { item: 'cria_cabra_montesa', mount: 'mountaingoat', herbivore: false, habitat: 'den', days: 5, icon: '🐐', name: 'Cría de cabra montesa', adult: 'Cabra montesa' },
   cuellilargo: { item: 'cria_cuellilargo', mount: 'cuellilargo', herbivore: false, habitat: 'laguna', days: 5, icon: '🥚', name: 'Cría de cuellilargo', adult: 'Cuellilargo manso' }
 };
 const ISLAND_HATCHLING_STAGE_NAMES = ['cría', 'joven', 'adulta'];
@@ -10025,6 +10239,7 @@ const ITEMS = {
   cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
   cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
   cria_oso_cumbres: { id: 'cria_oso_cumbres', name: 'Cría de Oso de las Cumbres', icon: '🐻', category: 'material', desc: 'Osezno del Cubil de las Cumbres de Pico de Hierro. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.60 en tierra firme y ×1.80 en la montaña).', sellPrice: 28 },
+  cria_cabra_montesa: { id: 'cria_cabra_montesa', name: 'Cría de Cabra montesa', icon: '🐐', category: 'material', desc: 'Cabrita del Risco de la Cabra, en la roca alta al norte de Forja Alta. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura (×1.50 en tierra firme y ×1.90 en la montaña, y trepa la roca alta sin Cuerda ni Crampones).', sellPrice: 26 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
   kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
   piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
@@ -11023,7 +11238,7 @@ function getNodeState(inv, worldState, tile, totalMinutes = 0) {
   };
 }
 
-function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) {
+function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null, opts = null) {
   if (!tile) return { ok: false, msg: 'No hay nada para recolectar aquí' };
 
   const hasRod = getFishingRodId(inv) !== null;
@@ -11034,7 +11249,8 @@ function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player = null) 
     }
   } else {
     const hasClimbGear = inv.equippedTool === 'equipo_escalada' || getItemCount(inv.bag, 'equipo_escalada') > 0;
-    if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear) {
+    const climbMountNear = Boolean(opts && opts.climbMountNear);
+    if (tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && !hasClimbGear && !climbMountNear) {
       return { ok: false, msg: 'Terreno demasiado escarpado — requiere 🧗 Cuerda y Crampones' };
     }
   }
@@ -11958,6 +12174,7 @@ const SPECIES_LEVEL = {
   spider: 7,
   wolf_black: 10,
   bear_peak: 15,
+  goat_crag: 12,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -12082,6 +12299,14 @@ const ZONE_BANDS = {
     rosters: [
       ['bear_peak']
     ]
+  },
+  /* Risco de la Cabra: el único lugar del mundo con cabras montesas salvajes,
+     en la roca alta al norte de Forja Alta. */
+  risco: {
+    icon: '🐐',
+    rosters: [
+      ['goat_crag']
+    ]
   }
 };
 
@@ -12150,7 +12375,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
     ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
-    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {})
+    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {}),
+    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {})
   };
 }
 
@@ -12176,6 +12402,17 @@ function getZoneAt(lat, lon) {
       roster: cubil.roster,
       cubilId: cubil.id,
       cubilTagline: cubil.tagline
+    });
+  }
+  const risco = getGoatCragZoneAt(lat, lon);
+  if (risco) {
+    return buildZone('risco', 0, null, Infinity, Infinity, {
+      key: `risco:${risco.id}:0`,
+      label: risco.name,
+      icon: risco.icon || '🐐',
+      roster: risco.roster,
+      riscoId: risco.id,
+      riscoTagline: risco.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);
@@ -12785,7 +13022,7 @@ const FAUNA_SPECIES = {
   },
   goat: {
     id: 'fa_cabra',
-    name: 'Cabra montesa',
+    name: 'Cabra montés',
     temperament: 'Ágil',
     habitat: 'land',
     maxHp: 16,
@@ -13013,6 +13250,35 @@ const FAUNA_SPECIES = {
       lure: 'lazo_cuero',
       mountItem: 'montura_cuero',
       baseChance: 0.25,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
+  },
+  // Cabra montesa: la trepadora del Risco de la Cabra (Nv.12), en la roca alta al
+  // norte de Forja Alta. Montura especial: sube la roca alta sin Cuerda ni
+  // Crampones (×1.50 en tierra firme y ×1.90 en la montaña). No herbívora: la cría
+  // y la montura van al criadero.
+  goat_crag: {
+    id: 'fa_cabra_montesa',
+    name: 'Cabra montesa',
+    temperament: 'Trepadora',
+    habitat: 'land',
+    maxHp: 46,
+    atk: 9,
+    xp: 70,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'carne', qty: 2, chance: 0.9 },
+      { id: 'cria_cabra_montesa', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Alta Montaña'],
+    capturable: {
+      mount: 'mountaingoat',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.3,
       hpBonus: 0.4,
       hpMaxRatio: 0.3,
       exhaustedRatio: 0.3
@@ -13319,6 +13585,14 @@ const FAUNA_AI = {
     chargeSteps: 3, chargeMs: 380, chargeEveryMs: 3800,
     alert: '🐻 ¡Se alza y ruge en la cumbre!', alertColor: '#cbd5e1',
     log: '🐻 El oso de las cumbres se alza y ruge: la montaña es suya.'
+  },
+  // Cabra montesa: chica pero arisca; embiste en saltos cortos y rápidos por la roca.
+  goat_crag: {
+    kind: 'territorial', detect: 5.0, leash: 9.0, memoryMs: 4000, stepMs: 900, returnMs: 520,
+    chaseMs: 520, attackMs: 1300, persistMs: 7000, reaggroMs: 3000,
+    chargeSteps: 4, chargeMs: 300, chargeEveryMs: 3200,
+    alert: '🐐 ¡La cabra montesa del risco te embiste!', alertColor: '#e5e7eb',
+    log: '🐐 La cabra montesa del risco te ve como intruso y salta a embestirte.'
   },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
@@ -13681,6 +13955,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
+  if (speciesKey === 'goat_crag') return isGoatCragSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -13738,6 +14013,26 @@ function isBearCubilSpot(tile) {
   return ok;
 }
 
+/* ---------------------------------------------------------------------------
+ * Cabra montesa: vive SOLO en el Risco de la Cabra (goatcrag.js), la repisa de
+ * roca alta al norte de Forja Alta.
+ * ------------------------------------------------------------------------- */
+const goatCragSpotCache = new Map();
+/** ¿Tile válido para una cabra montesa salvaje? Sólo el piso del risco. */
+function isGoatCragSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = goatCragSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInGoatCrag(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Alta Montaña';
+  }
+  if (goatCragSpotCache.size > 4000) goatCragSpotCache.clear();
+  goatCragSpotCache.set(key, ok);
+  return ok;
+}
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
   if (findNearestWater(origin, tx, ty, 2)) return { tx, ty };
   const w = findNearestWater(origin, tx, ty, 5);
@@ -13891,6 +14186,8 @@ function seedChunk(cx, cy, origin) {
     if (getWolfGladeZoneAt(lat, lon)) continue;
     // El Cubil del Oso de las Cumbres también tiene su osamenta fija (seedBearCubil).
     if (getBearCubilZoneAt(lat, lon)) continue;
+    // El Risco de la Cabra tiene su piara fija (seedGoatCrag): ahí no sale otra fauna.
+    if (getGoatCragZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -14021,6 +14318,7 @@ function seedChunk(cx, cy, origin) {
 
   // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
   seedBearCubil(cx, cy, origin, list);
+  seedGoatCrag(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
@@ -14101,6 +14399,39 @@ function seedBearCubil(cx, cy, origin, list) {
   });
 }
 
+/**
+ * Cabras montesas del Risco de la Cabra. Igual que las del claro y el cubil: se
+ * llama en todos los chunks, descarta por distancia y sólo siembra los puestos
+ * fijos de GOAT_CRAG_PACK que caen en este chunk (mismos ids por coordenada).
+ */
+function seedGoatCrag(cx, cy, origin, list) {
+  const dLon = ((GOAT_CRAG.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((GOAT_CRAG.lat - origin.lat) * 111320) / TILE_METERS);
+  // Sólo los chunks que tocan el risco pueden sembrar cabras (el risco cae a caballo
+  // entre dos chunks, así que se mira el chunk de cada puesto y no el centro del chunk).
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  GOAT_CRAG_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isGoatCragSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `gcr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('goat_crag', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
 function getVisibleFauna(origin, playerX, playerY, townLayout = null) {
   if (townLayout && townLayout.isUnderground) return [];
   const pcx = Math.floor(playerX / CHUNK_SIZE);
@@ -20783,9 +21114,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -22687,6 +23018,256 @@ function peakbearMountN(c, step, saddle) {
   if (saddle) m(9, 28, 1, 1, '#f1f5f9');
 }
 
+/* --------------------------- Cabra montesa --------------------------- */
+/* La trepadora del Risco de la Cabra (Nv.12), en la roca alta al norte de Forja
+   Alta. Pelaje claro de invierno, cuernos largos curvados hacia atrás con
+   estrías, barba y patas finas con pezuñas oscuras. Lienzo lógico 40×40, base en
+   la fila 38. Las mismas funciones sirven para la montura (44×44, desplazadas
+   2,4 y con recado). */
+const CRAGGOAT_PAL = {
+  coat: '#c9c0ad', mid: '#b2a791', light: '#e2dac8', hi: '#f4eee1', hi2: '#fffdf6',
+  shade: '#9a8f79', dark: '#796e5b', deep: '#4d4536',
+  horn: '#4b463e', hornLight: '#807768', hornDark: '#2b2823', hornHi: '#aaa18f',
+  hoof: '#2a241d', nose: '#1e1914', eye: '#f0a232', outline: '#15120f'
+};
+/* Perfil este (mirando a la derecha): local 40×40. */
+function craggoatBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Patas lejanas (en sombra): finas, con calcetín oscuro y pezuña
+  r(9 - sb, 24, 3, 10, P.dark); r(8 - sb, 34, 4, 1, P.deep); r(8 - sb, 35, 4, 2, P.hoof);
+  r(24 + sb, 24, 3, 10, P.dark); r(23 + sb, 34, 4, 1, P.deep); r(23 + sb, 35, 4, 2, P.hoof);
+  // Cola corta levantada
+  r(4, 12, 3, 5, P.coat); r(3, 11, 2, 2, P.light); r(5, 15, 1, 3, P.mid); r(4, 16, 2, 2, P.shade);
+  // Cuerpo: barril con la grupa redonda y la cruz marcada
+  r(6, 15, 22, 10, P.coat);
+  r(7, 14, 19, 2, P.coat);
+  r(9, 13, 12, 1, P.coat);
+  r(9, 13, 10, 1, P.light);
+  r(7, 14, 14, 1, P.light);
+  r(8, 23, 19, 2, P.mid);
+  r(8, 25, 18, 1, P.shade);
+  r(6, 16, 3, 6, P.mid);
+  // Cuello erguido
+  r(24, 10, 5, 6, P.coat);
+  r(25, 9, 4, 2, P.light);
+  r(27, 11, 2, 4, P.hi);
+  r(23, 14, 4, 4, P.coat);
+  r(24, 17, 3, 2, P.mid);
+  // Cabeza y hocico
+  r(28, 7, 6, 6, P.light);
+  r(29, 6, 4, 1, P.light);
+  r(28, 12, 5, 2, P.coat);
+  r(33, 10, 4, 4, P.light);
+  r(36, 12, 2, 2, P.hi);
+  r(33, 13, 3, 1, P.mid);
+  // Oreja hacia atrás
+  r(25, 8, 4, 2, P.mid); r(24, 9, 2, 1, P.mid); r(26, 8, 2, 1, P.shade);
+  // Barba
+  r(31, 14, 2, 4, P.mid); r(32, 17, 1, 2, P.shade); r(31, 18, 1, 1, P.dark);
+  // Cuerno lejano (detrás, más oscuro)
+  r(30, 4, 3, 2, P.hornDark); r(28, 2, 3, 2, P.hornDark); r(25, 1, 3, 2, P.hornDark);
+  r(22, 1, 3, 2, P.hornDark); r(19, 2, 3, 2, P.hornDark); r(17, 3, 2, 2, P.hornDark);
+  // Cuerno cercano: arco largo hacia atrás
+  r(29, 4, 3, 2, P.horn); r(27, 2, 3, 2, P.horn); r(24, 1, 3, 2, P.horn); r(21, 1, 3, 2, P.horn);
+  r(18, 2, 3, 2, P.horn); r(16, 4, 2, 2, P.horn); r(15, 6, 2, 2, P.horn); r(15, 8, 1, 2, P.hornDark);
+  // Patas cercanas
+  r(12 + sb, 25, 3, 10, P.coat); r(12 + sb, 25, 1, 9, P.light); r(14 + sb, 29, 1, 6, P.mid);
+  r(11 + sb, 34, 4, 1, P.dark); r(11 + sb, 35, 4, 2, P.hoof);
+  r(27 - sb, 25, 3, 10, P.coat); r(27 - sb, 25, 1, 9, P.light); r(29 - sb, 29, 1, 6, P.mid);
+  r(26 - sb, 34, 4, 1, P.dark); r(26 - sb, 35, 4, 2, P.hoof);
+  // Mechones del costado y flecos del vientre
+  r(10, 17, 4, 1, P.hi); r(17, 16, 3, 1, P.hi); r(13, 21, 2, 1, P.light); r(22, 19, 3, 1, P.light);
+  r(10, 26, 2, 1, P.coat); r(16, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(32, 8, 2, 2, P.nose); r(32, 8, 1, 1, P.eye);
+  r(36, 13, 1, 1, P.nose); r(35, 14, 2, 1, P.deep);
+  r(31, 7, 3, 1, P.mid); r(29, 12, 3, 1, P.mid);
+  // Estrías del cuerno
+  r(29, 4, 1, 1, P.hornHi); r(27, 2, 1, 1, P.hornHi); r(24, 1, 1, 1, P.hornLight); r(21, 1, 1, 1, P.hornHi);
+  r(18, 2, 1, 1, P.hornLight); r(16, 4, 1, 1, P.hornHi); r(15, 6, 1, 1, P.hornLight);
+  r(26, 3, 2, 1, P.hornDark); r(22, 2, 2, 1, P.hornDark); r(19, 3, 2, 1, P.hornDark); r(17, 5, 1, 1, P.hornDark);
+}
+/* Frente (mirando al sur): cuerpo angosto, cuernos abiertos y barba al medio. */
+function craggoatBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas traseras asomando a los costados (en sombra)
+  if (!step) {
+    m(12, 25, 4, 9, P.dark); m(11, 34, 5, 1, P.deep); m(11, 35, 5, 2, P.hoof);
+  } else {
+    r(12, 25, 4, 9, P.dark); r(11, 34, 5, 1, P.deep); r(11, 35, 5, 2, P.hoof);
+    r(24, 25, 4, 7, P.dark); r(23, 32, 5, 1, P.deep); r(23, 33, 5, 2, P.hoof);
+  }
+  // Cuerpo angosto
+  r(12, 16, 16, 10, P.coat);
+  r(13, 15, 14, 2, P.coat);
+  r(15, 14, 10, 1, P.light);
+  r(14, 24, 12, 2, P.mid);
+  // Pecho claro
+  r(16, 17, 8, 6, P.light);
+  r(17, 18, 6, 3, P.hi);
+  // Cuello
+  r(15, 11, 10, 6, P.coat);
+  r(17, 11, 6, 4, P.light);
+  // Cabeza
+  r(15, 6, 10, 7, P.light);
+  r(16, 5, 8, 1, P.light);
+  r(17, 10, 6, 3, P.coat);
+  r(18, 12, 4, 2, P.mid);
+  // Orejas hacia los costados
+  m(10, 8, 5, 2, P.mid); m(11, 9, 3, 1, P.shade);
+  // Barba
+  r(19, 13, 2, 5, P.mid); r(19, 18, 2, 2, P.shade);
+  // Cuernos: arco abierto hacia afuera
+  m(15, 5, 2, 2, P.horn); m(13, 3, 2, 2, P.horn); m(11, 2, 2, 2, P.horn); m(9, 2, 2, 2, P.horn); m(8, 3, 1, 2, P.hornDark);
+  // Patas delanteras
+  m(13, 25, 4, 10, P.coat); m(13, 25, 1, 9, P.light); m(15, 29, 1, 6, P.mid);
+  m(12, 34, 5, 1, P.dark); m(12, 35, 5, 2, P.hoof);
+  // Flecos del vientre
+  r(17, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(17, 8, 2, 2, P.nose); r(17, 8, 1, 1, P.eye);
+  r(21, 8, 2, 2, P.nose); r(22, 8, 1, 1, P.eye);
+  r(19, 11, 2, 2, P.nose); r(19, 13, 2, 1, P.mid);
+  r(15, 6, 3, 1, P.mid); r(22, 6, 3, 1, P.mid);
+  // Estrías de los cuernos
+  r(15, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(11, 2, 1, 1, P.hornLight); r(9, 2, 1, 1, P.hornHi);
+  r(24, 5, 1, 1, P.hornHi); r(26, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(30, 2, 1, 1, P.hornHi);
+}
+/* Espaldas (mirando al norte): grupa, cola alzada y cuernos de atrás. */
+function craggoatBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  if (!step) {
+    m(12, 25, 4, 9, P.coat); m(12, 25, 1, 8, P.light); m(11, 34, 5, 1, P.dark); m(11, 35, 5, 2, P.hoof);
+  } else {
+    r(12, 25, 4, 9, P.coat); r(12, 25, 1, 8, P.light); r(11, 34, 5, 1, P.dark); r(11, 35, 5, 2, P.hoof);
+    r(24, 25, 4, 7, P.coat); r(24, 25, 1, 6, P.light); r(23, 32, 5, 1, P.dark); r(23, 33, 5, 2, P.hoof);
+  }
+  // Grupa y lomo
+  r(12, 16, 16, 10, P.coat);
+  r(13, 15, 14, 2, P.coat);
+  r(15, 14, 10, 1, P.light);
+  r(14, 24, 12, 2, P.mid);
+  r(15, 17, 10, 5, P.light);
+  // Cola alzada
+  r(18, 11, 4, 7, P.coat); r(19, 10, 2, 2, P.hi); r(18, 16, 4, 2, P.mid); r(19, 18, 2, 2, P.shade);
+  // Nuca (sin cara) y orejas de atrás
+  r(15, 8, 10, 7, P.coat);
+  r(17, 7, 6, 1, P.light);
+  m(10, 8, 5, 2, P.mid); m(11, 9, 3, 1, P.shade);
+  r(19, 9, 2, 6, P.mid);
+  // Cuernos vistos de atrás
+  m(15, 5, 2, 2, P.horn); m(13, 3, 2, 2, P.horn); m(11, 2, 2, 2, P.horn); m(9, 2, 2, 2, P.horn); m(8, 3, 1, 2, P.hornDark);
+  // Flecos
+  r(17, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailN(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(19, 9, 2, 3, P.shade); r(19, 12, 2, 1, P.mid);
+  r(15, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(11, 2, 1, 1, P.hornLight); r(9, 2, 1, 1, P.hornHi);
+  r(24, 5, 1, 1, P.hornHi); r(26, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(30, 2, 1, 1, P.hornHi);
+  r(13, 18, 4, 1, P.hi); r(23, 18, 4, 1, P.hi);
+}
+function drawFaunaPixelCragGoat(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelCragGoatFront(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelCragGoatBack(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailN(c, P, 0, 0);
+}
+/* Montura: la misma cabra (44×44, desplazada 2,4) con manta, silla, cincha, estribos y brida. */
+const CRAGGOAT_MOUNT_PAL = {
+  coat: '#c2b8a4', mid: '#aba08a', light: '#dcd4c1', hi: '#efe9da', hi2: '#fdfbf3',
+  shade: '#938872', dark: '#736854', deep: '#494134',
+  horn: '#464138', hornLight: '#7a7162', hornDark: '#272420', hornHi: '#a29987',
+  hoof: '#241f19', nose: '#1a1511', eye: '#f0a232', outline: '#12100d'
+};
+function craggoatMountE(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  craggoatBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta bajo la silla
+    r(10, 15, 12, 6, G.blanket); r(10, 15, 12, 1, G.blanketLight);
+    r(10, 20, 12, 1, G.trim); r(10, 21, 12, 1, G.blanketDark);
+    // Asiento con pomo y borrén
+    r(11, 11, 8, 5, G.leather); r(11, 11, 8, 1, G.leatherLight);
+    r(10, 10, 3, 4, G.leather); r(10, 10, 3, 1, G.leatherLight);
+    r(18, 10, 2, 4, G.leather); r(18, 10, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(14, 19, 2, 7, G.leather); r(12, 23, 2, 6, G.leatherDark);
+    r(11, 29, 4, 2, G.metal); r(11, 29, 1, 3, G.metalDark); r(14, 29, 1, 3, G.metalDark);
+    r(11, 31, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(31, 8, 1, 7, G.leatherDark); r(34, 12, 4, 1, G.leatherDark);
+    r(26, 16, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(11, 12, 1, 2, G.leatherDark); r(17, 14, 2, 1, G.leatherDark);
+    r(13, 30, 1, 1, '#f1f5f9');
+  }
+}
+function craggoatMountS(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  craggoatBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho queda al medio)
+    m(10, 16, 4, 5, G.blanket); m(10, 16, 4, 1, G.blanketLight);
+    m(10, 20, 4, 1, G.trim); m(10, 21, 4, 1, G.blanketDark);
+    // Asiento y pomo
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(17, 10, 6, 1, G.leather);
+    m(15, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+function craggoatMountN(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  craggoatBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(10, 16, 4, 5, G.blanket); m(10, 16, 4, 1, G.blanketLight);
+    m(10, 20, 4, 1, G.trim); m(10, 21, 4, 1, G.blanketDark);
+    // Asiento y borrén trasero
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(16, 10, 8, 1, G.leather);
+    r(19, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailN(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -22745,9 +23326,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => peakbearMountE(c, 0, true), (c) => peakbearMountE(c, 1, true)],
     S: [(c) => peakbearMountS(c, 0, true), (c) => peakbearMountS(c, 1, true)],
     N: [(c) => peakbearMountN(c, 0, true), (c) => peakbearMountN(c, 1, true)]
+  },
+  mount_mountaingoat: {
+    E: [(c) => craggoatMountE(c, 0, true), (c) => craggoatMountE(c, 1, true)],
+    S: [(c) => craggoatMountS(c, 0, true), (c) => craggoatMountS(c, 1, true)],
+    N: [(c) => craggoatMountN(c, 0, true), (c) => craggoatMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -22769,6 +23355,7 @@ const FAUNA_PIXEL_DRAWERS = {
   wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
   bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
+  goat_crag: { E: [drawFaunaPixelCragGoat, (c) => drawFaunaPixelCragGoat(c, 1)], S: [drawFaunaPixelCragGoatFront, (c) => drawFaunaPixelCragGoatFront(c, 1)], N: [drawFaunaPixelCragGoatBack, (c) => drawFaunaPixelCragGoatBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
@@ -22899,7 +23486,7 @@ function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWater = f
   const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'goat_crag', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.
@@ -33865,7 +34452,7 @@ const DEN_HATCH_SPOTS = [
   { x: 0.28, y: 1.14, dir: 'E' },
   { x: 0.50, y: 0.62, dir: 'S' }
 ];
-const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak' };
+const HATCH_SPRITE = { caballo: 'wild_horse', camello: 'camel', arana: 'spider', cuellilargo: 'cuellilargo', lobonegro: 'wolf_black', osocumbres: 'bear_peak', cabramontesa: 'goat_crag' };
 // Laguna artificial (fase 7): el agua ocupa el 4x4 y el ancla de dibujo es la celda
 // central w4 (offset 2,2); las posiciones son fracciones de ese tile. El espejo de
 // agua nadable va de x,y = -1 a +1 respecto del ancla (celdas w1..w4).
@@ -36793,6 +37380,86 @@ function warnCannotLeaveWater() {
   return msg;
 }
 
+/* ── Cabra montesa: roca alta y radio de 3 pasos ──────────────────────────────
+   La roca alta es la que pide 🧗 Cuerda y Crampones (elev > 0.54, sin sendero ni
+   anomalía). Montando a la cabra se sube sin equipo. Si te bajás ahí, la cabra
+   queda clavada en la roca y solo podés moverte por las casillas a 3 pasos o menos
+   de ella (para minar, recolectar o pelear); para pasar a otra cumbre hay que
+   volver a montarla. Bajando a las casillas de abajo no pide nada: nunca te traba. */
+const CLIMB_MOUNT_RADIUS = 3;
+function tileIsHighRock(tile) {
+  return Boolean(tile && tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && tile.feature !== 'cliff_wall');
+}
+function playerOnHighRock() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
+  return tileIsHighRock(sampleLocalTile(state.player.coord.lat, state.player.coord.lon));
+}
+function isRidingClimbMount() {
+  if (!isRidingMount(state)) return false;
+  const m = getActiveMount(state);
+  return Boolean(m && isClimbMount(m));
+}
+/* La cabra montesa activa, a pie y clavada en la roca alta (o null). */
+function climbMountParkedOnRock() {
+  if (state.viewMode !== 'local' || !state.player) return null;
+  const m = getActiveMount(state);
+  if (!m || !isClimbMount(m) || m.where !== 'out' || state.mounts.riding || m.tx == null || m.ty == null) return null;
+  const c = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, m.tx * TILE_METERS, -m.ty * TILE_METERS);
+  return tileIsHighRock(sampleLocalTile(c.lat, c.lon)) ? m : null;
+}
+/* Regla de la roca alta con la cabra clavada: null si no aplica; si aplica, el paso
+   permitido (dentro de 3 pasos de la cabra) o bloqueado (te alejás demasiado). */
+function climbMountRockStep(parkedGoat, currTile, nextTile, nx, ny) {
+  if (!parkedGoat || !tileIsHighRock(nextTile)) return null;
+  const dGoat = Math.abs(parkedGoat.tx - nx) + Math.abs(parkedGoat.ty - ny);
+  if (dGoat > CLIMB_MOUNT_RADIUS) {
+    return {
+      allowed: false,
+      cost: 0,
+      zLevel: metersToZLevel(currTile.meters),
+      slopeLabel: `Roca alta (${nextTile.meters} m)`,
+      status: 'La cabra montesa te queda lejos — volvé a 3 pasos de ella para seguir por la roca'
+    };
+  }
+  return {
+    allowed: true,
+    cost: 1,
+    zLevel: metersToZLevel(nextTile.meters),
+    slopeLabel: `Roca alta (${nextTile.meters} m)`,
+    status: 'Trepando la roca junto a la cabra montesa'
+  };
+}
+/* ¿La cabra montesa te cubre para recolectar/minar en roca alta (montada o a 3 pasos)? */
+function climbMountNearPlayer() {
+  if (isRidingClimbMount()) return true;
+  const m = climbMountParkedOnRock();
+  if (!m) return false;
+  return Math.abs(m.tx - state.player.x) + Math.abs(m.ty - state.player.y) <= CLIMB_MOUNT_RADIUS;
+}
+function warnClimbMountOnRock() {
+  const msg = 'En roca alta no podés guardar la cabra ni llamar a otra montura: volvé a montarla (o bajá al sendero) primero.';
+  spawnFloatingText('🐐 Roca alta: volvé a montarla', '#fbbf24');
+  addLog(msg, 'warn');
+  showToast('🐐 En roca alta: volvé a montarla para bajar');
+  return msg;
+}
+/* ¿Estás en roca alta con la cabra montesa activa? Entonces no se guarda ni se llama a otra. */
+function climbMountBlocksStore() {
+  if (!playerOnHighRock()) return false;
+  const active = getActiveMount(state);
+  return Boolean(active && isClimbMount(active));
+}
+/* En roca alta con la cabra clavada al lado, el botón ✋ prioriza picar/recolectar (para volver a montar está la píldora 🐐). */
+function climbMountGatherTarget() {
+  if (state.viewMode !== 'local' || isRidingMount(state) || !playerOnHighRock()) return null;
+  if (!climbMountParkedOnRock()) return null;
+  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
+  const target = getTargetGatherTile(currTile);
+  if (!target || isFishingWaterTile(target)) return null;
+  const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
+  if (!node.gatherable || node.depleted) return null;
+  return target;
+}
 function movePlayer(dx, dy, dir, silent = false) {
   if (state.viewMode !== 'local') return false;
   state.player.dir = dir;
@@ -36886,7 +37553,8 @@ function movePlayer(dx, dy, dir, silent = false) {
     };
   } else {
     const effectiveCurr = (currTownTile && currTownTile.walkable) ? { ...currTile, walkable: true } : currTile;
-    step = evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina);
+    const rockStep = climbMountRockStep(isRidingMount(state) ? null : climbMountParkedOnRock(), currTile, nextTile, nx, ny);
+    step = rockStep || evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina, isRidingClimbMount() ? { climbMount: true } : null);
   }
 
   state.player.lastSlopeLabel = step.slopeLabel;
@@ -38453,7 +39121,7 @@ function openNpcModal(npc, feedback = null) {
     const active = getActiveMount(state);
     const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
-    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro.`;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro; el oso de las cumbres, en su cubil de Pico de Hierro; y la cabra montesa, la única que trepa la roca alta sin Cuerda ni Crampones, en el Risco de la Cabra, al norte de Forja Alta.`;
     actions = [
       {
         label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
@@ -38501,7 +39169,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) o a un lobo negro (claro escondido de la taiga, junto al Lago Negro) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) a un lobo negro (claro escondido de la taiga, junto al Lago Negro), a un oso de las cumbres (cubil de Pico de Hierro) o a una cabra montesa (Risco de la Cabra, roca alta al norte de Forja Alta) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -38739,11 +39407,25 @@ function updateStanceButton() {
 }
 
 /* ───────────────── Monturas: acciones de contexto (capturar, montar, desmontar, llamar) ───────────────── */
+/* Dónde queda clavada la cabra montesa al bajarte en roca alta: en la roca de al lado
+   (si hay) o en tu misma casilla. Desde ahí podés moverte a 3 pasos a su alrededor. */
+function findClimbRockParkSpot() {
+  const px = state.player.x;
+  const py = state.player.y;
+  const offs = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (const [dx, dy] of offs) {
+    const c = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, (px + dx) * TILE_METERS, -(py + dy) * TILE_METERS);
+    const t = sampleLocalTile(c.lat, c.lon);
+    if (tileIsHighRock(t) && t.walkable) return { tx: px + dx, ty: py + dy };
+  }
+  return { tx: px, ty: py };
+}
 function dismountActiveMount(townLayout = null) {
   const m = getActiveMount(state);
+  const onRock = isClimbMount(m) && playerOnHighRock();
   state.mounts.riding = false;
   if (!m) return null;
-  const spot = findMountSpotNear(state, townLayout);
+  const spot = onRock ? findClimbRockParkSpot() : findMountSpotNear(state, townLayout);
   m.where = 'out';
   m.tx = spot.tx;
   m.ty = spot.ty;
@@ -38782,7 +39464,9 @@ function getMountContextAction(townLayout = null) {
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
     const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
-    if (d <= 1.9) {
+    // En roca alta la cabra montesa te espera clavada donde la dejaste: se vuelve a montar desde cualquier casilla del radio (3 pasos).
+    const reach = (isClimbMount(active) && playerOnHighRock()) ? 3.1 : 1.9;
+    if (d <= reach) {
       const rc = canRideHere(state, townLayout);
       if (isMountSpooked(active)) {
         return { kind: 'mount', mount: active, icon: '🐺', title: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo` };
@@ -38837,6 +39521,10 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'call') {
+    if (climbMountBlocksStore()) {
+      warnClimbMountOnRock();
+      return;
+    }
     if (playerOnOpenWater()) {
       const msg = 'Estás en el agua: no podés cambiar de montura acá. Seguí con el cuellilargo hasta la orilla.';
       addLog(msg, 'warn');
@@ -39653,7 +40341,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -39749,7 +40437,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, y el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, y la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -39757,7 +40445,7 @@ function renderMountModal() {
   let head;
   if (riding) {
     const f = getMountSpeedFactor(state, onWater, onMountain);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : '');
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : ''));
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -39773,7 +40461,7 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres, cabra montesa) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
@@ -39786,6 +40474,8 @@ function renderMountModal() {
     const btns = [];
     // Destino al guardar: corral de pasto (herbívoras) o criadero (no herbívoras) si hay lugar; si no, caballeriza.
     const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
+    // En roca alta con la cabra montesa no se guarda la montura: hay que volver a montarla (o bajar al sendero).
+    const rockStoreBlock = playerOnHighRock() && active && isClimbMount(active) && (m.where === 'out' || m.where === 'ridden');
     const storeTitle = destInfo && destInfo.dest === 'corral'
       ? `Mandar a ${m.name} a tu corral de pasto en la isla`
       : destInfo && destInfo.dest === 'den'
@@ -39796,10 +40486,11 @@ function renderMountModal() {
     if (m.where === 'stable' || m.where === 'corral' || m.where === 'den' || m.where === 'laguna') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
-      const canCall = rc.ok && !onWater;
+      const rockBlock = playerOnHighRock() && active && isClimbMount(active);
+      const canCall = rc.ok && !onWater && !rockBlock;
       const swap = Boolean(active);
       const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : m.where === 'den' ? 'desde tu criadero' : m.where === 'laguna' ? 'desde tu laguna' : 'desde la caballeriza';
-      const why = onWater ? 'Estás en el agua: nadá hasta la orilla para cambiar de montura' : !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
+      const why = onWater ? 'Estás en el agua: nadá hasta la orilla para cambiar de montura' : !rc.ok ? rc.reason : rockBlock ? `Estás en roca alta: volvé a montar a ${active.name} para cambiar de montura` : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
     if (m.where === 'out') {
@@ -39808,11 +40499,11 @@ function renderMountModal() {
       const canMount = rc.ok && d <= 3.5 && !spooked;
       const why = spooked ? `${m.name} está agitado: esperá ${spookSecondsLeft(m)} s para volver a montarlo` : !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${rockStoreBlock ? 'disabled' : ''} title="${rockStoreBlock ? `Estás en roca alta: volvé a montar a ${m.name} para poder guardarla` : storeTitle}">🏠 Guardar</button>`);
     }
     if (m.where === 'ridden') {
       btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para desmontar' : `Bajarte de ${m.name}`}">🦶 Desmontar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para guardarlo' : storeTitle}">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${(onWater || rockStoreBlock) ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para guardarlo' : rockStoreBlock ? `Estás en roca alta: volvé a montar a ${m.name} para poder guardarla` : storeTitle}">🏠 Guardar</button>`);
     }
     let storeNote = '';
     if (destInfo && destInfo.reason === 'no-corral') {
@@ -39841,6 +40532,12 @@ function renderMountModal() {
     }
     if (m.kind === 'peakbear') {
       storeNote += `<div class="mount-meta">🐻 Fuerte en tierra firme (×${getMountFactorFor(m, false, false).toFixed(2)}) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×${getMountFactorFor(m, false, true).toFixed(2)}. No herbívoro: va al criadero. No se encabrita. Se doma con lazo de cuero en el Cubil del Oso de las Cumbres (Pico de Hierro).</div>`;
+    }
+    if (m.kind === 'mountaingoat') {
+      storeNote += `<div class="mount-meta">🐐 Trepadora: sube la roca alta (la que pide 🧗 Cuerda y Crampones) sin equipo y en Alta Montaña, Estepa Fría y Tundra corre a ×${getMountFactorFor(m, false, true).toFixed(2)} (×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme). No herbívora: va al criadero. Se doma con lazo de cuero en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>`;
+      if (playerOnHighRock() && !riding) {
+        storeNote += `<div class="mount-meta">⛰️ Estás en roca alta: ${m.name} queda clavada donde la dejaste y solo podés moverte por las casillas a 3 pasos o menos de ella. Volvé a montarla para pasar a otra cumbre.</div>`;
+      }
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -39888,6 +40585,11 @@ document.getElementById('mountModal')?.addEventListener('click', (e) => {
   } else if (act === 'store') {
     if (playerOnOpenWater()) {
       warnCannotLeaveWater();
+      renderMountModal();
+      return;
+    }
+    if (climbMountBlocksStore()) {
+      warnClimbMountOnRock();
       renderMountModal();
       return;
     }
@@ -40381,7 +41083,7 @@ function updateActionFab(currTile) {
     return;
   }
   const mountAct = getMountContextAction(townLayout);
-  if (mountAct) {
+  if (mountAct && !climbMountGatherTarget()) {
     fab.textContent = mountAct.icon;
     fab.title = mountAct.title;
     fab.setAttribute('aria-label', mountAct.title);
@@ -40473,12 +41175,15 @@ function updateZonePill() {
     } else if (zone.cubilId && zone.cubilTagline) {
       addLog(`🐻 Llegaste al ${zone.label}. ${zone.cubilTagline}`, 'info');
       showToast(`🐻 ${zone.label}`);
+    } else if (zone.riscoId && zone.riscoTagline) {
+      addLog(`🐐 Llegaste al ${zone.label}. ${zone.riscoTagline}`, 'info');
+      showToast(`🐐 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -40514,7 +41219,10 @@ function updateMountPill() {
     pill.classList.add('hidden');
     return;
   }
-  txt.textContent = info.text;
+  const parkedRock = info.state === 'out' && playerOnHighRock() ? climbMountParkedOnRock() : null;
+  txt.textContent = parkedRock
+    ? `🐐 ${info.mount.name} · en roca alta: movete a 3 pasos o menos de ella · tocá para montar`
+    : info.text;
   pill.classList.remove('hidden');
   pill.classList.toggle('near', info.state === 'out');
   pill.classList.toggle('stored', info.state === 'stored');
@@ -40763,7 +41471,7 @@ function performContextAction() {
     && Math.hypot(npcNearMount.tx - state.player.x, npcNearMount.ty - state.player.y) > 1.6;
   if (!(npcNearMount && !npcNearTooFar)) {
     const mountAct = getMountContextAction(townLayout);
-    if (mountAct) {
+    if (mountAct && !climbMountGatherTarget()) {
       performMountAction(mountAct, townLayout);
       return;
     }
@@ -40869,7 +41577,7 @@ function performContextAction() {
     }
   }
 
-  const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player);
+  const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player, { climbMountNear: climbMountNearPlayer() });
   if (res.fishing) {
     showToast(res.msg);
     spawnFloatingText(res.floatTxt || res.msg, res.color || '#fde047');
@@ -41211,7 +41919,9 @@ function isAutoStepAllowed(fromTx, fromTy, toTx, toTy, townLayout, pierInfo) {
   if (isRidingSwimMount() && isOpenWaterTile(nextTile)) return true;
   const currTown = townLayout ? townLayout.tiles.get(`${fromTx},${fromTy}`) : null;
   const effectiveCurr = (currTown && currTown.walkable) ? { ...currTile, walkable: true } : currTile;
-  return evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina).allowed;
+  const rockStep = climbMountRockStep(isRidingMount(state) ? null : climbMountParkedOnRock(), currTile, nextTile, toTx, toTy);
+  if (rockStep) return rockStep.allowed;
+  return evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina, isRidingClimbMount() ? { climbMount: true } : null).allowed;
 }
 
 function findAutoPath(goalTx, goalTy, maxNodes = 480) {

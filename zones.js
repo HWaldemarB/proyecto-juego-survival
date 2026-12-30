@@ -4,6 +4,7 @@ import { sampleLocalTile } from './worldGen.js';
 import { getNamedLakeZoneAt } from './lakes.js';
 import { getWolfGladeZoneAt } from './wolfglade.js';
 import { getBearCubilZoneAt } from './osocubil.js';
+import { getGoatCragZoneAt } from './goatcrag.js';
 /**
  * Zonas del mundo con niveles FIJOS por especie.
  *
@@ -90,6 +91,7 @@ export const SPECIES_LEVEL = {
   spider: 7,
   wolf_black: 10,
   bear_peak: 15,
+  goat_crag: 12,
   bear: 12,
   scorpion: 13,
   // Nv.15: avanzada orca fuera de Krag-Mor.
@@ -214,6 +216,14 @@ export const ZONE_BANDS = {
     rosters: [
       ['bear_peak']
     ]
+  },
+  /* Risco de la Cabra: el único lugar del mundo con cabras montesas salvajes,
+     en la roca alta al norte de Forja Alta. */
+  risco: {
+    icon: '🐐',
+    rosters: [
+      ['goat_crag']
+    ]
   }
 };
 
@@ -282,7 +292,8 @@ function buildZone(bandKey, ring, settlement, distKm, distTiles, extra = null) {
     distTiles: Number.isFinite(distTiles) ? distTiles : null,
     ...(extra && extra.lakeId ? { lakeId: extra.lakeId, lakeTagline: extra.lakeTagline || '', lakeArticle: extra.lakeArticle || '' } : {}),
     ...(extra && extra.gladeId ? { gladeId: extra.gladeId, gladeTagline: extra.gladeTagline || '' } : {}),
-    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {})
+    ...(extra && extra.cubilId ? { cubilId: extra.cubilId, cubilTagline: extra.cubilTagline || '' } : {}),
+    ...(extra && extra.riscoId ? { riscoId: extra.riscoId, riscoTagline: extra.riscoTagline || '' } : {})
   };
 }
 
@@ -308,6 +319,17 @@ export function getZoneAt(lat, lon) {
       roster: cubil.roster,
       cubilId: cubil.id,
       cubilTagline: cubil.tagline
+    });
+  }
+  const risco = getGoatCragZoneAt(lat, lon);
+  if (risco) {
+    return buildZone('risco', 0, null, Infinity, Infinity, {
+      key: `risco:${risco.id}:0`,
+      label: risco.name,
+      icon: risco.icon || '🐐',
+      roster: risco.roster,
+      riscoId: risco.id,
+      riscoTagline: risco.tagline
     });
   }
   const namedLake = getNamedLakeZoneAt(lat, lon);

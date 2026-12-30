@@ -134,10 +134,12 @@ export function hasColdProtection(inv) {
   );
 }
 
-export function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false) {
+export function evaluateStep(currTile, nextTile, inv = null, realisticStamina = false, opts = null) {
   const deltaMeters = nextTile.meters - currTile.meters;
   const nextZ = metersToZLevel(nextTile.meters);
   const hasClimb = !!(inv && (inv.equippedTool === 'equipo_escalada' || (inv.bag?.equipo_escalada || 0) > 0));
+  // Montura trepadora (Cabra montesa): sube la roca alta sin Cuerda ni Crampones.
+  const climbMount = Boolean(opts && opts.climbMount);
   const hasRaft = !!(inv && (inv.equippedTool === 'balsa_madera' || (inv.bag?.balsa_madera || 0) > 0));
   const useStam = realisticStamina || !FREE_EXPLORATION_MODE;
 
@@ -199,6 +201,15 @@ export function evaluateStep(currTile, nextTile, inv = null, realisticStamina = 
         status: 'Escalando cima con Cuerda y Crampones'
       };
     }
+    if (climbMount) {
+      return {
+        allowed: true,
+        cost: useStam ? 2 : 0,
+        zLevel: nextZ,
+        slopeLabel: `Cima (${nextTile.meters} m)`,
+        status: 'Trepa la roca alta con la Cabra montesa'
+      };
+    }
     return {
       allowed: false,
       cost: 0,
@@ -216,6 +227,15 @@ export function evaluateStep(currTile, nextTile, inv = null, realisticStamina = 
         zLevel: nextZ,
         slopeLabel: `Escalada (${deltaMeters > 0 ? '+' : ''}${deltaMeters} m)`,
         status: 'Superando escarpa con Cuerda y Crampones'
+      };
+    }
+    if (climbMount && Math.abs(deltaMeters) <= 260) {
+      return {
+        allowed: true,
+        cost: useStam ? 2 : 0,
+        zLevel: nextZ,
+        slopeLabel: `Escalada (${deltaMeters > 0 ? '+' : ''}${deltaMeters} m)`,
+        status: 'Superando la escarpa con la Cabra montesa'
       };
     }
     return {

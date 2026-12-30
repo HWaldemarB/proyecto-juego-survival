@@ -4150,9 +4150,9 @@ function drawFaunaPixelScorpionBack(c) {
    Los dragones crecen por escalón: escarpa 50, cumbres 66 y Vaelthar 82 px lógicos (1,5 / 2 / 2,5
    tiles). Todos con las cuatro direcciones (E se refleja al oeste), dos fotogramas de zancada,
    contorno oscuro y 1 px lógico de margen a cada lado para que el contorno no se corte. */
-const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
+const FAUNA_PIXEL_SIZES = { drake: 50, dragon: 66, dragon_elder: 82, minotaur: 34, minotaur_king: 42, wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_blackwolf: 40, bear_peak: 40, mount_peakbear: 44, goat_crag: 40, mount_mountaingoat: 44, cuellilargo: 44, mount_cuellilargo: 48, corral_zaino: 40, corral_alazan: 40, corral_tordo: 40 };
 /* Sombra en el piso por especie, en unidades u (= s/16): [radio x, radio y]. */
-const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
+const FAUNA_PIXEL_SHADOWS = { drake: [7.4, 2.2], dragon: [9.4, 2.6], dragon_elder: [11.6, 3.2], minotaur: [5.6, 1.8], minotaur_king: [6.8, 2.0], wild_horse: [5.8, 1.8], mount_horse: [5.8, 1.8], mount_wildhorse: [5.8, 1.8], mount_camel: [6.2, 1.9], mount_spider: [6.4, 2.0], mount_blackwolf: [6.0, 1.9], bear_peak: [7.0, 2.0], mount_peakbear: [7.4, 2.2], goat_crag: [6.2, 1.9], mount_mountaingoat: [6.6, 2.0], cuellilargo: [6.4, 1.9], mount_cuellilargo: [6.6, 2.0], corral_zaino: [5.8, 1.8], corral_alazan: [5.8, 1.8], corral_tordo: [5.8, 1.8] };
 
 const EG_OUTL = '#17120d';
 const _EG_COL = new Map();
@@ -6054,6 +6054,256 @@ function peakbearMountN(c, step, saddle) {
   if (saddle) m(9, 28, 1, 1, '#f1f5f9');
 }
 
+/* --------------------------- Cabra montesa --------------------------- */
+/* La trepadora del Risco de la Cabra (Nv.12), en la roca alta al norte de Forja
+   Alta. Pelaje claro de invierno, cuernos largos curvados hacia atrás con
+   estrías, barba y patas finas con pezuñas oscuras. Lienzo lógico 40×40, base en
+   la fila 38. Las mismas funciones sirven para la montura (44×44, desplazadas
+   2,4 y con recado). */
+const CRAGGOAT_PAL = {
+  coat: '#c9c0ad', mid: '#b2a791', light: '#e2dac8', hi: '#f4eee1', hi2: '#fffdf6',
+  shade: '#9a8f79', dark: '#796e5b', deep: '#4d4536',
+  horn: '#4b463e', hornLight: '#807768', hornDark: '#2b2823', hornHi: '#aaa18f',
+  hoof: '#2a241d', nose: '#1e1914', eye: '#f0a232', outline: '#15120f'
+};
+/* Perfil este (mirando a la derecha): local 40×40. */
+function craggoatBodyE(c, P, step, ox, oy) {
+  const sb = step ? 1 : 0;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  // Patas lejanas (en sombra): finas, con calcetín oscuro y pezuña
+  r(9 - sb, 24, 3, 10, P.dark); r(8 - sb, 34, 4, 1, P.deep); r(8 - sb, 35, 4, 2, P.hoof);
+  r(24 + sb, 24, 3, 10, P.dark); r(23 + sb, 34, 4, 1, P.deep); r(23 + sb, 35, 4, 2, P.hoof);
+  // Cola corta levantada
+  r(4, 12, 3, 5, P.coat); r(3, 11, 2, 2, P.light); r(5, 15, 1, 3, P.mid); r(4, 16, 2, 2, P.shade);
+  // Cuerpo: barril con la grupa redonda y la cruz marcada
+  r(6, 15, 22, 10, P.coat);
+  r(7, 14, 19, 2, P.coat);
+  r(9, 13, 12, 1, P.coat);
+  r(9, 13, 10, 1, P.light);
+  r(7, 14, 14, 1, P.light);
+  r(8, 23, 19, 2, P.mid);
+  r(8, 25, 18, 1, P.shade);
+  r(6, 16, 3, 6, P.mid);
+  // Cuello erguido
+  r(24, 10, 5, 6, P.coat);
+  r(25, 9, 4, 2, P.light);
+  r(27, 11, 2, 4, P.hi);
+  r(23, 14, 4, 4, P.coat);
+  r(24, 17, 3, 2, P.mid);
+  // Cabeza y hocico
+  r(28, 7, 6, 6, P.light);
+  r(29, 6, 4, 1, P.light);
+  r(28, 12, 5, 2, P.coat);
+  r(33, 10, 4, 4, P.light);
+  r(36, 12, 2, 2, P.hi);
+  r(33, 13, 3, 1, P.mid);
+  // Oreja hacia atrás
+  r(25, 8, 4, 2, P.mid); r(24, 9, 2, 1, P.mid); r(26, 8, 2, 1, P.shade);
+  // Barba
+  r(31, 14, 2, 4, P.mid); r(32, 17, 1, 2, P.shade); r(31, 18, 1, 1, P.dark);
+  // Cuerno lejano (detrás, más oscuro)
+  r(30, 4, 3, 2, P.hornDark); r(28, 2, 3, 2, P.hornDark); r(25, 1, 3, 2, P.hornDark);
+  r(22, 1, 3, 2, P.hornDark); r(19, 2, 3, 2, P.hornDark); r(17, 3, 2, 2, P.hornDark);
+  // Cuerno cercano: arco largo hacia atrás
+  r(29, 4, 3, 2, P.horn); r(27, 2, 3, 2, P.horn); r(24, 1, 3, 2, P.horn); r(21, 1, 3, 2, P.horn);
+  r(18, 2, 3, 2, P.horn); r(16, 4, 2, 2, P.horn); r(15, 6, 2, 2, P.horn); r(15, 8, 1, 2, P.hornDark);
+  // Patas cercanas
+  r(12 + sb, 25, 3, 10, P.coat); r(12 + sb, 25, 1, 9, P.light); r(14 + sb, 29, 1, 6, P.mid);
+  r(11 + sb, 34, 4, 1, P.dark); r(11 + sb, 35, 4, 2, P.hoof);
+  r(27 - sb, 25, 3, 10, P.coat); r(27 - sb, 25, 1, 9, P.light); r(29 - sb, 29, 1, 6, P.mid);
+  r(26 - sb, 34, 4, 1, P.dark); r(26 - sb, 35, 4, 2, P.hoof);
+  // Mechones del costado y flecos del vientre
+  r(10, 17, 4, 1, P.hi); r(17, 16, 3, 1, P.hi); r(13, 21, 2, 1, P.light); r(22, 19, 3, 1, P.light);
+  r(10, 26, 2, 1, P.coat); r(16, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailE(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(32, 8, 2, 2, P.nose); r(32, 8, 1, 1, P.eye);
+  r(36, 13, 1, 1, P.nose); r(35, 14, 2, 1, P.deep);
+  r(31, 7, 3, 1, P.mid); r(29, 12, 3, 1, P.mid);
+  // Estrías del cuerno
+  r(29, 4, 1, 1, P.hornHi); r(27, 2, 1, 1, P.hornHi); r(24, 1, 1, 1, P.hornLight); r(21, 1, 1, 1, P.hornHi);
+  r(18, 2, 1, 1, P.hornLight); r(16, 4, 1, 1, P.hornHi); r(15, 6, 1, 1, P.hornLight);
+  r(26, 3, 2, 1, P.hornDark); r(22, 2, 2, 1, P.hornDark); r(19, 3, 2, 1, P.hornDark); r(17, 5, 1, 1, P.hornDark);
+}
+/* Frente (mirando al sur): cuerpo angosto, cuernos abiertos y barba al medio. */
+function craggoatBodyS(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  // Patas traseras asomando a los costados (en sombra)
+  if (!step) {
+    m(12, 25, 4, 9, P.dark); m(11, 34, 5, 1, P.deep); m(11, 35, 5, 2, P.hoof);
+  } else {
+    r(12, 25, 4, 9, P.dark); r(11, 34, 5, 1, P.deep); r(11, 35, 5, 2, P.hoof);
+    r(24, 25, 4, 7, P.dark); r(23, 32, 5, 1, P.deep); r(23, 33, 5, 2, P.hoof);
+  }
+  // Cuerpo angosto
+  r(12, 16, 16, 10, P.coat);
+  r(13, 15, 14, 2, P.coat);
+  r(15, 14, 10, 1, P.light);
+  r(14, 24, 12, 2, P.mid);
+  // Pecho claro
+  r(16, 17, 8, 6, P.light);
+  r(17, 18, 6, 3, P.hi);
+  // Cuello
+  r(15, 11, 10, 6, P.coat);
+  r(17, 11, 6, 4, P.light);
+  // Cabeza
+  r(15, 6, 10, 7, P.light);
+  r(16, 5, 8, 1, P.light);
+  r(17, 10, 6, 3, P.coat);
+  r(18, 12, 4, 2, P.mid);
+  // Orejas hacia los costados
+  m(10, 8, 5, 2, P.mid); m(11, 9, 3, 1, P.shade);
+  // Barba
+  r(19, 13, 2, 5, P.mid); r(19, 18, 2, 2, P.shade);
+  // Cuernos: arco abierto hacia afuera
+  m(15, 5, 2, 2, P.horn); m(13, 3, 2, 2, P.horn); m(11, 2, 2, 2, P.horn); m(9, 2, 2, 2, P.horn); m(8, 3, 1, 2, P.hornDark);
+  // Patas delanteras
+  m(13, 25, 4, 10, P.coat); m(13, 25, 1, 9, P.light); m(15, 29, 1, 6, P.mid);
+  m(12, 34, 5, 1, P.dark); m(12, 35, 5, 2, P.hoof);
+  // Flecos del vientre
+  r(17, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailS(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(17, 8, 2, 2, P.nose); r(17, 8, 1, 1, P.eye);
+  r(21, 8, 2, 2, P.nose); r(22, 8, 1, 1, P.eye);
+  r(19, 11, 2, 2, P.nose); r(19, 13, 2, 1, P.mid);
+  r(15, 6, 3, 1, P.mid); r(22, 6, 3, 1, P.mid);
+  // Estrías de los cuernos
+  r(15, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(11, 2, 1, 1, P.hornLight); r(9, 2, 1, 1, P.hornHi);
+  r(24, 5, 1, 1, P.hornHi); r(26, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(30, 2, 1, 1, P.hornHi);
+}
+/* Espaldas (mirando al norte): grupa, cola alzada y cuernos de atrás. */
+function craggoatBodyN(c, P, step, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  if (!step) {
+    m(12, 25, 4, 9, P.coat); m(12, 25, 1, 8, P.light); m(11, 34, 5, 1, P.dark); m(11, 35, 5, 2, P.hoof);
+  } else {
+    r(12, 25, 4, 9, P.coat); r(12, 25, 1, 8, P.light); r(11, 34, 5, 1, P.dark); r(11, 35, 5, 2, P.hoof);
+    r(24, 25, 4, 7, P.coat); r(24, 25, 1, 6, P.light); r(23, 32, 5, 1, P.dark); r(23, 33, 5, 2, P.hoof);
+  }
+  // Grupa y lomo
+  r(12, 16, 16, 10, P.coat);
+  r(13, 15, 14, 2, P.coat);
+  r(15, 14, 10, 1, P.light);
+  r(14, 24, 12, 2, P.mid);
+  r(15, 17, 10, 5, P.light);
+  // Cola alzada
+  r(18, 11, 4, 7, P.coat); r(19, 10, 2, 2, P.hi); r(18, 16, 4, 2, P.mid); r(19, 18, 2, 2, P.shade);
+  // Nuca (sin cara) y orejas de atrás
+  r(15, 8, 10, 7, P.coat);
+  r(17, 7, 6, 1, P.light);
+  m(10, 8, 5, 2, P.mid); m(11, 9, 3, 1, P.shade);
+  r(19, 9, 2, 6, P.mid);
+  // Cuernos vistos de atrás
+  m(15, 5, 2, 2, P.horn); m(13, 3, 2, 2, P.horn); m(11, 2, 2, 2, P.horn); m(9, 2, 2, 2, P.horn); m(8, 3, 1, 2, P.hornDark);
+  // Flecos
+  r(17, 26, 2, 1, P.coat); r(21, 26, 2, 1, P.coat);
+}
+function craggoatHeadDetailN(c, P, ox, oy) {
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  r(19, 9, 2, 3, P.shade); r(19, 12, 2, 1, P.mid);
+  r(15, 5, 1, 1, P.hornHi); r(13, 3, 1, 1, P.hornHi); r(11, 2, 1, 1, P.hornLight); r(9, 2, 1, 1, P.hornHi);
+  r(24, 5, 1, 1, P.hornHi); r(26, 3, 1, 1, P.hornHi); r(28, 2, 1, 1, P.hornLight); r(30, 2, 1, 1, P.hornHi);
+  r(13, 18, 4, 1, P.hi); r(23, 18, 4, 1, P.hi);
+}
+function drawFaunaPixelCragGoat(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyE(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailE(c, P, 0, 0);
+}
+function drawFaunaPixelCragGoatFront(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyS(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailS(c, P, 0, 0);
+}
+function drawFaunaPixelCragGoatBack(c, step) {
+  const P = CRAGGOAT_PAL;
+  craggoatBodyN(c, P, step, 0, 0);
+  addFaunaPixelOutline(c, P.outline);
+  craggoatHeadDetailN(c, P, 0, 0);
+}
+/* Montura: la misma cabra (44×44, desplazada 2,4) con manta, silla, cincha, estribos y brida. */
+const CRAGGOAT_MOUNT_PAL = {
+  coat: '#c2b8a4', mid: '#aba08a', light: '#dcd4c1', hi: '#efe9da', hi2: '#fdfbf3',
+  shade: '#938872', dark: '#736854', deep: '#494134',
+  horn: '#464138', hornLight: '#7a7162', hornDark: '#272420', hornHi: '#a29987',
+  hoof: '#241f19', nose: '#1a1511', eye: '#f0a232', outline: '#12100d'
+};
+function craggoatMountE(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  craggoatBodyE(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta bajo la silla
+    r(10, 15, 12, 6, G.blanket); r(10, 15, 12, 1, G.blanketLight);
+    r(10, 20, 12, 1, G.trim); r(10, 21, 12, 1, G.blanketDark);
+    // Asiento con pomo y borrén
+    r(11, 11, 8, 5, G.leather); r(11, 11, 8, 1, G.leatherLight);
+    r(10, 10, 3, 4, G.leather); r(10, 10, 3, 1, G.leatherLight);
+    r(18, 10, 2, 4, G.leather); r(18, 10, 2, 1, G.leatherLight);
+    // Cincha y estribo
+    r(14, 19, 2, 7, G.leather); r(12, 23, 2, 6, G.leatherDark);
+    r(11, 29, 4, 2, G.metal); r(11, 29, 1, 3, G.metalDark); r(14, 29, 1, 3, G.metalDark);
+    r(11, 31, 4, 1, G.metalDark);
+    // Brida y riendas
+    r(31, 8, 1, 7, G.leatherDark); r(34, 12, 4, 1, G.leatherDark);
+    r(26, 16, 6, 1, G.leatherDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailE(c, P, ox, oy);
+  if (saddle) {
+    r(11, 12, 1, 2, G.leatherDark); r(17, 14, 2, 1, G.leatherDark);
+    r(13, 30, 1, 1, '#f1f5f9');
+  }
+}
+function craggoatMountS(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  craggoatBodyS(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados (el pecho queda al medio)
+    m(10, 16, 4, 5, G.blanket); m(10, 16, 4, 1, G.blanketLight);
+    m(10, 20, 4, 1, G.trim); m(10, 21, 4, 1, G.blanketDark);
+    // Asiento y pomo
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(17, 10, 6, 1, G.leather);
+    m(15, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailS(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
+function craggoatMountN(c, step, saddle) {
+  const P = CRAGGOAT_MOUNT_PAL, G = MOUNT_GEAR, ox = 2, oy = 4;
+  const r = (x, y, w, h, col) => faunaPixelRect(c, x + ox, y + oy, w, h, col);
+  const m = (x, y, w, h, col) => { r(x, y, w, h, col); r(40 - x - w, y, w, h, col); };
+  craggoatBodyN(c, P, step, ox, oy);
+  if (saddle) {
+    // Manta a los costados
+    m(10, 16, 4, 5, G.blanket); m(10, 16, 4, 1, G.blanketLight);
+    m(10, 20, 4, 1, G.trim); m(10, 21, 4, 1, G.blanketDark);
+    // Asiento y borrén trasero
+    r(15, 11, 10, 5, G.leather); r(15, 11, 10, 1, G.leatherLight);
+    r(16, 10, 8, 1, G.leather);
+    r(19, 12, 2, 3, G.leatherDark);
+    // Estribos
+    m(9, 22, 2, 5, G.leatherDark);
+    m(8, 27, 4, 2, G.metal); m(8, 29, 4, 1, G.metalDark);
+  }
+  mountPxOutline(c, P.outline);
+  craggoatHeadDetailN(c, P, ox, oy);
+  if (saddle) m(9, 28, 1, 1, '#f1f5f9');
+}
 /* ------------------------------------------------------------------ */
 /* Registro: funciones listas para cada clave de sprite                  */
 /* ------------------------------------------------------------------ */
@@ -6112,9 +6362,14 @@ const MOUNT_DRAWERS = {
     E: [(c) => peakbearMountE(c, 0, true), (c) => peakbearMountE(c, 1, true)],
     S: [(c) => peakbearMountS(c, 0, true), (c) => peakbearMountS(c, 1, true)],
     N: [(c) => peakbearMountN(c, 0, true), (c) => peakbearMountN(c, 1, true)]
+  },
+  mount_mountaingoat: {
+    E: [(c) => craggoatMountE(c, 0, true), (c) => craggoatMountE(c, 1, true)],
+    S: [(c) => craggoatMountS(c, 0, true), (c) => craggoatMountS(c, 1, true)],
+    N: [(c) => craggoatMountN(c, 0, true), (c) => craggoatMountN(c, 1, true)]
   }
 };
-const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44 };
+const MOUNT_SIZES = { wild_horse: 40, mount_horse: 40, mount_wildhorse: 40, mount_camel: 44, mount_spider: 44, mount_cuellilargo: 48, mount_blackwolf: 40, mount_peakbear: 44, mount_mountaingoat: 44 };
 
 const FAUNA_PIXEL_DRAWERS = {
   ...MOUNT_DRAWERS,
@@ -6136,6 +6391,7 @@ const FAUNA_PIXEL_DRAWERS = {
   wolf_black: { E: drawFaunaPixelWolfBlack, S: drawFaunaPixelWolfBlackFront, N: drawFaunaPixelWolfBlackBack },
   bear: { E: [drawFaunaPixelBear, (c) => drawFaunaPixelBear(c, 1)], S: drawFaunaPixelBearFront, N: drawFaunaPixelBearBack },
   bear_peak: { E: [drawFaunaPixelBearPeak, (c) => drawFaunaPixelBearPeak(c, 1)], S: [drawFaunaPixelBearPeakFront, (c) => drawFaunaPixelBearPeakFront(c, 1)], N: [drawFaunaPixelBearPeakBack, (c) => drawFaunaPixelBearPeakBack(c, 1)] },
+  goat_crag: { E: [drawFaunaPixelCragGoat, (c) => drawFaunaPixelCragGoat(c, 1)], S: [drawFaunaPixelCragGoatFront, (c) => drawFaunaPixelCragGoatFront(c, 1)], N: [drawFaunaPixelCragGoatBack, (c) => drawFaunaPixelCragGoatBack(c, 1)] },
   spider: { E: [drawFaunaPixelSpider, (c) => drawFaunaPixelSpider(c, 1)], S: drawFaunaPixelSpiderFront, N: drawFaunaPixelSpiderBack },
   scorpion: { E: [drawFaunaPixelScorpion, (c) => drawFaunaPixelScorpion(c, 1)], S: drawFaunaPixelScorpionFront, N: drawFaunaPixelScorpionBack },
   orc_scout: { E: drawFaunaPixelOrcScout, S: drawFaunaPixelOrcScoutFront, N: drawFaunaPixelOrcScoutBack },
@@ -6149,7 +6405,7 @@ const FAUNA_PIXEL_DRAWERS = {
 };
 
 const faunaPixelCache = {};
-function getFaunaPixelSprite(key, view = 'E', frame = 0) {
+export function getFaunaPixelSprite(key, view = 'E', frame = 0) {
   const entry = FAUNA_PIXEL_DRAWERS[key];
   if (!entry) return null;
   const raw = typeof entry === 'function' ? entry : (entry[view] || entry.E);
@@ -6266,7 +6522,7 @@ export function drawFaunaSprite(ctx, x, y, s, animal, isTarget = false, onOpenWa
   const bigShadow = FAUNA_PIXEL_SHADOWS[animal.species] || null;
   // En las vistas de frente/espalda estos cuadrúpedos son más angostos: la sombra acompaña la silueta.
   const isNarrowQuadruped = (animal.dir === 'N' || animal.dir === 'S') &&
-    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
+    ['wolf', 'wolf_thin', 'wolf_black', 'bear', 'bear_peak', 'goat_crag', 'boar', 'deer', 'goat', 'camel', 'wild_horse'].includes(animal.species);
   const nowFlash = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const isFlashing = animal.hitFlashUntil && nowFlash < animal.hitFlashUntil;
   // Perfil largo de yacaré y serpiente: sombra alargada y fotograma de marcha.

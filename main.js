@@ -13,7 +13,7 @@ import { renderLocalSector, screenToLocalTile } from './localRenderer.js';
 import { isCharacterLayerTransitionActive } from './spriteVariants.js';
 import { formatUtcTime, getSolarState } from './timeSystem.js';
 import { getWeather } from './weather.js';
-import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
+import { ABILITY_CATALOG, SKILL_DEFS, TRADE_DEFS, WEAPON_TYPE_META, createPlayer, cycleFightStance, describeTile, ensurePlayerSkills, evaluateStep, metersToZLevel, getAvailableAbilitiesForWeapon, getFightStance, getHealSpellAmount, hasColdProtection, getPlayerAttackDamage, getPlayerAttackRange, getShieldDefenseBonus, getStanceDefenseBonus, getSkillXpToNext, getSpellDamage, getWeaponSkillKey, getAbilityEstimatedEffect, getWeaponType, grantSkillXp, grantXp, restPlayer, getDefenseMitigation, getIncomingDamage } from './player.js';
 import { FAUNA_SPECIES, captureChanceInfo, captureFaunaAnimal, computeKillXp, damageAnimal, describeFauna, faunaName, findNearestTargetAnimal, getAnimalById, getFaunaAt, getVisibleFauna, resetFauna, setFaunaTownProvider, setFaunaWorldProvider, spawnFaunaNear, updateFauna } from './fauna.js';
 import {
   MOUNT_SPECS,
@@ -51,6 +51,7 @@ import {
   spookMount,
   spookSecondsLeft,
   BLACKWOLF_SPOOK_MS,
+  isClimbMount,
   normalizeCorralMounts,
   saddleHatchling,
   sendCorralMountsToStable,
@@ -1357,6 +1358,86 @@ function warnCannotLeaveWater() {
   return msg;
 }
 
+/* ── Cabra montesa: roca alta y radio de 3 pasos ──────────────────────────────
+   La roca alta es la que pide 🧗 Cuerda y Crampones (elev > 0.54, sin sendero ni
+   anomalía). Montando a la cabra se sube sin equipo. Si te bajás ahí, la cabra
+   queda clavada en la roca y solo podés moverte por las casillas a 3 pasos o menos
+   de ella (para minar, recolectar o pelear); para pasar a otra cumbre hay que
+   volver a montarla. Bajando a las casillas de abajo no pide nada: nunca te traba. */
+const CLIMB_MOUNT_RADIUS = 3;
+function tileIsHighRock(tile) {
+  return Boolean(tile && tile.elev > 0.54 && !tile.isAnomaly && !tile.isPass && tile.feature !== 'cliff_wall');
+}
+function playerOnHighRock() {
+  if (state.viewMode !== 'local' || !state.player || !state.player.coord) return false;
+  return tileIsHighRock(sampleLocalTile(state.player.coord.lat, state.player.coord.lon));
+}
+function isRidingClimbMount() {
+  if (!isRidingMount(state)) return false;
+  const m = getActiveMount(state);
+  return Boolean(m && isClimbMount(m));
+}
+/* La cabra montesa activa, a pie y clavada en la roca alta (o null). */
+function climbMountParkedOnRock() {
+  if (state.viewMode !== 'local' || !state.player) return null;
+  const m = getActiveMount(state);
+  if (!m || !isClimbMount(m) || m.where !== 'out' || state.mounts.riding || m.tx == null || m.ty == null) return null;
+  const c = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, m.tx * TILE_METERS, -m.ty * TILE_METERS);
+  return tileIsHighRock(sampleLocalTile(c.lat, c.lon)) ? m : null;
+}
+/* Regla de la roca alta con la cabra clavada: null si no aplica; si aplica, el paso
+   permitido (dentro de 3 pasos de la cabra) o bloqueado (te alejás demasiado). */
+function climbMountRockStep(parkedGoat, currTile, nextTile, nx, ny) {
+  if (!parkedGoat || !tileIsHighRock(nextTile)) return null;
+  const dGoat = Math.abs(parkedGoat.tx - nx) + Math.abs(parkedGoat.ty - ny);
+  if (dGoat > CLIMB_MOUNT_RADIUS) {
+    return {
+      allowed: false,
+      cost: 0,
+      zLevel: metersToZLevel(currTile.meters),
+      slopeLabel: `Roca alta (${nextTile.meters} m)`,
+      status: 'La cabra montesa te queda lejos — volvé a 3 pasos de ella para seguir por la roca'
+    };
+  }
+  return {
+    allowed: true,
+    cost: 1,
+    zLevel: metersToZLevel(nextTile.meters),
+    slopeLabel: `Roca alta (${nextTile.meters} m)`,
+    status: 'Trepando la roca junto a la cabra montesa'
+  };
+}
+/* ¿La cabra montesa te cubre para recolectar/minar en roca alta (montada o a 3 pasos)? */
+function climbMountNearPlayer() {
+  if (isRidingClimbMount()) return true;
+  const m = climbMountParkedOnRock();
+  if (!m) return false;
+  return Math.abs(m.tx - state.player.x) + Math.abs(m.ty - state.player.y) <= CLIMB_MOUNT_RADIUS;
+}
+function warnClimbMountOnRock() {
+  const msg = 'En roca alta no podés guardar la cabra ni llamar a otra montura: volvé a montarla (o bajá al sendero) primero.';
+  spawnFloatingText('🐐 Roca alta: volvé a montarla', '#fbbf24');
+  addLog(msg, 'warn');
+  showToast('🐐 En roca alta: volvé a montarla para bajar');
+  return msg;
+}
+/* ¿Estás en roca alta con la cabra montesa activa? Entonces no se guarda ni se llama a otra. */
+function climbMountBlocksStore() {
+  if (!playerOnHighRock()) return false;
+  const active = getActiveMount(state);
+  return Boolean(active && isClimbMount(active));
+}
+/* En roca alta con la cabra clavada al lado, el botón ✋ prioriza picar/recolectar (para volver a montar está la píldora 🐐). */
+function climbMountGatherTarget() {
+  if (state.viewMode !== 'local' || isRidingMount(state) || !playerOnHighRock()) return null;
+  if (!climbMountParkedOnRock()) return null;
+  const currTile = sampleLocalTile(state.player.coord.lat, state.player.coord.lon);
+  const target = getTargetGatherTile(currTile);
+  if (!target || isFishingWaterTile(target)) return null;
+  const node = getNodeState(state.inventory, state.worldState, target, state.totalMinutes);
+  if (!node.gatherable || node.depleted) return null;
+  return target;
+}
 function movePlayer(dx, dy, dir, silent = false) {
   if (state.viewMode !== 'local') return false;
   state.player.dir = dir;
@@ -1450,7 +1531,8 @@ function movePlayer(dx, dy, dir, silent = false) {
     };
   } else {
     const effectiveCurr = (currTownTile && currTownTile.walkable) ? { ...currTile, walkable: true } : currTile;
-    step = evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina);
+    const rockStep = climbMountRockStep(isRidingMount(state) ? null : climbMountParkedOnRock(), currTile, nextTile, nx, ny);
+    step = rockStep || evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina, isRidingClimbMount() ? { climbMount: true } : null);
   }
 
   state.player.lastSlopeLabel = step.slopeLabel;
@@ -3017,7 +3099,7 @@ function openNpcModal(npc, feedback = null) {
     const active = getActiveMount(state);
     const stored = getCallableMounts(state);
     const horses = state.mounts.owned.filter(m => m.kind === 'horse').length;
-    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro.`;
+    descEl.textContent = `Caballeriza El Herradero: vendo caballos zaino ensillados (${horseSpec.price} 💰), guardo tu montura en el establo, la llamo cuando la necesitás y le instalo herraduras o manta. Las mejores monturas —caballo salvaje, camello y araña gigante— se doman en el campo con señuelos; el lobo negro no se vende: vive en un claro escondido de la taiga, junto al Lago Negro; el oso de las cumbres, en su cubil de Pico de Hierro; y la cabra montesa, la única que trepa la roca alta sin Cuerda ni Crampones, en el Risco de la Cabra, al norte de Forja Alta.`;
     actions = [
       {
         label: `${horses === 0 ? '🐎 Comprar Caballo zaino ensillado' : '🐎 Comprar otro Caballo zaino'} — ${horseSpec.price} 💰`,
@@ -3065,7 +3147,7 @@ function openNpcModal(npc, feedback = null) {
         label: '🪢 ¿Cómo se doman las criaturas salvajes?',
         run: () => ({
           ok: true,
-          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) o a un lobo negro (claro escondido de la taiga, junto al Lago Negro) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
+          msg: 'Herí a un caballo salvaje (praderas y campos cerca de Puerto Alba), a un camello (sabana/desierto), a una araña gigante (bosques oscuros y cuevas) a un lobo negro (claro escondido de la taiga, junto al Lago Negro), a un oso de las cumbres (cubil de Pico de Hierro) o a una cabra montesa (Risco de la Cabra, roca alta al norte de Forja Alta) hasta que quede agotado (≈35% de vida) y usá el botón 🪢 con el Lazo de Cuero (Curtiembre) o el Cebo de Grano (Cocina) en la mochila. También necesitás una Montura de Cuero para ensillarlo. El porcentaje se ve sobre la criatura y antes de gastar el señuelo. Si el señuelo falla, la criatura se zafa y recupera fuerzas, pero cada fallo sobre la misma criatura suma +10% al próximo intento (hasta 95%).'
         })
       }
     ];
@@ -3303,11 +3385,25 @@ function updateStanceButton() {
 }
 
 /* ───────────────── Monturas: acciones de contexto (capturar, montar, desmontar, llamar) ───────────────── */
+/* Dónde queda clavada la cabra montesa al bajarte en roca alta: en la roca de al lado
+   (si hay) o en tu misma casilla. Desde ahí podés moverte a 3 pasos a su alrededor. */
+function findClimbRockParkSpot() {
+  const px = state.player.x;
+  const py = state.player.y;
+  const offs = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (const [dx, dy] of offs) {
+    const c = metersToLatLon(state.localOrigin.lat, state.localOrigin.lon, (px + dx) * TILE_METERS, -(py + dy) * TILE_METERS);
+    const t = sampleLocalTile(c.lat, c.lon);
+    if (tileIsHighRock(t) && t.walkable) return { tx: px + dx, ty: py + dy };
+  }
+  return { tx: px, ty: py };
+}
 function dismountActiveMount(townLayout = null) {
   const m = getActiveMount(state);
+  const onRock = isClimbMount(m) && playerOnHighRock();
   state.mounts.riding = false;
   if (!m) return null;
-  const spot = findMountSpotNear(state, townLayout);
+  const spot = onRock ? findClimbRockParkSpot() : findMountSpotNear(state, townLayout);
   m.where = 'out';
   m.tx = spot.tx;
   m.ty = spot.ty;
@@ -3346,7 +3442,9 @@ function getMountContextAction(townLayout = null) {
   const active = getActiveMount(state);
   if (active && active.where === 'out') {
     const d = Math.hypot(active.tx - state.player.x, active.ty - state.player.y);
-    if (d <= 1.9) {
+    // En roca alta la cabra montesa te espera clavada donde la dejaste: se vuelve a montar desde cualquier casilla del radio (3 pasos).
+    const reach = (isClimbMount(active) && playerOnHighRock()) ? 3.1 : 1.9;
+    if (d <= reach) {
       const rc = canRideHere(state, townLayout);
       if (isMountSpooked(active)) {
         return { kind: 'mount', mount: active, icon: '🐺', title: `${active.name} está agitado: esperá ${spookSecondsLeft(active)} s para volver a montarlo` };
@@ -3401,6 +3499,10 @@ function performMountAction(act, townLayout = null) {
     return;
   }
   if (act.kind === 'call') {
+    if (climbMountBlocksStore()) {
+      warnClimbMountOnRock();
+      return;
+    }
     if (playerOnOpenWater()) {
       const msg = 'Estás en el agua: no podés cambiar de montura acá. Seguí con el cuellilargo hasta la orilla.';
       addLog(msg, 'warn');
@@ -4217,7 +4319,7 @@ document.getElementById('btnCloseBase')?.addEventListener('click', closeBaseModa
 document.getElementById('btnBaseChar')?.addEventListener('click', openBaseModal);
 
 /* ---------- Pantalla 🐎 Monturas: elegir cuál usar sin pasar por Ramón (llamar con silbido, montar, desmontar, guardar) ---------- */
-const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻' };
+const MOUNT_KIND_ICON = { horse: '🐎', wildhorse: '🐴', camel: '🐫', spider: '🕷️', cuellilargo: '🐉', blackwolf: '🐺', peakbear: '🐻', mountaingoat: '🐐' };
 function mountWhereLabel(m) {
   if (m.where === 'ridden') return 'Montada';
   if (m.where === 'out') {
@@ -4313,7 +4415,7 @@ function renderMountModal() {
   if (!owned.length) {
     statusEl.innerHTML = `
       <div class="base-line"><strong>🚶 Todavía no tenés monturas.</strong></div>
-      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, y el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro.</div>
+      <div class="base-line">Comprá un 🐎 Caballo zaino a Ramón, en el establo de Puerto Alba (120 💰), o domá un caballo salvaje, un camello, una araña gigante o un cuellilargo del lago con señuelos. El 🐺 lobo negro solo se encuentra en su claro escondido de la taiga, junto al Lago Negro, el 🐻 oso de las cumbres en su cubil de la Alta Montaña, al nordeste de Pico de Hierro, y la 🐐 cabra montesa en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>
       <div class="base-line">🪢 Captura: cada intento fallido sobre la misma criatura suma +10 % al siguiente (tope 95 %).</div>`;
     listEl.innerHTML = hatchHtml;
     return;
@@ -4321,7 +4423,7 @@ function renderMountModal() {
   let head;
   if (riding) {
     const f = getMountSpeedFactor(state, onWater, onMountain);
-    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : '');
+    const swimTxt = isSwimMount(active) ? (onWater ? ' · 🌊 nadando' : ' · 🏞️ en tierra, se arrastra') : (isClimbMount(active) ? (onMountain ? ' · 🐐 ⛰️ en la montaña' : ' · 🐐 trepadora') : (hasMountainBonus(active) && onMountain ? ' · ⛰️ en la montaña' : ''));
     head = `<div class="base-line"><strong>🐎 Estás montando a ${active.name}</strong> · Vel. ×${f.toFixed(2)}${swimTxt}${rideWarn}</div>`;
     if (isSwimMount(active) && onWater) {
       head += `<div class="base-line">🌊 Estás en el agua: nadá hasta la orilla para desmontar, guardarlo o cambiar de montura.</div>`;
@@ -4337,7 +4439,7 @@ function renderMountModal() {
     : `<div class="base-line">🏝️ Sin corral de pasto en tu isla: armalo con 🔨 Construir → 🐴 Corral. Sin corral, las monturas herbívoras que guardes vuelven a la caballeriza de Ramón.</div>`;
   const denLine = den
     ? `<div class="base-line">🕸️ Criadero: ${denMounts.length}/${ISLAND_HABITAT_CAPACITY}${denMounts.length ? ' · ' + denMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🕷️'} ${m.name}`).join(', ') : ' (vacío: guardá una araña gigante y se queda ahí)'}${denHatch.length ? ` · 🐣 ${denHatch.length} cría${denHatch.length === 1 ? '' : 's'}` : ''}</div>`
-    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres) que guardes vuelven a la caballeriza de Ramón.</div>`;
+    : `<div class="base-line">🕸️ Sin criadero en tu isla: armalo con 🔨 Construir → 🕸️ Criadero. Sin criadero, las monturas no herbívoras (araña gigante, lobo negro, oso de las cumbres, cabra montesa) que guardes vuelven a la caballeriza de Ramón.</div>`;
   const lagunaLine = laguna
     ? `<div class="base-line">💧 Laguna: ${lagunaMounts.length}/${ISLAND_LAGUNA_CAPACITY}${lagunaMounts.length ? ' · ' + lagunaMounts.map(m => `${MOUNT_KIND_ICON[m.kind] || '🐉'} ${m.name}`).join(', ') : ' (vacía: guardá un cuellilargo manso y se queda nadando ahí)'}${lagunaHatch.length ? ` · 🐣 ${lagunaHatch.length} cría${lagunaHatch.length === 1 ? '' : 's'}` : ''}</div>`
     : `<div class="base-line">💧 Sin laguna en tu isla: cavala con 🔨 Construir → 💧 Laguna. Sin laguna, las monturas acuáticas (cuellilargo manso) que guardes vuelven a la caballeriza de Ramón.</div>`;
@@ -4350,6 +4452,8 @@ function renderMountModal() {
     const btns = [];
     // Destino al guardar: corral de pasto (herbívoras) o criadero (no herbívoras) si hay lugar; si no, caballeriza.
     const destInfo = (m.where === 'out' || m.where === 'ridden') ? getMountStoreDest(state, m) : null;
+    // En roca alta con la cabra montesa no se guarda la montura: hay que volver a montarla (o bajar al sendero).
+    const rockStoreBlock = playerOnHighRock() && active && isClimbMount(active) && (m.where === 'out' || m.where === 'ridden');
     const storeTitle = destInfo && destInfo.dest === 'corral'
       ? `Mandar a ${m.name} a tu corral de pasto en la isla`
       : destInfo && destInfo.dest === 'den'
@@ -4360,10 +4464,11 @@ function renderMountModal() {
     if (m.where === 'stable' || m.where === 'corral' || m.where === 'den' || m.where === 'laguna') {
       // Cambiar de montura es un solo toque: si hay otra afuera o montada, se guarda
       // esa y viene la elegida (callMount se encarga del cambio).
-      const canCall = rc.ok && !onWater;
+      const rockBlock = playerOnHighRock() && active && isClimbMount(active);
+      const canCall = rc.ok && !onWater && !rockBlock;
       const swap = Boolean(active);
       const fromTxt = m.where === 'corral' ? 'desde tu corral de pasto' : m.where === 'den' ? 'desde tu criadero' : m.where === 'laguna' ? 'desde tu laguna' : 'desde la caballeriza';
-      const why = onWater ? 'Estás en el agua: nadá hasta la orilla para cambiar de montura' : !rc.ok ? rc.reason : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
+      const why = onWater ? 'Estás en el agua: nadá hasta la orilla para cambiar de montura' : !rc.ok ? rc.reason : rockBlock ? `Estás en roca alta: volvé a montar a ${active.name} para cambiar de montura` : (swap ? `Guarda a ${active.name} y llama a ${m.name}` : `Llamar a ${m.name} ${fromTxt}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="call" data-mount-id="${m.id}" ${canCall ? '' : 'disabled'} title="${why}">${swap ? '🔄 Cambiar a esta' : '📣 Llamar'}</button>`);
     }
     if (m.where === 'out') {
@@ -4372,11 +4477,11 @@ function renderMountModal() {
       const canMount = rc.ok && d <= 3.5 && !spooked;
       const why = spooked ? `${m.name} está agitado: esperá ${spookSecondsLeft(m)} s para volver a montarlo` : !rc.ok ? rc.reason : (d > 3.5 ? `Está a ${Math.round(d)} casillas: acercate, o guardala y llamala de nuevo` : `Montar a ${m.name}`);
       btns.push(`<button class="btn btn-primary" data-mount-act="mount" data-mount-id="${m.id}" ${canMount ? '' : 'disabled'} title="${why}">🐎 Montar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" title="${storeTitle}">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${rockStoreBlock ? 'disabled' : ''} title="${rockStoreBlock ? `Estás en roca alta: volvé a montar a ${m.name} para poder guardarla` : storeTitle}">🏠 Guardar</button>`);
     }
     if (m.where === 'ridden') {
       btns.push(`<button class="btn" data-mount-act="dismount" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para desmontar' : `Bajarte de ${m.name}`}">🦶 Desmontar</button>`);
-      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${onWater ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para guardarlo' : storeTitle}">🏠 Guardar</button>`);
+      btns.push(`<button class="btn" data-mount-act="store" data-mount-id="${m.id}" ${(onWater || rockStoreBlock) ? 'disabled' : ''} title="${onWater ? 'Estás en el agua: nadá hasta la orilla para guardarlo' : rockStoreBlock ? `Estás en roca alta: volvé a montar a ${m.name} para poder guardarla` : storeTitle}">🏠 Guardar</button>`);
     }
     let storeNote = '';
     if (destInfo && destInfo.reason === 'no-corral') {
@@ -4405,6 +4510,12 @@ function renderMountModal() {
     }
     if (m.kind === 'peakbear') {
       storeNote += `<div class="mount-meta">🐻 Fuerte en tierra firme (×${getMountFactorFor(m, false, false).toFixed(2)}) y el amo de la montaña: en Alta Montaña, Estepa Fría y Tundra acelera a ×${getMountFactorFor(m, false, true).toFixed(2)}. No herbívoro: va al criadero. No se encabrita. Se doma con lazo de cuero en el Cubil del Oso de las Cumbres (Pico de Hierro).</div>`;
+    }
+    if (m.kind === 'mountaingoat') {
+      storeNote += `<div class="mount-meta">🐐 Trepadora: sube la roca alta (la que pide 🧗 Cuerda y Crampones) sin equipo y en Alta Montaña, Estepa Fría y Tundra corre a ×${getMountFactorFor(m, false, true).toFixed(2)} (×${getMountFactorFor(m, false, false).toFixed(2)} en tierra firme). No herbívora: va al criadero. Se doma con lazo de cuero en el Risco de la Cabra, en la roca alta al norte de Forja Alta.</div>`;
+      if (playerOnHighRock() && !riding) {
+        storeNote += `<div class="mount-meta">⛰️ Estás en roca alta: ${m.name} queda clavada donde la dejaste y solo podés moverte por las casillas a 3 pasos o menos de ella. Volvé a montarla para pasar a otra cumbre.</div>`;
+      }
     }
     if (m.kind === 'blackwolf') {
       storeNote += `<div class="mount-meta">🐺 El más rápido en tierra (×${getMountFactorFor(m, false).toFixed(2)}). No herbívoro: va al criadero. Si lo lastiman mientras lo montás, se agota y te obliga a bajar: queda agitado ${Math.round(BLACKWOLF_SPOOK_MS / 1000)} s sin dejarse montar.</div>`;
@@ -4452,6 +4563,11 @@ document.getElementById('mountModal')?.addEventListener('click', (e) => {
   } else if (act === 'store') {
     if (playerOnOpenWater()) {
       warnCannotLeaveWater();
+      renderMountModal();
+      return;
+    }
+    if (climbMountBlocksStore()) {
+      warnClimbMountOnRock();
       renderMountModal();
       return;
     }
@@ -4945,7 +5061,7 @@ function updateActionFab(currTile) {
     return;
   }
   const mountAct = getMountContextAction(townLayout);
-  if (mountAct) {
+  if (mountAct && !climbMountGatherTarget()) {
     fab.textContent = mountAct.icon;
     fab.title = mountAct.title;
     fab.setAttribute('aria-label', mountAct.title);
@@ -5037,12 +5153,15 @@ function updateZonePill() {
     } else if (zone.cubilId && zone.cubilTagline) {
       addLog(`🐻 Llegaste al ${zone.label}. ${zone.cubilTagline}`, 'info');
       showToast(`🐻 ${zone.label}`);
+    } else if (zone.riscoId && zone.riscoTagline) {
+      addLog(`🐐 Llegaste al ${zone.label}. ${zone.riscoTagline}`, 'info');
+      showToast(`🐐 ${zone.label}`);
     }
     if (threat === 'danger' && nowMs - lastZoneWarnAt > 60000) {
       lastZoneWarnAt = nowMs;
       addLog(`⚠️ Zona peligrosa: ${zone.label} (Nv.${zone.lo}–${zone.hi}). Vos sos Nv.${state.player.level}: acá los bichos pegan fuerte.`, 'warn');
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
-    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId) {
+    } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
     }
   }
@@ -5078,7 +5197,10 @@ function updateMountPill() {
     pill.classList.add('hidden');
     return;
   }
-  txt.textContent = info.text;
+  const parkedRock = info.state === 'out' && playerOnHighRock() ? climbMountParkedOnRock() : null;
+  txt.textContent = parkedRock
+    ? `🐐 ${info.mount.name} · en roca alta: movete a 3 pasos o menos de ella · tocá para montar`
+    : info.text;
   pill.classList.remove('hidden');
   pill.classList.toggle('near', info.state === 'out');
   pill.classList.toggle('stored', info.state === 'stored');
@@ -5327,7 +5449,7 @@ function performContextAction() {
     && Math.hypot(npcNearMount.tx - state.player.x, npcNearMount.ty - state.player.y) > 1.6;
   if (!(npcNearMount && !npcNearTooFar)) {
     const mountAct = getMountContextAction(townLayout);
-    if (mountAct) {
+    if (mountAct && !climbMountGatherTarget()) {
       performMountAction(mountAct, townLayout);
       return;
     }
@@ -5433,7 +5555,7 @@ function performContextAction() {
     }
   }
 
-  const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player);
+  const res = gatherFromTile(state.inventory, state.worldState, targetTile, state.totalMinutes, state.player, { climbMountNear: climbMountNearPlayer() });
   if (res.fishing) {
     showToast(res.msg);
     spawnFloatingText(res.floatTxt || res.msg, res.color || '#fde047');
@@ -5775,7 +5897,9 @@ function isAutoStepAllowed(fromTx, fromTy, toTx, toTy, townLayout, pierInfo) {
   if (isRidingSwimMount() && isOpenWaterTile(nextTile)) return true;
   const currTown = townLayout ? townLayout.tiles.get(`${fromTx},${fromTy}`) : null;
   const effectiveCurr = (currTown && currTown.walkable) ? { ...currTile, walkable: true } : currTile;
-  return evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina).allowed;
+  const rockStep = climbMountRockStep(isRidingMount(state) ? null : climbMountParkedOnRock(), currTile, nextTile, toTx, toTy);
+  if (rockStep) return rockStep.allowed;
+  return evaluateStep(effectiveCurr, nextTile, state.inventory, state.realisticStamina, isRidingClimbMount() ? { climbMount: true } : null).allowed;
 }
 
 function findAutoPath(goalTx, goalTy, maxNodes = 480) {

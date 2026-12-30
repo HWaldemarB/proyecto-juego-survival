@@ -8,6 +8,7 @@ import { ENDGAME_ZONES } from './endgame.js';
 import { LAKE_EXPEDITION_LANDING } from './seaRoutes.js';
 import { WOLF_GLADE, WOLF_GLADE_PACK, getWolfGladeZoneAt, isInWolfGlade } from './wolfglade.js';
 import { BEAR_CUBIL, BEAR_CUBIL_PACK, getBearCubilZoneAt, isInBearCubil } from './osocubil.js';
+import { GOAT_CRAG, GOAT_CRAG_PACK, getGoatCragZoneAt, isInGoatCrag } from './goatcrag.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -99,7 +100,7 @@ export const FAUNA_SPECIES = {
   },
   goat: {
     id: 'fa_cabra',
-    name: 'Cabra montesa',
+    name: 'Cabra montés',
     temperament: 'Ágil',
     habitat: 'land',
     maxHp: 16,
@@ -327,6 +328,35 @@ export const FAUNA_SPECIES = {
       lure: 'lazo_cuero',
       mountItem: 'montura_cuero',
       baseChance: 0.25,
+      hpBonus: 0.4,
+      hpMaxRatio: 0.3,
+      exhaustedRatio: 0.3
+    }
+  },
+  // Cabra montesa: la trepadora del Risco de la Cabra (Nv.12), en la roca alta al
+  // norte de Forja Alta. Montura especial: sube la roca alta sin Cuerda ni
+  // Crampones (×1.50 en tierra firme y ×1.90 en la montaña). No herbívora: la cría
+  // y la montura van al criadero.
+  goat_crag: {
+    id: 'fa_cabra_montesa',
+    name: 'Cabra montesa',
+    temperament: 'Trepadora',
+    habitat: 'land',
+    maxHp: 46,
+    atk: 9,
+    xp: 70,
+    hostile: true,
+    retaliates: true,
+    loot: [
+      { id: 'carne', qty: 2, chance: 0.9 },
+      { id: 'cria_cabra_montesa', qty: 1, chance: 0.13 }
+    ],
+    biomes: ['Alta Montaña'],
+    capturable: {
+      mount: 'mountaingoat',
+      lure: 'lazo_cuero',
+      mountItem: 'montura_cuero',
+      baseChance: 0.3,
       hpBonus: 0.4,
       hpMaxRatio: 0.3,
       exhaustedRatio: 0.3
@@ -633,6 +663,14 @@ export const FAUNA_AI = {
     chargeSteps: 3, chargeMs: 380, chargeEveryMs: 3800,
     alert: '🐻 ¡Se alza y ruge en la cumbre!', alertColor: '#cbd5e1',
     log: '🐻 El oso de las cumbres se alza y ruge: la montaña es suya.'
+  },
+  // Cabra montesa: chica pero arisca; embiste en saltos cortos y rápidos por la roca.
+  goat_crag: {
+    kind: 'territorial', detect: 5.0, leash: 9.0, memoryMs: 4000, stepMs: 900, returnMs: 520,
+    chaseMs: 520, attackMs: 1300, persistMs: 7000, reaggroMs: 3000,
+    chargeSteps: 4, chargeMs: 300, chargeEveryMs: 3200,
+    alert: '🐐 ¡La cabra montesa del risco te embiste!', alertColor: '#e5e7eb',
+    log: '🐐 La cabra montesa del risco te ve como intruso y salta a embestirte.'
   },
   // Oso pardo: territorial pesado; embiste dos pasos y no se rinde fácil.
   bear: {
@@ -995,6 +1033,7 @@ function isTileValidForSpecies(tile, speciesKey) {
   if (speciesKey === 'cuellilargo') return isCuellilargoSpot(tile);
   if (speciesKey === 'wolf_black') return isWolfGladeSpot(tile);
   if (speciesKey === 'bear_peak') return isBearCubilSpot(tile);
+  if (speciesKey === 'goat_crag') return isGoatCragSpot(tile);
   if (sp.habitat === 'water') {
     return tile.isRiver || tile.isLake;
   }
@@ -1052,6 +1091,26 @@ export function isBearCubilSpot(tile) {
   return ok;
 }
 
+/* ---------------------------------------------------------------------------
+ * Cabra montesa: vive SOLO en el Risco de la Cabra (goatcrag.js), la repisa de
+ * roca alta al norte de Forja Alta.
+ * ------------------------------------------------------------------------- */
+const goatCragSpotCache = new Map();
+/** ¿Tile válido para una cabra montesa salvaje? Sólo el piso del risco. */
+export function isGoatCragSpot(tile) {
+  if (!tile) return false;
+  const key = tile.tileKey || '';
+  const hit = goatCragSpotCache.get(key);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  const ll = tileLatLon(tile);
+  if (ll && isInGoatCrag(ll.lat, ll.lon)) {
+    ok = tile.elev > 0 && tile.walkable && !tile.isRiver && !tile.isLake && tile.biome === 'Alta Montaña';
+  }
+  if (goatCragSpotCache.size > 4000) goatCragSpotCache.clear();
+  goatCragSpotCache.set(key, ok);
+  return ok;
+}
 function relocateAmphibiousNearWater(origin, tx, ty, spKey) {
   if (findNearestWater(origin, tx, ty, 2)) return { tx, ty };
   const w = findNearestWater(origin, tx, ty, 5);
@@ -1205,6 +1264,8 @@ function seedChunk(cx, cy, origin) {
     if (getWolfGladeZoneAt(lat, lon)) continue;
     // El Cubil del Oso de las Cumbres también tiene su osamenta fija (seedBearCubil).
     if (getBearCubilZoneAt(lat, lon)) continue;
+    // El Risco de la Cabra tiene su piara fija (seedGoatCrag): ahí no sale otra fauna.
+    if (getGoatCragZoneAt(lat, lon)) continue;
     // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
     // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
     // minotauros son puestos fijos del layout).
@@ -1335,6 +1396,7 @@ function seedChunk(cx, cy, origin) {
 
   // Osos del Cubil de las Cumbres: tres puestos fijos (siempre los mismos).
   seedBearCubil(cx, cy, origin, list);
+  seedGoatCrag(cx, cy, origin, list);
 
   if (faunaChunks.size >= MAX_CHUNKS) {
     const firstKey = faunaChunks.keys().next().value;
@@ -1415,6 +1477,39 @@ function seedBearCubil(cx, cy, origin, list) {
   });
 }
 
+/**
+ * Cabras montesas del Risco de la Cabra. Igual que las del claro y el cubil: se
+ * llama en todos los chunks, descarta por distancia y sólo siembra los puestos
+ * fijos de GOAT_CRAG_PACK que caen en este chunk (mismos ids por coordenada).
+ */
+function seedGoatCrag(cx, cy, origin, list) {
+  const dLon = ((GOAT_CRAG.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((GOAT_CRAG.lat - origin.lat) * 111320) / TILE_METERS);
+  // Sólo los chunks que tocan el risco pueden sembrar cabras (el risco cae a caballo
+  // entre dos chunks, así que se mira el chunk de cada puesto y no el centro del chunk).
+  if (Math.abs(cx - Math.floor(atx / CHUNK_SIZE)) > 1 || Math.abs(cy - Math.floor(aty / CHUNK_SIZE)) > 1) return;
+  GOAT_CRAG_PACK.forEach((m, i) => {
+    const tx = atx + m.dx;
+    const ty = aty + m.dy;
+    if (Math.floor(tx / CHUNK_SIZE) !== cx || Math.floor(ty / CHUNK_SIZE) !== cy) return;
+    if (townLayoutAtTile(origin, tx, ty)) return;
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    if (!isGoatCragSpot(sampleLocalTile(ll.lat, ll.lon))) return;
+    const id = `gcr_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(id)) return;
+    list.push(makeFaunaAnimal('goat_crag', {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: m.dir || 'S',
+      nextMoveAt: performance.now() + 700 + i * 420
+    }));
+  });
+}
 export function getVisibleFauna(origin, playerX, playerY, townLayout = null) {
   if (townLayout && townLayout.isUnderground) return [];
   const pcx = Math.floor(playerX / CHUNK_SIZE);
