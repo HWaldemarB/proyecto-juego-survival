@@ -8,179 +8,179 @@ import { FISHING_RARITIES, getFishingRodId, getFishingWaterType, isFishingRodId,
 /** Bono por fabricar en tu propia estación de la isla (forja, telar, curtiembre): 5 % de 1 material extra. */
 export const CRAFT_STATION_BONUS = 0.05;
 export const ITEMS = {
-  ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', sellPrice: 1 },
-  piedra: { id: 'piedra', name: 'Piedra', icon: '🪨', category: 'material', sellPrice: 2 },
-  bayas: { id: 'bayas', name: 'Bayas Silvestres', icon: '🫐', category: 'consumable', healHp: 15, feedHunger: 18, sellPrice: 3 },
-  hongo: { id: 'hongo', name: 'Hongo Comestible', icon: '🍄', category: 'material', sellPrice: 4 },
-  junco: { id: 'junco', name: 'Juncos', icon: '🌾', category: 'material', sellPrice: 3 },
-  madera: { id: 'madera', name: 'Madera', icon: '🪵', category: 'material', sellPrice: 4 },
-  hacha_piedra: { id: 'hacha_piedra', name: 'Hacha de Piedra', icon: '🪓', category: 'tool', sellPrice: 8 },
-  pico_piedra: { id: 'pico_piedra', name: 'Pico de Piedra', icon: '⛏️', category: 'tool', sellPrice: 8 },
-  cana_pescar: { id: 'cana_pescar', name: 'Caña de Pescar', icon: '🎣', category: 'tool', sellPrice: 6 },
-  pescado_crudo: { id: 'pescado_crudo', name: 'Pescado Crudo', icon: '🐟', category: 'consumable', healHp: 18, feedHunger: 20, sellPrice: 4 },
-  pescado_asado: { id: 'pescado_asado', name: 'Pescado Asado', icon: '🐟', category: 'consumable', healHp: 42, feedHunger: 45, sellPrice: 7 },
-  espada_hierro: { id: 'espada_hierro', name: 'Espada de Hierro', icon: '⚔️', category: 'weapon', weaponType: 'sword', attackBonus: 7, desc: 'Espada equilibrada de acero forjado.', sellPrice: 12 },
-  pocion_vida: { id: 'pocion_vida', name: 'Poción de Vida', icon: '🧪', category: 'consumable', healHp: 40, sellPrice: 5 },
-  pan: { id: 'pan', name: 'Pan de Trigo', icon: '🍞', category: 'consumable', healHp: 25, feedHunger: 35, sellPrice: 2 },
-  estofado: { id: 'estofado', name: 'Estofado de Puerto', icon: '🍲', category: 'consumable', healHp: 60, feedHunger: 55, sellPrice: 6 },
-  carne: { id: 'carne', name: 'Carne Cruda', icon: '🥩', category: 'consumable', healHp: 20, feedHunger: 20, sellPrice: 4 },
-  piel_lobo: { id: 'piel_lobo', name: 'Piel de Lobo', icon: '🐺', category: 'material', sellPrice: 8 },
-  colmillo: { id: 'colmillo', name: 'Colmillo', icon: '🦷', category: 'material', sellPrice: 6 },
-  pluma: { id: 'pluma', name: 'Pluma / Escama', icon: '🪶', category: 'material', sellPrice: 5 },
-  escudo_madera: { id: 'escudo_madera', name: 'Escudo de Madera', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 1, desc: 'Escudo básico de roble (+1 🛡️).', sellPrice: 10 },
-  chaleco_lobo: { id: 'chaleco_lobo', name: 'Chaleco de Lobo', icon: '🧥', category: 'armor', equipSlot: 'body', defense: 2, desc: 'Armadura de pieles contra el frío (+2 🛡️).', sellPrice: 16 },
-  pico_hierro: { id: 'pico_hierro', name: 'Pico de Hierro', icon: '⛏️', category: 'tool', desc: 'Herramienta avanzada para minería de altura.', sellPrice: 14 },
-  casco_enano: { id: 'casco_enano', name: 'Casco Enano', icon: '🪖', category: 'armor', equipSlot: 'head', defense: 3, desc: 'Yelmo forjado en montaña (+3 🛡️).', sellPrice: 22 },
-  hacha_orca: { id: 'hacha_orca', name: 'Hacha de Guerra Orca', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 10, desc: 'Hacha pesada de dos filos con gran impacto.', sellPrice: 24 },
-  cerveza_enana: { id: 'cerveza_enana', name: 'Cerveza Enana', icon: '🍺', category: 'consumable', healHp: 35, feedHunger: 25, restoreMana: 8, sellPrice: 6 },
-  carne_asada: { id: 'carne_asada', name: 'Carne Asada', icon: '🍖', category: 'consumable', healHp: 50, feedHunger: 50, sellPrice: 8 },
-  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weaponType: 'archery', attackBonus: 9, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
-  maza_madera: { id: 'maza_madera', name: 'Garrote de Roble', icon: '🏏', category: 'weapon', weaponType: 'mace', attackBonus: 4, desc: 'Maza inicial de madera maciza.', sellPrice: 6 },
-  maza_hierro: { id: 'maza_hierro', name: 'Maza de Hierro', icon: '🔨', category: 'weapon', weaponType: 'mace', attackBonus: 8, desc: 'Maza pesada ideal para golpes demoledores.', sellPrice: 16 },
-  hacha_mano: { id: 'hacha_mano', name: 'Hacha de Mano', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 5, desc: 'Hacha ligera de combate cuerpo a cuerpo.', sellPrice: 7 },
-  arco_corto: { id: 'arco_corto', name: 'Arco Corto', icon: '🏹', category: 'weapon', weaponType: 'archery', attackBonus: 5, usesAmmo: 'flecha', desc: 'Arco ligero a distancia (usa 🏹 Flechas, 4.4 pasos).', sellPrice: 9 },
-  vara_savia: { id: 'vara_savia', name: 'Vara de Savia', icon: '🌿', category: 'weapon', weaponType: 'nature', attackBonus: 3, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 12 },
-  baculo_elemental: { id: 'baculo_elemental', name: 'Báculo Elemental', icon: '🔮', category: 'weapon', weaponType: 'arcane', attackBonus: 3, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 14 },
-  baculo_igneo: { id: 'baculo_igneo', name: 'Báculo de Brasas', icon: '🔥', category: 'weapon', weaponType: 'arcane', attackBonus: 6, innateSkill: 'bola_fuego', basicSpellName: 'Brasa Ígnea', desc: 'Báculo encantado: ataque básico Brasa Ígnea (2✨) a distancia. Aprendé 🔥 Bola de Fuego y otros hechizos de mago.', sellPrice: 28 },
-  capa_elfica: { id: 'capa_elfica', name: 'Capa Élfica', icon: '🧝', category: 'armor', equipSlot: 'body', defense: 3, desc: 'Armadura/capa élfica ligera contra el frío (+3 🛡️).', sellPrice: 24 },
-  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', desc: 'Munición para Arco Corto y Arco Élfico.', sellPrice: 1 },
-  casco_cuero: { id: 'casco_cuero', name: 'Capucha de Cuero', icon: '🧢', category: 'armor', equipSlot: 'head', defense: 1, desc: 'Protección básica para la cabeza (+1 🛡️).', sellPrice: 7 },
-  tunica_viajero: { id: 'tunica_viajero', name: 'Túnica de Viajero', icon: '👕', category: 'armor', equipSlot: 'body', defense: 1, desc: 'Armadura ligera inicial (+1 🛡️).', sellPrice: 7 },
-  pantalon_tela: { id: 'pantalon_tela', name: 'Pantalón Reforzado', icon: '👖', category: 'armor', equipSlot: 'legs', defense: 1, desc: 'Pantalón básico de explorador (+1 🛡️).', sellPrice: 7 },
-  grebas_lobo: { id: 'grebas_lobo', name: 'Grebas de Lobo', icon: '🦺', category: 'armor', equipSlot: 'legs', defense: 2, desc: 'Pantalón de piel y hierro (+2 🛡️).', sellPrice: 15 },
-  botas_cuero: { id: 'botas_cuero', name: 'Botas de Cuero', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas resistentes de marcha (+1 🛡️).', sellPrice: 8 },
-  escudo_hierro: { id: 'escudo_hierro', name: 'Escudo de Hierro', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, desc: 'Escudo pesado forjado (+3 🛡️).', sellPrice: 18 },
-  nectar_elfico: { id: 'nectar_elfico', name: 'Néctar Élfico', icon: '🍯', category: 'consumable', healHp: 45, feedHunger: 35, restoreMana: 22, sellPrice: 7 },
-  mineral_hierro: { id: 'mineral_hierro', name: 'Mineral de Hierro', icon: '🪨', category: 'resource', sellPrice: 6 },
-  hierro_enano: { id: 'hierro_enano', name: 'Hierro Enano', icon: '⛓️', category: 'resource', sellPrice: 10 },
-  especias_qadim: { id: 'especias_qadim', name: 'Especias de Qadim', icon: '🌶️', category: 'resource', sellPrice: 9 },
-  perla_coral: { id: 'perla_coral', name: 'Perla del Coral', icon: '🐚', category: 'resource', sellPrice: 12 },
-  tonico_colmillo: { id: 'tonico_colmillo', name: 'Tónico de Colmillo', icon: '🧬', category: 'consumable', healHp: 55, feedHunger: 20, restoreMana: 14, sellPrice: 8 },
-  equipo_escalada: { id: 'equipo_escalada', name: 'Cuerda y Crampones', icon: '🧗', category: 'tool', sellPrice: 18 },
-  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', sellPrice: 15 },
-  algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
-  lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
-  semilla_algodon: { id: 'semilla_algodon', name: 'Semilla de Algodón', icon: '🌱', category: 'material', desc: 'Semilla para plantar algodón en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
-  semilla_lino: { id: 'semilla_lino', name: 'Semilla de Lino', icon: '🌱', category: 'material', desc: 'Semilla para plantar lino en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
-  semilla_bayas: { id: 'semilla_bayas', name: 'Semilla de Bayas', icon: '🌱', category: 'material', desc: 'Semilla de arbusto de bayas para tu huerto. Madura en 2 días y rebrota después de cada cosecha.', sellPrice: 2 },
-  semilla_junco: { id: 'semilla_junco', name: 'Semilla de Junco', icon: '🌱', category: 'material', desc: 'Semilla para plantar juncos en tu isla. Madura en 1,5 días de juego.', sellPrice: 2 },
-  retono_arbol: { id: 'retono_arbol', name: 'Retoño de Árbol', icon: '🌳', category: 'material', desc: 'Retoño para plantar un árbol en tu isla (🔨 → 🌱 Plantar). Tarda 5 días y da madera.', sellPrice: 6 },
-  fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
-  fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
-  tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
-  tela_lino: { id: 'tela_lino', name: 'Tela de Lino', icon: '🧵', category: 'material', desc: 'Tela fresca y liviana, base de las vestiduras de mago.', sellPrice: 12 },
-  tunica_lino: { id: 'tunica_lino', name: 'Túnica de Lino', icon: '👘', category: 'armor', equipSlot: 'body', defense: 2, spellPower: 1, desc: 'Vestidura liviana de mago (+2 🛡️, +1 ✨ poder mágico).', sellPrice: 34 },
-  capucha_lino: { id: 'capucha_lino', name: 'Capucha de Lino', icon: '👒', category: 'armor', equipSlot: 'head', defense: 1, spellPower: 1, desc: 'Capucha que canaliza el maná (+1 🛡️, +1 ✨ poder mágico).', sellPrice: 20 },
-  pantalon_lino: { id: 'pantalon_lino', name: 'Pantalón de Lino', icon: '👖', category: 'armor', equipSlot: 'legs', defense: 2, desc: 'Pantalón liviano y resistente (+2 🛡️).', sellPrice: 24 },
-  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 },
+  ramita: { id: 'ramita', name: 'Ramita', icon: '🌿', category: 'material', weight: 1, sellPrice: 1 },
+  piedra: { id: 'piedra', name: 'Piedra', icon: '🪨', category: 'material', weight: 4, sellPrice: 2 },
+  bayas: { id: 'bayas', name: 'Bayas Silvestres', icon: '🫐', category: 'consumable', weight: 1, healHp: 15, feedHunger: 18, sellPrice: 3 },
+  hongo: { id: 'hongo', name: 'Hongo Comestible', icon: '🍄', category: 'material', weight: 1, sellPrice: 4 },
+  junco: { id: 'junco', name: 'Juncos', icon: '🌾', category: 'material', weight: 1, sellPrice: 3 },
+  madera: { id: 'madera', name: 'Madera', icon: '🪵', category: 'material', weight: 5, sellPrice: 4 },
+  hacha_piedra: { id: 'hacha_piedra', name: 'Hacha de Piedra', icon: '🪓', category: 'tool', weight: 10, sellPrice: 8 },
+  pico_piedra: { id: 'pico_piedra', name: 'Pico de Piedra', icon: '⛏️', category: 'tool', weight: 10, sellPrice: 8 },
+  cana_pescar: { id: 'cana_pescar', name: 'Caña de Pescar', icon: '🎣', category: 'tool', weight: 4, sellPrice: 6 },
+  pescado_crudo: { id: 'pescado_crudo', name: 'Pescado Crudo', icon: '🐟', category: 'consumable', weight: 2, healHp: 18, feedHunger: 20, sellPrice: 4 },
+  pescado_asado: { id: 'pescado_asado', name: 'Pescado Asado', icon: '🐟', category: 'consumable', weight: 2, healHp: 42, feedHunger: 45, sellPrice: 7 },
+  espada_hierro: { id: 'espada_hierro', name: 'Espada de Hierro', icon: '⚔️', category: 'weapon', weight: 20, weaponType: 'sword', attackBonus: 7, desc: 'Espada equilibrada de acero forjado.', sellPrice: 12 },
+  pocion_vida: { id: 'pocion_vida', name: 'Poción de Vida', icon: '🧪', category: 'consumable', weight: 1, healHp: 40, sellPrice: 5 },
+  pan: { id: 'pan', name: 'Pan de Trigo', icon: '🍞', category: 'consumable', weight: 1, healHp: 25, feedHunger: 35, sellPrice: 2 },
+  estofado: { id: 'estofado', name: 'Estofado de Puerto', icon: '🍲', category: 'consumable', weight: 2, healHp: 60, feedHunger: 55, sellPrice: 6 },
+  carne: { id: 'carne', name: 'Carne Cruda', icon: '🥩', category: 'consumable', weight: 2, healHp: 20, feedHunger: 20, sellPrice: 4 },
+  piel_lobo: { id: 'piel_lobo', name: 'Piel de Lobo', icon: '🐺', category: 'material', weight: 3, sellPrice: 8 },
+  colmillo: { id: 'colmillo', name: 'Colmillo', icon: '🦷', category: 'material', weight: 1, sellPrice: 6 },
+  pluma: { id: 'pluma', name: 'Pluma / Escama', icon: '🪶', category: 'material', weight: 1, sellPrice: 5 },
+  escudo_madera: { id: 'escudo_madera', name: 'Escudo de Madera', icon: '🛡️', category: 'armor', weight: 15, equipSlot: 'shield', defense: 1, desc: 'Escudo básico de roble (+1 🛡️).', sellPrice: 10 },
+  chaleco_lobo: { id: 'chaleco_lobo', name: 'Chaleco de Lobo', icon: '🧥', category: 'armor', weight: 12, equipSlot: 'body', defense: 2, desc: 'Armadura de pieles contra el frío (+2 🛡️).', sellPrice: 16 },
+  pico_hierro: { id: 'pico_hierro', name: 'Pico de Hierro', icon: '⛏️', category: 'tool', weight: 14, desc: 'Herramienta avanzada para minería de altura.', sellPrice: 14 },
+  casco_enano: { id: 'casco_enano', name: 'Casco Enano', icon: '🪖', category: 'armor', weight: 12, equipSlot: 'head', defense: 3, desc: 'Yelmo forjado en montaña (+3 🛡️).', sellPrice: 22 },
+  hacha_orca: { id: 'hacha_orca', name: 'Hacha de Guerra Orca', icon: '🪓', category: 'weapon', weight: 22, weaponType: 'axe', attackBonus: 10, desc: 'Hacha pesada de dos filos con gran impacto.', sellPrice: 24 },
+  cerveza_enana: { id: 'cerveza_enana', name: 'Cerveza Enana', icon: '🍺', category: 'consumable', weight: 2, healHp: 35, feedHunger: 25, restoreMana: 8, sellPrice: 6 },
+  carne_asada: { id: 'carne_asada', name: 'Carne Asada', icon: '🍖', category: 'consumable', weight: 2, healHp: 50, feedHunger: 50, sellPrice: 8 },
+  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weight: 10, weaponType: 'archery', attackBonus: 9, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
+  maza_madera: { id: 'maza_madera', name: 'Garrote de Roble', icon: '🏏', category: 'weapon', weight: 8, weaponType: 'mace', attackBonus: 4, desc: 'Maza inicial de madera maciza.', sellPrice: 6 },
+  maza_hierro: { id: 'maza_hierro', name: 'Maza de Hierro', icon: '🔨', category: 'weapon', weight: 18, weaponType: 'mace', attackBonus: 8, desc: 'Maza pesada ideal para golpes demoledores.', sellPrice: 16 },
+  hacha_mano: { id: 'hacha_mano', name: 'Hacha de Mano', icon: '🪓', category: 'weapon', weight: 8, weaponType: 'axe', attackBonus: 5, desc: 'Hacha ligera de combate cuerpo a cuerpo.', sellPrice: 7 },
+  arco_corto: { id: 'arco_corto', name: 'Arco Corto', icon: '🏹', category: 'weapon', weight: 7, weaponType: 'archery', attackBonus: 5, usesAmmo: 'flecha', desc: 'Arco ligero a distancia (usa 🏹 Flechas, 4.4 pasos).', sellPrice: 9 },
+  vara_savia: { id: 'vara_savia', name: 'Vara de Savia', icon: '🌿', category: 'weapon', weight: 8, weaponType: 'nature', attackBonus: 3, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 12 },
+  baculo_elemental: { id: 'baculo_elemental', name: 'Báculo Elemental', icon: '🔮', category: 'weapon', weight: 9, weaponType: 'arcane', attackBonus: 3, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 14 },
+  baculo_igneo: { id: 'baculo_igneo', name: 'Báculo de Brasas', icon: '🔥', category: 'weapon', weight: 12, weaponType: 'arcane', attackBonus: 6, innateSkill: 'bola_fuego', basicSpellName: 'Brasa Ígnea', desc: 'Báculo encantado: ataque básico Brasa Ígnea (2✨) a distancia. Aprendé 🔥 Bola de Fuego y otros hechizos de mago.', sellPrice: 28 },
+  capa_elfica: { id: 'capa_elfica', name: 'Capa Élfica', icon: '🧝', category: 'armor', weight: 6, equipSlot: 'body', defense: 3, desc: 'Armadura/capa élfica ligera contra el frío (+3 🛡️).', sellPrice: 24 },
+  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', weight: 1, desc: 'Munición para Arco Corto y Arco Élfico.', sellPrice: 1 },
+  casco_cuero: { id: 'casco_cuero', name: 'Capucha de Cuero', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 1, desc: 'Protección básica para la cabeza (+1 🛡️).', sellPrice: 7 },
+  tunica_viajero: { id: 'tunica_viajero', name: 'Túnica de Viajero', icon: '👕', category: 'armor', weight: 8, equipSlot: 'body', defense: 1, desc: 'Armadura ligera inicial (+1 🛡️).', sellPrice: 7 },
+  pantalon_tela: { id: 'pantalon_tela', name: 'Pantalón Reforzado', icon: '👖', category: 'armor', weight: 6, equipSlot: 'legs', defense: 1, desc: 'Pantalón básico de explorador (+1 🛡️).', sellPrice: 7 },
+  grebas_lobo: { id: 'grebas_lobo', name: 'Grebas de Lobo', icon: '🦺', category: 'armor', weight: 10, equipSlot: 'legs', defense: 2, desc: 'Pantalón de piel y hierro (+2 🛡️).', sellPrice: 15 },
+  botas_cuero: { id: 'botas_cuero', name: 'Botas de Cuero', icon: '🥾', category: 'armor', weight: 5, equipSlot: 'boots', defense: 1, desc: 'Botas resistentes de marcha (+1 🛡️).', sellPrice: 8 },
+  escudo_hierro: { id: 'escudo_hierro', name: 'Escudo de Hierro', icon: '🛡️', category: 'armor', weight: 30, equipSlot: 'shield', defense: 3, desc: 'Escudo pesado forjado (+3 🛡️).', sellPrice: 18 },
+  nectar_elfico: { id: 'nectar_elfico', name: 'Néctar Élfico', icon: '🍯', category: 'consumable', weight: 1, healHp: 45, feedHunger: 35, restoreMana: 22, sellPrice: 7 },
+  mineral_hierro: { id: 'mineral_hierro', name: 'Mineral de Hierro', icon: '🪨', category: 'resource', weight: 5, sellPrice: 6 },
+  hierro_enano: { id: 'hierro_enano', name: 'Hierro Enano', icon: '⛓️', category: 'resource', weight: 4, sellPrice: 10 },
+  especias_qadim: { id: 'especias_qadim', name: 'Especias de Qadim', icon: '🌶️', category: 'resource', weight: 1, sellPrice: 9 },
+  perla_coral: { id: 'perla_coral', name: 'Perla del Coral', icon: '🐚', category: 'resource', weight: 1, sellPrice: 12 },
+  tonico_colmillo: { id: 'tonico_colmillo', name: 'Tónico de Colmillo', icon: '🧬', category: 'consumable', weight: 1, healHp: 55, feedHunger: 20, restoreMana: 14, sellPrice: 8 },
+  equipo_escalada: { id: 'equipo_escalada', name: 'Cuerda y Crampones', icon: '🧗', category: 'tool', weight: 8, sellPrice: 18 },
+  balsa_madera: { id: 'balsa_madera', name: 'Balsa Portátil', icon: '🛶', category: 'tool', weight: 20, sellPrice: 15 },
+  algodon: { id: 'algodon', name: 'Algodón', icon: '☁️', category: 'material', weight: 1, desc: 'Cápsulas blancas de algodón. Se hilan en el oficio Textil.', sellPrice: 2 },
+  lino: { id: 'lino', name: 'Lino', icon: '🌾', category: 'material', weight: 1, desc: 'Tallos de lino con flor azul. Se hilan en el oficio Textil.', sellPrice: 2 },
+  semilla_algodon: { id: 'semilla_algodon', name: 'Semilla de Algodón', icon: '🌱', category: 'material', weight: 1, desc: 'Semilla para plantar algodón en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_lino: { id: 'semilla_lino', name: 'Semilla de Lino', icon: '🌱', category: 'material', weight: 1, desc: 'Semilla para plantar lino en tu isla (🔨 → 🌱 Plantar). Madura en 2 días de juego.', sellPrice: 3 },
+  semilla_bayas: { id: 'semilla_bayas', name: 'Semilla de Bayas', icon: '🌱', category: 'material', weight: 1, desc: 'Semilla de arbusto de bayas para tu huerto. Madura en 2 días y rebrota después de cada cosecha.', sellPrice: 2 },
+  semilla_junco: { id: 'semilla_junco', name: 'Semilla de Junco', icon: '🌱', category: 'material', weight: 1, desc: 'Semilla para plantar juncos en tu isla. Madura en 1,5 días de juego.', sellPrice: 2 },
+  retono_arbol: { id: 'retono_arbol', name: 'Retoño de Árbol', icon: '🌳', category: 'material', weight: 3, desc: 'Retoño para plantar un árbol en tu isla (🔨 → 🌱 Plantar). Tarda 5 días y da madera.', sellPrice: 6 },
+  fibra_algodon: { id: 'fibra_algodon', name: 'Fibra de Algodón', icon: '🧶', category: 'material', weight: 1, desc: 'Hilado de algodón, listo para tejer.', sellPrice: 5 },
+  fibra_lino: { id: 'fibra_lino', name: 'Fibra de Lino', icon: '🧶', category: 'material', weight: 1, desc: 'Hilado de lino, fresco y resistente.', sellPrice: 5 },
+  tela_algodon: { id: 'tela_algodon', name: 'Tela de Algodón', icon: '🧵', category: 'material', weight: 1, desc: 'Tela suave para forros y refuerzos ligeros.', sellPrice: 12 },
+  tela_lino: { id: 'tela_lino', name: 'Tela de Lino', icon: '🧵', category: 'material', weight: 1, desc: 'Tela fresca y liviana, base de las vestiduras de mago.', sellPrice: 12 },
+  tunica_lino: { id: 'tunica_lino', name: 'Túnica de Lino', icon: '👘', category: 'armor', weight: 5, equipSlot: 'body', defense: 2, spellPower: 1, desc: 'Vestidura liviana de mago (+2 🛡️, +1 ✨ poder mágico).', sellPrice: 34 },
+  capucha_lino: { id: 'capucha_lino', name: 'Capucha de Lino', icon: '👒', category: 'armor', weight: 3, equipSlot: 'head', defense: 1, spellPower: 1, desc: 'Capucha que canaliza el maná (+1 🛡️, +1 ✨ poder mágico).', sellPrice: 20 },
+  pantalon_lino: { id: 'pantalon_lino', name: 'Pantalón de Lino', icon: '👖', category: 'armor', weight: 4, equipSlot: 'legs', defense: 2, desc: 'Pantalón liviano y resistente (+2 🛡️).', sellPrice: 24 },
+  botas_lino: { id: 'botas_lino', name: 'Botas de Lino', icon: '🥾', category: 'armor', weight: 3, equipSlot: 'boots', defense: 1, desc: 'Botas tejidas y reforzadas (+1 🛡️).', sellPrice: 16 },
   /* ---------- Oficio Curtiembre: pieles, corteza, cuero y armadura mediana de arquero ---------- */
-  piel_jabali: { id: 'piel_jabali', name: 'Piel de Jabalí', icon: '🐗', category: 'material', desc: 'Piel áspera y gruesa de jabalí, base de cuero resistente.', sellPrice: 6 },
-  piel_yacare: { id: 'piel_yacare', name: 'Piel de Yacaré', icon: '🐊', category: 'material', desc: 'Cuero escamado de yacaré: una sola piel rinde doble al curtirse.', sellPrice: 10 },
-  corteza_tanino: { id: 'corteza_tanino', name: 'Corteza de Tanino', icon: '🍂', category: 'material', desc: 'Corteza rica en tanino que se desprende al talar árboles; sirve para curtir pieles.', sellPrice: 3 },
-  cuero_curtido: { id: 'cuero_curtido', name: 'Cuero Curtido', icon: '🟤', category: 'material', desc: 'Piel curtida con corteza de tanino, suave y resistente.', sellPrice: 10 },
-  cuero_endurecido: { id: 'cuero_endurecido', name: 'Cuero Endurecido', icon: '🟫', category: 'material', desc: 'Cuero curtido y prensado con tanino: base de la armadura mediana.', sellPrice: 22 },
-  coleto_cuero: { id: 'coleto_cuero', name: 'Coleto de Cuero', icon: '🧥', category: 'armor', equipSlot: 'body', defense: 4, rangedPower: 1, desc: 'Armadura mediana de arquero: cuero endurecido sobre el pecho (+4 🛡️, +1 🏹 arquería).', sellPrice: 44 },
-  capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
-  grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
-  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
+  piel_jabali: { id: 'piel_jabali', name: 'Piel de Jabalí', icon: '🐗', category: 'material', weight: 4, desc: 'Piel áspera y gruesa de jabalí, base de cuero resistente.', sellPrice: 6 },
+  piel_yacare: { id: 'piel_yacare', name: 'Piel de Yacaré', icon: '🐊', category: 'material', weight: 5, desc: 'Cuero escamado de yacaré: una sola piel rinde doble al curtirse.', sellPrice: 10 },
+  corteza_tanino: { id: 'corteza_tanino', name: 'Corteza de Tanino', icon: '🍂', category: 'material', weight: 1, desc: 'Corteza rica en tanino que se desprende al talar árboles; sirve para curtir pieles.', sellPrice: 3 },
+  cuero_curtido: { id: 'cuero_curtido', name: 'Cuero Curtido', icon: '🟤', category: 'material', weight: 2, desc: 'Piel curtida con corteza de tanino, suave y resistente.', sellPrice: 10 },
+  cuero_endurecido: { id: 'cuero_endurecido', name: 'Cuero Endurecido', icon: '🟫', category: 'material', weight: 3, desc: 'Cuero curtido y prensado con tanino: base de la armadura mediana.', sellPrice: 22 },
+  coleto_cuero: { id: 'coleto_cuero', name: 'Coleto de Cuero', icon: '🧥', category: 'armor', weight: 14, equipSlot: 'body', defense: 4, rangedPower: 1, desc: 'Armadura mediana de arquero: cuero endurecido sobre el pecho (+4 🛡️, +1 🏹 arquería).', sellPrice: 44 },
+  capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
+  grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', weight: 10, equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
+  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
   ,
   /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque ---------- */
-  lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
-  acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
-  coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 5 ⚖️).', sellPrice: 88 },
-  yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 2 ⚖️).', sellPrice: 52 },
-  grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 3 ⚖️).', sellPrice: 58 },
-  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 5 ⚖️).', sellPrice: 50 },
+  lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', weight: 5, desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
+  acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', weight: 5, desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
+  coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 50, armorSlow: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 50 ⚖️).', sellPrice: 88 },
+  yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 20, armorSlow: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 20 ⚖️).', sellPrice: 52 },
+  grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 30, armorSlow: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 30 ⚖️).', sellPrice: 58 },
+  escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 50, armorSlow: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 50 ⚖️).', sellPrice: 50 },
   /* ---------- Botín de las criaturas nuevas ---------- */
-  piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
-  seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
-  aguijon_escorpion: { id: 'aguijon_escorpion', name: 'Aguijón de Escorpión', icon: '🦂', category: 'material', desc: 'Aguijón grueso del escorpión gigante; los alquimistas lo buscan para sus venenos.', sellPrice: 16 }
+  piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', weight: 8, desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
+  seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', weight: 1, desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
+  aguijon_escorpion: { id: 'aguijon_escorpion', name: 'Aguijón de Escorpión', icon: '🦂', category: 'material', weight: 2, desc: 'Aguijón grueso del escorpión gigante; los alquimistas lo buscan para sus venenos.', sellPrice: 16 }
   ,
   /* ---------- Alquimia de venenos: antídoto y toxina para el arma ---------- */
-  antidoto: { id: 'antidoto', name: 'Antídoto', icon: '💊', category: 'consumable', curePoison: true, desc: 'Contraveneno de alquimia: corta al instante cualquier veneno (serpiente, araña o escorpión). Se enseña en la Botica de Lyra.', sellPrice: 8 },
-  toxina_escorpion: { id: 'toxina_escorpion', name: 'Toxina de Escorpión', icon: '🧴', category: 'consumable', weaponPoison: true, desc: 'Baña tu arma durante 60 s: cada golpe envenena a la criatura (3 ❤️ cada 2 s durante 8 s, sin acumularse).', sellPrice: 10 }
+  antidoto: { id: 'antidoto', name: 'Antídoto', icon: '💊', category: 'consumable', weight: 1, curePoison: true, desc: 'Contraveneno de alquimia: corta al instante cualquier veneno (serpiente, araña o escorpión). Se enseña en la Botica de Lyra.', sellPrice: 8 },
+  toxina_escorpion: { id: 'toxina_escorpion', name: 'Toxina de Escorpión', icon: '🧴', category: 'consumable', weight: 1, weaponPoison: true, desc: 'Baña tu arma durante 60 s: cada golpe envenena a la criatura (3 ❤️ cada 2 s durante 8 s, sin acumularse).', sellPrice: 10 }
   ,
   /* ---------- Zonas exclusivas de nivel alto: botín de dragones y minotauros ---------- */
-  escama_dragon: { id: 'escama_dragon', name: 'Escama de Dragón', icon: '🐉', category: 'material', desc: 'Escama dura como el hierro, tibia al tacto. Botín de la Montaña de Dragones.', sellPrice: 55 },
-  escama_anciana: { id: 'escama_anciana', name: 'Escama de Dragón Anciano', icon: '🔥', category: 'material', desc: 'Escama negra con vetas de brasa, arrancada al Dragón Anciano. Muy codiciada.', sellPrice: 140 },
-  garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
-  cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
-  hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
-  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'trophy', trophy: true, noSell: true, desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro. No se vende: se cuelga en la pared de trofeos de tu isla.' },
+  escama_dragon: { id: 'escama_dragon', name: 'Escama de Dragón', icon: '🐉', category: 'material', weight: 6, desc: 'Escama dura como el hierro, tibia al tacto. Botín de la Montaña de Dragones.', sellPrice: 55 },
+  escama_anciana: { id: 'escama_anciana', name: 'Escama de Dragón Anciano', icon: '🔥', category: 'material', weight: 10, desc: 'Escama negra con vetas de brasa, arrancada al Dragón Anciano. Muy codiciada.', sellPrice: 140 },
+  garra_dragon: { id: 'garra_dragon', name: 'Garra de Dragón', icon: '🪝', category: 'material', weight: 3, desc: 'Garra curva y afilada de dragón; los herreros la usan para empuñaduras.', sellPrice: 40 },
+  cuerno_minotauro: { id: 'cuerno_minotauro', name: 'Cuerno de Minotauro', icon: '🐂', category: 'material', weight: 6, desc: 'Cuerno macizo de minotauro. Los talladores lo pagan bien.', sellPrice: 42 },
+  hacha_laberinto: { id: 'hacha_laberinto', name: 'Hacha del Laberinto', icon: '🪓', category: 'weapon', weight: 20, weaponType: 'axe', attackBonus: 14, desc: 'Hacha de dos filos del Rey Minotauro, con el filo marcado por mil embestidas. Recompensa del Laberinto.', sellPrice: 120 },
+  reliquia_minotauro: { id: 'reliquia_minotauro', name: 'Reliquia del Minotauro', icon: '🏺', category: 'trophy', weight: 15, trophy: true, noSell: true, desc: 'Ídolo de piedra con cabeza de toro: trofeo del Laberinto y prueba de haber vencido al Rey Minotauro. No se vende: se cuelga en la pared de trofeos de tu isla.' },
   /* ---------- Trofeos de la isla (fase 3): caen de los jefes y se cuelgan en la pared de la casa ---------- */
-  cabeza_dragon: { id: 'cabeza_dragon', name: 'Cabeza de Dragón', icon: '🐉', category: 'trophy', trophy: true, noSell: true, desc: 'Cabeza disecada de dragón montada en una placa de roble. Trofeo de Vaelthar el Dragón Anciano (los dragones comunes la sueltan rara vez). Se cuelga en la pared de trofeos de tu isla.' },
-  cuernos_rey_minotauro: { id: 'cuernos_rey_minotauro', name: 'Cuernos del Rey Minotauro', icon: '🐂', category: 'trophy', trophy: true, noSell: true, desc: 'Los enormes cuernos del Rey Minotauro, con su corona dorada entre ellos. Trofeo del Laberinto. Se cuelga en la pared de trofeos de tu isla.' },
-  estandarte_grommash: { id: 'estandarte_grommash', name: 'Estandarte de Grommash', icon: '🚩', category: 'trophy', trophy: true, noSell: true, desc: 'El estandarte de guerra de Grommash, desgarrado y con la calavera orca bordada. Trofeo del campamento de Krag-Mor. Se cuelga en la pared de trofeos de tu isla.' },
+  cabeza_dragon: { id: 'cabeza_dragon', name: 'Cabeza de Dragón', icon: '🐉', category: 'trophy', weight: 30, trophy: true, noSell: true, desc: 'Cabeza disecada de dragón montada en una placa de roble. Trofeo de Vaelthar el Dragón Anciano (los dragones comunes la sueltan rara vez). Se cuelga en la pared de trofeos de tu isla.' },
+  cuernos_rey_minotauro: { id: 'cuernos_rey_minotauro', name: 'Cuernos del Rey Minotauro', icon: '🐂', category: 'trophy', weight: 20, trophy: true, noSell: true, desc: 'Los enormes cuernos del Rey Minotauro, con su corona dorada entre ellos. Trofeo del Laberinto. Se cuelga en la pared de trofeos de tu isla.' },
+  estandarte_grommash: { id: 'estandarte_grommash', name: 'Estandarte de Grommash', icon: '🚩', category: 'trophy', weight: 8, trophy: true, noSell: true, desc: 'El estandarte de guerra de Grommash, desgarrado y con la calavera orca bordada. Trofeo del campamento de Krag-Mor. Se cuelga en la pared de trofeos de tu isla.' },
   /* ---------- Pesca: cañas, cebos, especies por agua, platos cocinados y basura ---------- */
-  cana_reforzada: { id: 'cana_reforzada', name: 'Caña Reforzada', icon: '🪝', category: 'tool', desc: 'Caña de madera envuelta en fibra: −10% fallos y ×1.35 peces raros.', sellPrice: 22 },
-  cana_elfica: { id: 'cana_elfica', name: 'Caña de Fibra Élfica', icon: '🧵', category: 'tool', desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 peces raros y 18% de pesca doble.', sellPrice: 60 },
-  cebo_lombriz: { id: 'cebo_lombriz', name: 'Cebo de Lombriz', icon: '🪱', category: 'material', desc: 'Cebo básico: −10% fallos y ×1.25 peces raros. Se consume en cada intento.', sellPrice: 1 },
-  cebo_elfico: { id: 'cebo_elfico', name: 'Cebo de Hierbas Élficas', icon: '🌿', category: 'material', desc: 'Cebo aromático: −15% fallos, ×1.5 peces raros y más perlas. Se consume en cada intento.', sellPrice: 3 },
-  sardina: { id: 'sardina', name: 'Sardina Plateada', icon: '🐟', category: 'consumable', healHp: 10, feedHunger: 12, desc: 'Pez chico y abundante de costa y mar abierto.', sellPrice: 3 },
-  trucha: { id: 'trucha', name: 'Trucha de Arroyo', icon: '🐠', category: 'consumable', healHp: 14, feedHunger: 16, desc: 'Trucha de aguas frías de río y lago.', sellPrice: 5 },
-  carpa: { id: 'carpa', name: 'Carpa de Lago', icon: '🎏', category: 'consumable', healHp: 13, feedHunger: 15, desc: 'Carpa gorda de lagos y ciénagas.', sellPrice: 4 },
-  bagre: { id: 'bagre', name: 'Bagre de Ciénaga', icon: '🐡', category: 'consumable', healHp: 12, feedHunger: 14, desc: 'Bagre bigotudo de aguas turbias.', sellPrice: 4 },
-  espinoso: { id: 'espinoso', name: 'Espinoso Polar', icon: '🐟', category: 'consumable', healHp: 11, feedHunger: 12, desc: 'Pececillo espinoso de la banquisa.', sellPrice: 4 },
-  bacalao: { id: 'bacalao', name: 'Bacalao del Norte', icon: '🐟', category: 'consumable', healHp: 18, feedHunger: 20, desc: 'Bacalao de mar frío y banquisa.', sellPrice: 9 },
-  anguila: { id: 'anguila', name: 'Anguila de Ciénaga', icon: '🐍', category: 'consumable', healHp: 16, feedHunger: 18, desc: 'Anguila resbaladiza de ciénaga y río.', sellPrice: 10 },
-  salmon: { id: 'salmon', name: 'Salmón Plateado', icon: '🐠', category: 'consumable', healHp: 20, feedHunger: 22, desc: 'Salmón que remonta ríos y costas frías.', sellPrice: 12 },
-  cazon: { id: 'cazon', name: 'Cazón Costero', icon: '🦈', category: 'consumable', healHp: 22, feedHunger: 22, desc: 'Pequeño tiburón costero; se vende bien.', sellPrice: 14 },
-  dorado: { id: 'dorado', name: 'Dorado del Río', icon: '🐠', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Pez dorado y peleador de río y lago.', sellPrice: 28 },
-  lucio: { id: 'lucio', name: 'Lucio Gigante', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Depredador de lagos y ciénagas.', sellPrice: 26 },
-  pez_espada: { id: 'pez_espada', name: 'Pez Espada', icon: '🐟', category: 'consumable', healHp: 28, feedHunger: 26, desc: 'Pez espada de mar abierto, trofeo del muelle.', sellPrice: 34 },
-  pez_hielo: { id: 'pez_hielo', name: 'Pez de Hielo', icon: '🐟', category: 'consumable', healHp: 26, feedHunger: 24, desc: 'Pez pálido que sólo pica en la banquisa.', sellPrice: 30 },
-  esturion: { id: 'esturion', name: 'Esturión Ancestral', icon: '🐋', category: 'consumable', healHp: 36, feedHunger: 32, desc: 'Esturión enorme de río y lago: pieza codiciada.', sellPrice: 80 },
-  pez_luna: { id: 'pez_luna', name: 'Pez Luna', icon: '🌕', category: 'consumable', healHp: 38, feedHunger: 32, desc: 'Pez luna gigante de mar abierto: la captura más rara.', sellPrice: 90 },
+  cana_reforzada: { id: 'cana_reforzada', name: 'Caña Reforzada', icon: '🪝', category: 'tool', weight: 5, desc: 'Caña de madera envuelta en fibra: −10% fallos y ×1.35 peces raros.', sellPrice: 22 },
+  cana_elfica: { id: 'cana_elfica', name: 'Caña de Fibra Élfica', icon: '🧵', category: 'tool', weight: 4, desc: 'Caña élfica: pesca a 2 casillas, −18% fallos, ×1.8 peces raros y 18% de pesca doble.', sellPrice: 60 },
+  cebo_lombriz: { id: 'cebo_lombriz', name: 'Cebo de Lombriz', icon: '🪱', category: 'material', weight: 1, desc: 'Cebo básico: −10% fallos y ×1.25 peces raros. Se consume en cada intento.', sellPrice: 1 },
+  cebo_elfico: { id: 'cebo_elfico', name: 'Cebo de Hierbas Élficas', icon: '🌿', category: 'material', weight: 1, desc: 'Cebo aromático: −15% fallos, ×1.5 peces raros y más perlas. Se consume en cada intento.', sellPrice: 3 },
+  sardina: { id: 'sardina', name: 'Sardina Plateada', icon: '🐟', category: 'consumable', weight: 2, healHp: 10, feedHunger: 12, desc: 'Pez chico y abundante de costa y mar abierto.', sellPrice: 3 },
+  trucha: { id: 'trucha', name: 'Trucha de Arroyo', icon: '🐠', category: 'consumable', weight: 3, healHp: 14, feedHunger: 16, desc: 'Trucha de aguas frías de río y lago.', sellPrice: 5 },
+  carpa: { id: 'carpa', name: 'Carpa de Lago', icon: '🎏', category: 'consumable', weight: 3, healHp: 13, feedHunger: 15, desc: 'Carpa gorda de lagos y ciénagas.', sellPrice: 4 },
+  bagre: { id: 'bagre', name: 'Bagre de Ciénaga', icon: '🐡', category: 'consumable', weight: 3, healHp: 12, feedHunger: 14, desc: 'Bagre bigotudo de aguas turbias.', sellPrice: 4 },
+  espinoso: { id: 'espinoso', name: 'Espinoso Polar', icon: '🐟', category: 'consumable', weight: 3, healHp: 11, feedHunger: 12, desc: 'Pececillo espinoso de la banquisa.', sellPrice: 4 },
+  bacalao: { id: 'bacalao', name: 'Bacalao del Norte', icon: '🐟', category: 'consumable', weight: 4, healHp: 18, feedHunger: 20, desc: 'Bacalao de mar frío y banquisa.', sellPrice: 9 },
+  anguila: { id: 'anguila', name: 'Anguila de Ciénaga', icon: '🐍', category: 'consumable', weight: 4, healHp: 16, feedHunger: 18, desc: 'Anguila resbaladiza de ciénaga y río.', sellPrice: 10 },
+  salmon: { id: 'salmon', name: 'Salmón Plateado', icon: '🐠', category: 'consumable', weight: 5, healHp: 20, feedHunger: 22, desc: 'Salmón que remonta ríos y costas frías.', sellPrice: 12 },
+  cazon: { id: 'cazon', name: 'Cazón Costero', icon: '🦈', category: 'consumable', weight: 5, healHp: 22, feedHunger: 22, desc: 'Pequeño tiburón costero; se vende bien.', sellPrice: 14 },
+  dorado: { id: 'dorado', name: 'Dorado del Río', icon: '🐠', category: 'consumable', weight: 7, healHp: 26, feedHunger: 26, desc: 'Pez dorado y peleador de río y lago.', sellPrice: 28 },
+  lucio: { id: 'lucio', name: 'Lucio Gigante', icon: '🐟', category: 'consumable', weight: 7, healHp: 26, feedHunger: 26, desc: 'Depredador de lagos y ciénagas.', sellPrice: 26 },
+  pez_espada: { id: 'pez_espada', name: 'Pez Espada', icon: '🐟', category: 'consumable', weight: 8, healHp: 28, feedHunger: 26, desc: 'Pez espada de mar abierto, trofeo del muelle.', sellPrice: 34 },
+  pez_hielo: { id: 'pez_hielo', name: 'Pez de Hielo', icon: '🐟', category: 'consumable', weight: 8, healHp: 26, feedHunger: 24, desc: 'Pez pálido que sólo pica en la banquisa.', sellPrice: 30 },
+  esturion: { id: 'esturion', name: 'Esturión Ancestral', icon: '🐋', category: 'consumable', weight: 12, healHp: 36, feedHunger: 32, desc: 'Esturión enorme de río y lago: pieza codiciada.', sellPrice: 80 },
+  pez_luna: { id: 'pez_luna', name: 'Pez Luna', icon: '🌕', category: 'consumable', weight: 14, healHp: 38, feedHunger: 32, desc: 'Pez luna gigante de mar abierto: la captura más rara.', sellPrice: 90 },
   /* Peces exclusivos de las lagunas y lagos con nombre (cada uno pica sólo en su lago) */
-  mojarra_plateada: { id: 'mojarra_plateada', name: 'Mojarra Plateada', icon: '🐟', category: 'consumable', healHp: 16, feedHunger: 18, desc: 'Mojarra chica y plateada de las lagunas de juncos. Pica todo el año en la Laguna del Juncal.', sellPrice: 6 },
-  trucha_arcoiris: { id: 'trucha_arcoiris', name: 'Trucha Arcoíris', icon: '🐠', category: 'consumable', healHp: 26, feedHunger: 26, desc: 'Trucha de lomo pintado de las lagunas de altura. Sólo pica en la Laguna del Cóndor.', sellPrice: 32 },
-  salmon_real: { id: 'salmon_real', name: 'Salmón Real', icon: '🐠', category: 'consumable', healHp: 28, feedHunger: 28, desc: 'Salmón grande de la taiga, de carne roja y firme. Sólo sube al Lago Negro.', sellPrice: 20 },
-  dorado_real: { id: 'dorado_real', name: 'Dorado Real', icon: '🐠', category: 'consumable', healHp: 32, feedHunger: 30, desc: 'El rey de las aguas dulces: un dorado enorme que sólo pica en el Lago del Dorado.', sellPrice: 42 },
-  pez_fantasma: { id: 'pez_fantasma', name: 'Pez Fantasma', icon: '👻', category: 'consumable', healHp: 40, feedHunger: 34, desc: 'Pez pálido y traslúcido que sólo aparece en el Lago Espejo de Lórien. Casi nadie lo vio dos veces.', sellPrice: 110 },
-  sardina_asada: { id: 'sardina_asada', name: 'Sardinas a la Brasa', icon: '🍽️', category: 'consumable', healHp: 24, feedHunger: 26, sellPrice: 6 },
-  trucha_asada: { id: 'trucha_asada', name: 'Trucha Asada', icon: '🍽️', category: 'consumable', healHp: 36, feedHunger: 40, sellPrice: 9 },
-  carpa_asada: { id: 'carpa_asada', name: 'Carpa al Horno', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 38, sellPrice: 8 },
-  bagre_asado: { id: 'bagre_asado', name: 'Bagre Asado', icon: '🍽️', category: 'consumable', healHp: 32, feedHunger: 36, sellPrice: 8 },
-  espinoso_asado: { id: 'espinoso_asado', name: 'Espinoso a la Plancha', icon: '🍽️', category: 'consumable', healHp: 28, feedHunger: 30, sellPrice: 7 },
-  bacalao_asado: { id: 'bacalao_asado', name: 'Bacalao Dorado', icon: '🍽️', category: 'consumable', healHp: 44, feedHunger: 46, sellPrice: 14 },
-  anguila_asada: { id: 'anguila_asada', name: 'Anguila a la Brasa', icon: '🍽️', category: 'consumable', healHp: 46, feedHunger: 44, sellPrice: 15 },
-  salmon_asado: { id: 'salmon_asado', name: 'Salmón al Horno', icon: '🍽️', category: 'consumable', healHp: 50, feedHunger: 48, sellPrice: 18 },
-  cazon_asado: { id: 'cazon_asado', name: 'Cazón a la Plancha', icon: '🍽️', category: 'consumable', healHp: 52, feedHunger: 48, sellPrice: 20 },
-  dorado_asado: { id: 'dorado_asado', name: 'Dorado a la Brasa', icon: '🍽️', category: 'consumable', healHp: 60, feedHunger: 55, sellPrice: 36 },
-  lucio_asado: { id: 'lucio_asado', name: 'Lucio Relleno', icon: '🍽️', category: 'consumable', healHp: 58, feedHunger: 55, sellPrice: 34 },
-  pez_espada_asado: { id: 'pez_espada_asado', name: 'Pez Espada Asado', icon: '🍽️', category: 'consumable', healHp: 62, feedHunger: 50, sellPrice: 42 },
-  pez_hielo_asado: { id: 'pez_hielo_asado', name: 'Pez de Hielo Asado', icon: '🍽️', category: 'consumable', healHp: 55, feedHunger: 50, sellPrice: 38 },
-  esturion_asado: { id: 'esturion_asado', name: 'Esturión Ancestral Asado', icon: '🍽️', category: 'consumable', healHp: 80, feedHunger: 70, sellPrice: 95 },
-  pez_luna_asado: { id: 'pez_luna_asado', name: 'Pez Luna Asado', icon: '🍽️', category: 'consumable', healHp: 85, feedHunger: 70, sellPrice: 105 },
-  mojarra_asada: { id: 'mojarra_asada', name: 'Mojarra a la Brasa', icon: '🍽️', category: 'consumable', healHp: 34, feedHunger: 36, sellPrice: 9, desc: 'Mojarra dorada a la brasa (+34 ❤️ +36 🍖)' },
-  trucha_arcoiris_asada: { id: 'trucha_arcoiris_asada', name: 'Trucha Arcoíris al Horno', icon: '🍽️', category: 'consumable', healHp: 58, feedHunger: 56, sellPrice: 42, desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)' },
-  salmon_real_asado: { id: 'salmon_real_asado', name: 'Salmón Real al Horno', icon: '🍽️', category: 'consumable', healHp: 62, feedHunger: 58, sellPrice: 30, desc: 'Salmón real horneado (+62 ❤️ +58 🍖)' },
-  dorado_real_asado: { id: 'dorado_real_asado', name: 'Dorado Real a la Brasa', icon: '🍽️', category: 'consumable', healHp: 70, feedHunger: 64, sellPrice: 56, desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)' },
-  pez_fantasma_asado: { id: 'pez_fantasma_asado', name: 'Pez Fantasma al Vapor', icon: '🍽️', category: 'consumable', healHp: 92, feedHunger: 80, sellPrice: 140, desc: 'Pez fantasma cocido al vapor (+92 ❤️ +80 🍖)' },
-  guiso_marinero: { id: 'guiso_marinero', name: 'Guiso Marinero de Puerto', icon: '🍲', category: 'consumable', healHp: 75, feedHunger: 70, sellPrice: 18, desc: 'Guiso espeso de pescado, hongos y juncos, receta de Tomás.' },
-  alga: { id: 'alga', name: 'Alga de Río', icon: '🌿', category: 'material', desc: 'Alga enredada en el anzuelo. Se vende por poco.', sellPrice: 1 },
-  botella_vieja: { id: 'botella_vieja', name: 'Botella Vieja', icon: '🍾', category: 'material', desc: 'Botella gastada que alguien tiró al agua.', sellPrice: 2 },
-  bota_vieja: { id: 'bota_vieja', name: 'Bota Vieja', icon: '🥾', category: 'material', desc: 'Una bota sin par, verde de musgo.', sellPrice: 1 },
-  lata_oxidada: { id: 'lata_oxidada', name: 'Lata Oxidada', icon: '🥫', category: 'material', desc: 'Lata herrumbrada del fondo del agua.', sellPrice: 1 },
-  anillo_perdido: { id: 'anillo_perdido', name: 'Anillo Perdido', icon: '💍', category: 'material', desc: 'Anillo de oro con iniciales gastadas: alguien lo perdió hace años.', sellPrice: 25 },
+  mojarra_plateada: { id: 'mojarra_plateada', name: 'Mojarra Plateada', icon: '🐟', category: 'consumable', weight: 2, healHp: 16, feedHunger: 18, desc: 'Mojarra chica y plateada de las lagunas de juncos. Pica todo el año en la Laguna del Juncal.', sellPrice: 6 },
+  trucha_arcoiris: { id: 'trucha_arcoiris', name: 'Trucha Arcoíris', icon: '🐠', category: 'consumable', weight: 4, healHp: 26, feedHunger: 26, desc: 'Trucha de lomo pintado de las lagunas de altura. Sólo pica en la Laguna del Cóndor.', sellPrice: 32 },
+  salmon_real: { id: 'salmon_real', name: 'Salmón Real', icon: '🐠', category: 'consumable', weight: 5, healHp: 28, feedHunger: 28, desc: 'Salmón grande de la taiga, de carne roja y firme. Sólo sube al Lago Negro.', sellPrice: 20 },
+  dorado_real: { id: 'dorado_real', name: 'Dorado Real', icon: '🐠', category: 'consumable', weight: 7, healHp: 32, feedHunger: 30, desc: 'El rey de las aguas dulces: un dorado enorme que sólo pica en el Lago del Dorado.', sellPrice: 42 },
+  pez_fantasma: { id: 'pez_fantasma', name: 'Pez Fantasma', icon: '👻', category: 'consumable', weight: 12, healHp: 40, feedHunger: 34, desc: 'Pez pálido y traslúcido que sólo aparece en el Lago Espejo de Lórien. Casi nadie lo vio dos veces.', sellPrice: 110 },
+  sardina_asada: { id: 'sardina_asada', name: 'Sardinas a la Brasa', icon: '🍽️', category: 'consumable', weight: 2, healHp: 24, feedHunger: 26, sellPrice: 6 },
+  trucha_asada: { id: 'trucha_asada', name: 'Trucha Asada', icon: '🍽️', category: 'consumable', weight: 3, healHp: 36, feedHunger: 40, sellPrice: 9 },
+  carpa_asada: { id: 'carpa_asada', name: 'Carpa al Horno', icon: '🍽️', category: 'consumable', weight: 3, healHp: 34, feedHunger: 38, sellPrice: 8 },
+  bagre_asado: { id: 'bagre_asado', name: 'Bagre Asado', icon: '🍽️', category: 'consumable', weight: 3, healHp: 32, feedHunger: 36, sellPrice: 8 },
+  espinoso_asado: { id: 'espinoso_asado', name: 'Espinoso a la Plancha', icon: '🍽️', category: 'consumable', weight: 3, healHp: 28, feedHunger: 30, sellPrice: 7 },
+  bacalao_asado: { id: 'bacalao_asado', name: 'Bacalao Dorado', icon: '🍽️', category: 'consumable', weight: 4, healHp: 44, feedHunger: 46, sellPrice: 14 },
+  anguila_asada: { id: 'anguila_asada', name: 'Anguila a la Brasa', icon: '🍽️', category: 'consumable', weight: 4, healHp: 46, feedHunger: 44, sellPrice: 15 },
+  salmon_asado: { id: 'salmon_asado', name: 'Salmón al Horno', icon: '🍽️', category: 'consumable', weight: 5, healHp: 50, feedHunger: 48, sellPrice: 18 },
+  cazon_asado: { id: 'cazon_asado', name: 'Cazón a la Plancha', icon: '🍽️', category: 'consumable', weight: 5, healHp: 52, feedHunger: 48, sellPrice: 20 },
+  dorado_asado: { id: 'dorado_asado', name: 'Dorado a la Brasa', icon: '🍽️', category: 'consumable', weight: 7, healHp: 60, feedHunger: 55, sellPrice: 36 },
+  lucio_asado: { id: 'lucio_asado', name: 'Lucio Relleno', icon: '🍽️', category: 'consumable', weight: 7, healHp: 58, feedHunger: 55, sellPrice: 34 },
+  pez_espada_asado: { id: 'pez_espada_asado', name: 'Pez Espada Asado', icon: '🍽️', category: 'consumable', weight: 8, healHp: 62, feedHunger: 50, sellPrice: 42 },
+  pez_hielo_asado: { id: 'pez_hielo_asado', name: 'Pez de Hielo Asado', icon: '🍽️', category: 'consumable', weight: 8, healHp: 55, feedHunger: 50, sellPrice: 38 },
+  esturion_asado: { id: 'esturion_asado', name: 'Esturión Ancestral Asado', icon: '🍽️', category: 'consumable', weight: 12, healHp: 80, feedHunger: 70, sellPrice: 95 },
+  pez_luna_asado: { id: 'pez_luna_asado', name: 'Pez Luna Asado', icon: '🍽️', category: 'consumable', weight: 14, healHp: 85, feedHunger: 70, sellPrice: 105 },
+  mojarra_asada: { id: 'mojarra_asada', name: 'Mojarra a la Brasa', icon: '🍽️', category: 'consumable', weight: 2, healHp: 34, feedHunger: 36, sellPrice: 9, desc: 'Mojarra dorada a la brasa (+34 ❤️ +36 🍖)' },
+  trucha_arcoiris_asada: { id: 'trucha_arcoiris_asada', name: 'Trucha Arcoíris al Horno', icon: '🍽️', category: 'consumable', weight: 4, healHp: 58, feedHunger: 56, sellPrice: 42, desc: 'Trucha arcoíris horneada (+58 ❤️ +56 🍖)' },
+  salmon_real_asado: { id: 'salmon_real_asado', name: 'Salmón Real al Horno', icon: '🍽️', category: 'consumable', weight: 5, healHp: 62, feedHunger: 58, sellPrice: 30, desc: 'Salmón real horneado (+62 ❤️ +58 🍖)' },
+  dorado_real_asado: { id: 'dorado_real_asado', name: 'Dorado Real a la Brasa', icon: '🍽️', category: 'consumable', weight: 7, healHp: 70, feedHunger: 64, sellPrice: 56, desc: 'Dorado real a la brasa (+70 ❤️ +64 🍖)' },
+  pez_fantasma_asado: { id: 'pez_fantasma_asado', name: 'Pez Fantasma al Vapor', icon: '🍽️', category: 'consumable', weight: 12, healHp: 92, feedHunger: 80, sellPrice: 140, desc: 'Pez fantasma cocido al vapor (+92 ❤️ +80 🍖)' },
+  guiso_marinero: { id: 'guiso_marinero', name: 'Guiso Marinero de Puerto', icon: '🍲', category: 'consumable', weight: 2, healHp: 75, feedHunger: 70, sellPrice: 18, desc: 'Guiso espeso de pescado, hongos y juncos, receta de Tomás.' },
+  alga: { id: 'alga', name: 'Alga de Río', icon: '🌿', category: 'material', weight: 1, desc: 'Alga enredada en el anzuelo. Se vende por poco.', sellPrice: 1 },
+  botella_vieja: { id: 'botella_vieja', name: 'Botella Vieja', icon: '🍾', category: 'material', weight: 2, desc: 'Botella gastada que alguien tiró al agua.', sellPrice: 2 },
+  bota_vieja: { id: 'bota_vieja', name: 'Bota Vieja', icon: '🥾', category: 'material', weight: 2, desc: 'Una bota sin par, verde de musgo.', sellPrice: 1 },
+  lata_oxidada: { id: 'lata_oxidada', name: 'Lata Oxidada', icon: '🥫', category: 'material', weight: 1, desc: 'Lata herrumbrada del fondo del agua.', sellPrice: 1 },
+  anillo_perdido: { id: 'anillo_perdido', name: 'Anillo Perdido', icon: '💍', category: 'material', weight: 1, desc: 'Anillo de oro con iniciales gastadas: alguien lo perdió hace años.', sellPrice: 25 },
   /* ---------- Monturas (v1): señuelos, piezas de montura y mejoras ---------- */
-  lazo_cuero: { id: 'lazo_cuero', name: 'Lazo de Cuero', icon: '🪢', category: 'material', desc: 'Señuelo trenzado con cuero curtido y fibra. Se usa sobre un caballo salvaje o una araña gigante agotados para domarlos (se gasta en el intento).', sellPrice: 14 },
-  cebo_grano: { id: 'cebo_grano', name: 'Cebo de Grano', icon: '🌾', category: 'material', desc: 'Puñado de bayas y juncos que atrae al camello errante. Se usa sobre un camello agotado para domarlo (se gasta en el intento).', sellPrice: 8 },
-  montura_cuero: { id: 'montura_cuero', name: 'Montura de Cuero', icon: '🐴', category: 'material', desc: 'Silla, cinchas y estribos de cuero. Hace falta para domar una criatura salvaje y para montarla.', sellPrice: 36 },
-  manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
-  herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
+  lazo_cuero: { id: 'lazo_cuero', name: 'Lazo de Cuero', icon: '🪢', category: 'material', weight: 2, desc: 'Señuelo trenzado con cuero curtido y fibra. Se usa sobre un caballo salvaje o una araña gigante agotados para domarlos (se gasta en el intento).', sellPrice: 14 },
+  cebo_grano: { id: 'cebo_grano', name: 'Cebo de Grano', icon: '🌾', category: 'material', weight: 1, desc: 'Puñado de bayas y juncos que atrae al camello errante. Se usa sobre un camello agotado para domarlo (se gasta en el intento).', sellPrice: 8 },
+  montura_cuero: { id: 'montura_cuero', name: 'Montura de Cuero', icon: '🐴', category: 'material', weight: 15, desc: 'Silla, cinchas y estribos de cuero. Hace falta para domar una criatura salvaje y para montarla.', sellPrice: 36 },
+  manta_montar: { id: 'manta_montar', name: 'Manta de Montar', icon: '🧣', category: 'material', weight: 8, desc: 'Manta tejida para el lomo de la montura: +4% de velocidad al colocarla (uso único).', sellPrice: 30 },
+  herraduras: { id: 'herraduras', name: 'Herraduras de Hierro', icon: '🧲', category: 'material', weight: 12, desc: 'Cuatro herraduras forjadas a mano: +8% de velocidad al colocarlas (uso único).', sellPrice: 28 },
   /* ---------- Crías (isla, fase 6): caen de los animales salvajes monturables ---------- */
-  cria_caballo: { id: 'cria_caballo', name: 'Cría de Caballo', icon: '🐣', category: 'material', desc: 'Potrillo recién nacido, hijo de un caballo salvaje. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura.', sellPrice: 12 },
-  cria_camello: { id: 'cria_camello', name: 'Cría de Camello', icon: '🐣', category: 'material', desc: 'Cría de camello errante. Llevala a tu isla y ponela en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 12 },
-  cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
-  cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
-  cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
-  cria_oso_cumbres: { id: 'cria_oso_cumbres', name: 'Cría de Oso de las Cumbres', icon: '🐻', category: 'material', desc: 'Osezno del Cubil de las Cumbres de Pico de Hierro. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.60 en tierra firme y ×1.80 en la montaña).', sellPrice: 28 },
-  cria_cabra_montesa: { id: 'cria_cabra_montesa', name: 'Cría de Cabra montesa', icon: '🐐', category: 'material', desc: 'Cabrita del Risco de la Cabra, en la roca alta al norte de Forja Alta. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura (×1.50 en tierra firme y ×1.90 en la montaña, y trepa la roca alta sin Cuerda ni Crampones).', sellPrice: 26 },
-  cria_ciervo_blanco: { id: 'cria_ciervo_blanco', name: 'Cría de Ciervo blanco', icon: '🦌', category: 'material', desc: 'Cervatillo del Claro del Ciervo Blanco, escondido en lo más profundo del bosque de Lórien. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.70 en tierra firme y ×1.95 en el bosque).', sellPrice: 30 },
+  cria_caballo: { id: 'cria_caballo', name: 'Cría de Caballo', icon: '🐣', category: 'material', weight: 20, desc: 'Potrillo recién nacido, hijo de un caballo salvaje. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura.', sellPrice: 12 },
+  cria_camello: { id: 'cria_camello', name: 'Cría de Camello', icon: '🐣', category: 'material', weight: 22, desc: 'Cría de camello errante. Llevala a tu isla y ponela en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 12 },
+  cria_arana: { id: 'cria_arana', name: 'Cría de Araña', icon: '🐣', category: 'material', weight: 18, desc: 'Arañita gigante recién salida del nido. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura.', sellPrice: 14 },
+  cria_cuellilargo: { id: 'cria_cuellilargo', name: 'Cría de Cuellilargo', icon: '🥚', category: 'material', weight: 25, desc: 'Huevo de cuellilargo del lago, todavía tibio. Llevalo a tu isla y ponelo en la laguna desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura acuática.', sellPrice: 16 },
+  cria_lobo_negro: { id: 'cria_lobo_negro', name: 'Cría de Lobo Negro', icon: '🐺', category: 'material', weight: 22, desc: 'Cachorro de lobo negro del claro escondido de la taiga. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (la más rápida en tierra).', sellPrice: 22 },
+  cria_oso_cumbres: { id: 'cria_oso_cumbres', name: 'Cría de Oso de las Cumbres', icon: '🐻', category: 'material', weight: 30, desc: 'Osezno del Cubil de las Cumbres de Pico de Hierro. Llevalo a tu isla y ponelo en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.60 en tierra firme y ×1.80 en la montaña).', sellPrice: 28 },
+  cria_cabra_montesa: { id: 'cria_cabra_montesa', name: 'Cría de Cabra montesa', icon: '🐐', category: 'material', weight: 18, desc: 'Cabrita del Risco de la Cabra, en la roca alta al norte de Forja Alta. Llevala a tu isla y ponela en el criadero desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulta se ensilla como montura (×1.50 en tierra firme y ×1.90 en la montaña, y trepa la roca alta sin Cuerda ni Crampones).', sellPrice: 26 },
+  cria_ciervo_blanco: { id: 'cria_ciervo_blanco', name: 'Cría de Ciervo blanco', icon: '🦌', category: 'material', weight: 24, desc: 'Cervatillo del Claro del Ciervo Blanco, escondido en lo más profundo del bosque de Lórien. Llevalo a tu isla y ponelo en el corral de pasto desde 🐎 Monturas: crece con los días de juego (cría → joven → adulta) y de adulto se ensilla como montura (×1.70 en tierra firme y ×1.95 en el bosque).', sellPrice: 30 },
   /* ---------- Base propia (Fase 1): kit de campamento y piedra de retorno ---------- */
-  kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
-  piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
+  kit_campamento: { id: 'kit_campamento', name: 'Kit de Campamento', icon: '🏕️', category: 'material', weight: 15, useAction: 'build_base', desc: 'Lona, postes, madera y herrajes para armar tu campamento en el campo: carpa, fogata y baúl. Usalo en un lugar libre fuera de los pueblos (con ✋ o desde Personaje → 🏕️ Campamento).', sellPrice: 30 },
+  piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de Retorno', icon: '🧿', category: 'material', weight: 10, useAction: 'return_stone', desc: 'Piedra rúnica atada a tu fogata: te lleva de un golpe a tu isla (si ya la visitaste) o al campamento, desde cualquier lugar (gasta 1 carga). Tiene 3 cargas; se recarga sola 1 cada 6 h de juego y se llena tocando la fogata de la isla o del campamento.', sellPrice: 40 },
 };
 
 export const CRAFT_RECIPES = [
@@ -683,7 +683,7 @@ export const CRAFT_RECIPES = [
     craftCat: 'smithing',
     repeatable: false,
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (30 💰)',
-    desc: 'Armadura pesada de tanque (+7 🛡️, pesa 5 ⚖️)',
+    desc: 'Armadura pesada de tanque (+7 🛡️, pesa 50 ⚖️)',
     cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 2, tela_algodon: 2 }
   },
   {
@@ -694,7 +694,7 @@ export const CRAFT_RECIPES = [
     craftCat: 'smithing',
     repeatable: false,
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (20 💰)',
-    desc: 'Yelmo de acero enano (+4 🛡️, pesa 2 ⚖️)',
+    desc: 'Yelmo de acero enano (+4 🛡️, pesa 20 ⚖️)',
     cost: { acero_enano: 1, cuero_curtido: 1, tela_algodon: 1 }
   },
   {
@@ -705,7 +705,7 @@ export const CRAFT_RECIPES = [
     craftCat: 'smithing',
     repeatable: false,
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (22 💰)',
-    desc: 'Grebas de placas (+3 🛡️, pesan 3 ⚖️)',
+    desc: 'Grebas de placas (+3 🛡️, pesan 30 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1, tela_algodon: 1 }
   },
   {
@@ -716,7 +716,7 @@ export const CRAFT_RECIPES = [
     craftCat: 'smithing',
     repeatable: false,
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (20 💰)',
-    desc: 'Escudo de placas de acero enano (+3 🛡️, pesa 5 ⚖️)',
+    desc: 'Escudo de placas de acero enano (+3 🛡️, pesa 50 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1 }
   }
 ,
@@ -1136,6 +1136,108 @@ export function removeItem(container, itemId, qty = 1) {
   return true;
 }
 
+/* ---------- Capacidad y peso de carga (estilo Tibia) ----------
+   Cada ítem pesa (ITEMS[id].weight, en ⚖️). La mochila tiene un tope de carga que sube
+   con el nivel y depende de la apariencia: el Tanque es el que más carga (como el
+   caballero de Tibia), el Mago el que menos. Pasarse NO deja recoger, comprar, fabricar
+   ni retirar más ítems; la carga no frena el paso (eso lo hace solo la armadura pesada,
+   con `armorSlow`). El oro no pesa. */
+export const CARRY_BASE = 220;
+export const CARRY_PER_LEVEL = 4;
+export const CARRY_APPEARANCE_BONUS = Object.freeze({
+  base: 0,
+  archer: 30,
+  tank: 90,
+  druid: -15,
+  mage: -35
+});
+export function getItemWeight(itemId) {
+  const def = ITEMS[itemId];
+  if (!def) return 0;
+  const w = Number(def.weight);
+  return Number.isFinite(w) && w > 0 ? w : 0;
+}
+export function getCarryCapacity(player) {
+  const level = Math.max(1, Math.floor(Number(player && player.level) || 1));
+  const ap = player && player.appearance;
+  const bonus = ap !== undefined && CARRY_APPEARANCE_BONUS[ap] !== undefined ? CARRY_APPEARANCE_BONUS[ap] : 0;
+  return Math.max(60, CARRY_BASE + (level - 1) * CARRY_PER_LEVEL + bonus);
+}
+/** Peso que llevás encima: todo lo de la mochila más lo equipado que no esté en ella. */
+export function getCarryWeight(inv) {
+  if (!inv) return 0;
+  ensureInventorySlots(inv);
+  let total = 0;
+  for (const [id, qty] of Object.entries(inv.bag || {})) {
+    if (qty > 0) total += getItemWeight(id) * qty;
+  }
+  for (const key of ['equippedTool', 'equippedWeapon', 'equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots', 'equippedShield']) {
+    const id = inv[key];
+    if (id && !(inv.bag && inv.bag[id] > 0)) total += getItemWeight(id);
+  }
+  return total;
+}
+export function getCarryRoom(inv, player) {
+  return Math.max(0, getCarryCapacity(player) - getCarryWeight(inv));
+}
+export function canCarryWeight(inv, player, addWeight) {
+  const extra = Math.max(0, Number(addWeight) || 0);
+  if (extra <= 0) return true;
+  return getCarryWeight(inv) + extra <= getCarryCapacity(player);
+}
+export function carryLoadText(inv, player) {
+  return `${getCarryWeight(inv)}/${getCarryCapacity(player)} ⚖️`;
+}
+export function carryFullMsg(inv, player, addWeight = 0, itemId = null) {
+  const cur = getCarryWeight(inv);
+  const cap = getCarryCapacity(player);
+  const def = itemId ? ITEMS[itemId] : null;
+  const what = def
+    ? `${def.icon} ${def.name} pesa ${getItemWeight(itemId)} ⚖️`
+    : (addWeight > 0 ? `pesa ${addWeight} ⚖️` : '');
+  return `🎒 No podés cargar más: llevás ${cur}/${cap} ⚖️${what ? ` y ${what}` : ''}. Vendé, guardá en el baúl o dejá algo en el Depósito.`;
+}
+/** Peso mínimo que da una casilla de recolección (para avisar antes de gastar el nodo). */
+function gatherNeedWeight(feature, hasAxe) {
+  if (TREE_FEATURES.has(feature)) return hasAxe ? 5 : 1;
+  switch (feature) {
+    case 'twig': return 1;
+    case 'pebble': return 4;
+    case 'rock': return 8;
+    case 'quarry_rock': return 12;
+    case 'high_mine': return 13;
+    case 'iron_vein': return 5;
+    case 'mine_shaft': return 10;
+    case 'spice_bush':
+    case 'berryBush':
+    case 'mushroom':
+    case 'reeds': return 1;
+    case 'cotton':
+    case 'flax': return 2;
+    default: return 0;
+  }
+}
+/** Ítem principal que da cada casilla de recolección (para nombrarlo en el aviso de mochila llena). */
+function gatherMainItemId(feature, hasAxe) {
+  if (TREE_FEATURES.has(feature)) return hasAxe ? 'madera' : 'ramita';
+  switch (feature) {
+    case 'twig': return 'ramita';
+    case 'pebble':
+    case 'rock':
+    case 'quarry_rock': return 'piedra';
+    case 'high_mine': return 'hierro_enano';
+    case 'iron_vein':
+    case 'mine_shaft': return 'mineral_hierro';
+    case 'spice_bush': return 'especias_qadim';
+    case 'berryBush': return 'bayas';
+    case 'mushroom': return 'hongo';
+    case 'reeds': return 'junco';
+    case 'cotton': return 'algodon';
+    case 'flax': return 'lino';
+    default: return null;
+  }
+}
+
 export function getNodeState(inv, worldState, tile, totalMinutes = 0) {
   const isFishingSpot = isFishingWaterTile(tile);
   if (!tile || (!GATHERABLE_FEATURES.has(tile.feature) && !isFishingSpot)) {
@@ -1219,6 +1321,12 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     return { ok: false, needRod: true, msg: 'Para pescar necesitás una caña 🎣 (⚒️ Crafteo o Pescador Tomás, en el muelle de Puerto Alba)' };
   }
 
+  // Capacidad de carga: si no entra lo que vas a sacar, no se gasta el nodo.
+  const needWeight = isWater ? 2 : gatherNeedWeight(f, hasAxe);
+  if (needWeight > 0 && !canCarryWeight(inv, player, needWeight)) {
+    return { ok: false, overweight: true, msg: carryFullMsg(inv, player, needWeight, isWater ? null : gatherMainItemId(f, hasAxe)) };
+  }
+
   const nextUses = Math.max(0, node.usesLeft - 1);
   const chopped = TREE_FEATURES.has(f) && hasAxe && nextUses === 0;
   if (worldState && worldState.nodes) {
@@ -1257,6 +1365,17 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     if (roll.outcome === 'fish') {
       const def = ITEMS[roll.itemId] || { name: roll.itemId, icon: '🐟' };
       const rar = FISHING_RARITIES[roll.rarity] || FISHING_RARITIES.comun;
+      const fishWeight = getItemWeight(roll.itemId) * roll.qty;
+      if (!canCarryWeight(inv, player, fishWeight)) {
+        if (player) grantTradeXp(player, 'fishing', 1);
+        return {
+          ...base,
+          outcome: 'nothing',
+          color: '#94a3b8',
+          floatTxt: 'Se zafó (mochila llena)',
+          msg: `🎣 Picó algo grande pero no te entra en la mochila (${getCarryWeight(inv)}/${getCarryCapacity(player)} ⚖️) · ${rodTxt}${usesTxt}`
+        };
+      }
       addItem(inv.bag, roll.itemId, roll.qty);
       let perlaTxt = '';
       if (roll.perla) {
@@ -1508,7 +1627,7 @@ export function consumeItem(inv, player, itemId) {
   return { ok: true, msg: `Usaste ${def.icon} ${def.name} (${healTxt}${feedTxt}${manaTxt})` };
 }
 
-export function buyFromNpc(inv, itemId, cost) {
+export function buyFromNpc(inv, itemId, cost, player = null) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
   if (itemId === 'espada_hierro' && (inv.equippedWeapon === 'espada_hierro' || getItemCount(inv.bag, 'espada_hierro') > 0)) {
@@ -1525,6 +1644,9 @@ export function buyFromNpc(inv, itemId, cost) {
   }
   if (inv.gold < cost) {
     return { ok: false, msg: `Te faltan ${cost - inv.gold} de oro` };
+  }
+  if (!canCarryWeight(inv, player, getItemWeight(itemId))) {
+    return { ok: false, overweight: true, msg: carryFullMsg(inv, player, getItemWeight(itemId), itemId) };
   }
   inv.gold -= cost;
   addItem(inv.bag, itemId, 1);
@@ -1568,19 +1690,31 @@ export function depositAllToDepot(inv) {
   return { ok: true, count, msg: `Guardaste ${count} materiales en tu Depósito` };
 }
 
-export function withdrawAllFromDepot(inv) {
+export function withdrawAllFromDepot(inv, player = null) {
   let count = 0;
+  let left = 0;
   for (const [id, qty] of Object.entries(inv.depot)) {
-    if (qty > 0) {
-      addItem(inv.bag, id, qty);
-      delete inv.depot[id];
-      count += qty;
+    if (qty <= 0) continue;
+    const w = getItemWeight(id);
+    let take = qty;
+    if (w > 0) take = Math.min(qty, Math.floor(getCarryRoom(inv, player) / w));
+    if (take <= 0) {
+      left += qty;
+      continue;
     }
+    addItem(inv.bag, id, take);
+    if (take >= qty) delete inv.depot[id];
+    else {
+      inv.depot[id] = qty - take;
+      left += qty - take;
+    }
+    count += take;
   }
   if (count === 0) {
-    return { ok: false, count: 0, msg: 'Tu Depósito está vacío' };
+    return { ok: false, count: 0, msg: left > 0 ? carryFullMsg(inv, player) : 'Tu Depósito está vacío' };
   }
-  return { ok: true, count, msg: `Retiraste ${count} materiales del Depósito` };
+  const leftTxt = left > 0 ? ` · la mochila se llenó: quedaron ${left} en el Depósito (${carryLoadText(inv, player)})` : '';
+  return { ok: true, count, msg: `Retiraste ${count} materiales del Depósito${leftTxt}` };
 }
 
 export function getSellPreview(inv, filterIds) {
@@ -1634,6 +1768,15 @@ export function craftRecipe(inv, recipeId, player = null, opts = null) {
       const mat = ITEMS[matId];
       return { ok: false, msg: `Te faltan materiales (${qty} ${mat ? mat.icon + ' ' + mat.name : matId})` };
     }
+  }
+
+  // Capacidad: se mira el peso NETO (lo que pesa el resultado menos lo que sale de la mochila).
+  const outputIdCheck = recipe.outputId || recipeId;
+  let costWeight = 0;
+  for (const [matId, qty] of Object.entries(recipe.cost)) costWeight += getItemWeight(matId) * qty;
+  const netWeight = getItemWeight(outputIdCheck) * (recipe.outputQty || 1) - costWeight;
+  if (netWeight > 0 && !canCarryWeight(inv, player, netWeight)) {
+    return { ok: false, overweight: true, msg: carryFullMsg(inv, player, netWeight, outputIdCheck) };
   }
 
   for (const [matId, qty] of Object.entries(recipe.cost)) {
@@ -1742,8 +1885,9 @@ export function getRangedPowerBonus(inv) {
   return total;
 }
 
-/* Peso de la armadura pesada: cada punto resta 1% a la cadencia de paso (tope 15%).
-   El set completo de placas pesa 15 (coraza 5, yelmo 2, grebas 3, escudo 5). */
+/* Peso de la armadura pesada: cada punto de `armorSlow` resta 1% a la cadencia de paso
+   (tope 15%). El set completo de placas suma 15 (coraza 5, yelmo 2, grebas 3, escudo 5).
+   El peso de carga de cada ítem va aparte en `weight` (ver getCarryWeight). */
 export const ARMOR_WEIGHT_STEP_SLOW = 0.01;
 export const ARMOR_WEIGHT_MAX_SLOW = 0.15;
 export function getArmorWeight(inv) {
@@ -1752,7 +1896,7 @@ export function getArmorWeight(inv) {
   let total = 0;
   for (const key of ['equippedHead', 'equippedArmor', 'equippedLegs', 'equippedBoots', 'equippedShield']) {
     const id = inv[key];
-    if (id && ITEMS[id]?.weight) total += ITEMS[id].weight;
+    if (id && ITEMS[id]?.armorSlow) total += ITEMS[id].armorSlow;
   }
   return total;
 }

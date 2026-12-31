@@ -191,7 +191,7 @@
               <option value="archer">Arquero</option>
               <option value="tank">Tanque</option>
             </select>
-            <small id="appearanceHint">Solo cambia lo visual; el arma sigue definiendo tus ataques.</small>
+            <small id="appearanceHint">Cambia el aspecto y la capacidad de carga (⚖️): el Tanque es el que más lleva y el Mago el que menos. El arma sigue definiendo tus ataques.</small>
           </div>
           <button class="btn transfer-open-btn" id="btnTransferChar" title="Exportar o importar tu personaje entre tótems">💾 Exportar / Importar partida</button>
           <button class="btn transfer-open-btn base-open-btn" id="btnBaseChar" title="Tu campamento: carpa, baúl y piedra de retorno">🏕️ Campamento y piedra de retorno</button>
@@ -222,6 +222,14 @@
             <button class="subtab-btn" data-subtab="subBagCraft">🔨 Crafteo</button>
           </div>
           <div class="subtab-pane active" id="subBagGrid">
+            <div class="carry-load" id="bagLoad">
+              <div class="carry-load-head">
+                <span>⚖️ Carga</span>
+                <span id="bagLoadText">0 / 220 ⚖️</span>
+              </div>
+              <div class="carry-load-bg"><div class="carry-load-fill" id="bagLoadFill" style="width:0%;"></div></div>
+              <small class="carry-load-hint" id="bagLoadHint">Cada ítem pesa. Si te pasás del tope no podés recoger, comprar ni retirar más.</small>
+            </div>
             <div class="equip-line">Tocá un ítem para usarlo, equiparlo o ver su detalle.</div>
             <div id="invGrid" class="inv-grid-classic"></div>
             <button class="btn transfer-open-btn mount-open-btn" id="btnMountBag" title="Tus monturas: llamar, montar, desmontar o guardar">🐎 Monturas</button>
@@ -422,6 +430,7 @@
         </section>
         <section class="storage-panel" data-storage-panel="bag" aria-label="Mochila">
           <div class="storage-panel-title" id="storageBagTitle">🎒 Mochila</div>
+          <div class="carry-load-mini" id="storageBagLoad">⚖️ 0 / 220</div>
           <div class="storage-grid" id="storageBagGrid"></div>
         </section>
       </div>

@@ -2680,3 +2680,56 @@ html, body {
 .mount-item.hint-item .mount-btns .btn { width: 100%; }
 /* La respuesta de Ramón con las cuatro pistas va una por línea, como se la contó. */
 .npc-feedback { white-space: pre-line; }
+
+/* ---------- Capacidad y peso de carga (mochila) ---------- */
+.carry-load {
+  margin: 6px 0 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0f172a;
+}
+.carry-load-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-bottom: 4px;
+}
+.carry-load-bg {
+  width: 100%;
+  height: 9px;
+  background: #1e293b;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.carry-load-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #22c55e, #84cc16);
+  transition: width 0.2s;
+}
+.carry-load.near .carry-load-fill { background: linear-gradient(90deg, #eab308, #f97316); }
+.carry-load.full .carry-load-fill { background: linear-gradient(90deg, #f97316, #ef4444); }
+.carry-load.full { border-color: #ef4444; }
+.carry-load.near { border-color: #eab308; }
+.carry-load-hint { display: block; margin-top: 4px; font-size: 10px; color: var(--muted); line-height: 1.25; }
+.carry-load-mini {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.carry-load-mini.near { color: #fde047; border-color: #eab308; }
+.carry-load-mini.full { color: #fca5a5; border-color: #ef4444; }

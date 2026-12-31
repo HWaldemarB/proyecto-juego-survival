@@ -1,4 +1,4 @@
-import { ITEMS, addItem, getItemCount } from './inventory.js';
+import { ITEMS, addItem, getItemCount, getItemWeight, canCarryWeight, carryFullMsg } from './inventory.js';
 
 /**
  * Ciclo económico mínimo por asentamiento (v0.29).
@@ -216,7 +216,7 @@ export function sellResourcesToSettlement(inv, filterIds, settlement, repMult = 
   return { ok: true, totalGold, count, msg: `Vendiste ${count} objetos (+${totalGold} 💰) al pueblo` };
 }
 
-export function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey) {
+export function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKey, player = null) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
 
@@ -236,6 +236,9 @@ export function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKe
   }
   if (inv.gold < baseCost) {
     return { ok: false, msg: `Te faltan ${baseCost - inv.gold} de oro` };
+  }
+  if (!canCarryWeight(inv, player, getItemWeight(itemId))) {
+    return { ok: false, overweight: true, msg: carryFullMsg(inv, player, getItemWeight(itemId), itemId) };
   }
 
   inv.gold -= baseCost;

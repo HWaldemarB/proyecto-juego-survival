@@ -189,7 +189,7 @@ import {
   GATHERABLE_FEATURES,
   ITEMS,
   addItem,
-  buyFromNpc,
+  buyFromNpc as buyFromNpcRaw,
   craftRecipe,
   getItemCount,
   getPlayerDefense,
@@ -209,7 +209,14 @@ import {
   isFishingWaterTile,
   getRecipeCategory,
   getArmorWeight,
-  getArmorWeightSlow
+  getArmorWeightSlow,
+  getItemWeight,
+  getCarryCapacity,
+  getCarryWeight,
+  getCarryRoom,
+  canCarryWeight,
+  carryLoadText,
+  carryFullMsg
 } from './inventory.js';
 import { FISHING_RODS, FISHING_WATER_PHRASES, getFishingRodId, getFishingWaterType } from './fishing.js';
 
@@ -791,7 +798,11 @@ function adjustFactionRep(factionId, delta) {
 function buyShopWithRep(itemId, baseCost, settlement, stockKey) {
   const { rank } = getRepInfoForSettlement(settlement);
   const adjCost = Math.max(1, Math.round(baseCost * rank.buyMult));
-  return buyFromSettlementShop(state.inventory, itemId, adjCost, settlement, stockKey);
+  return buyFromSettlementShop(state.inventory, itemId, adjCost, settlement, stockKey, state.player);
+}
+/* Compra en mostrador: siempre con la capacidad de carga del jugador. */
+function buyFromNpc(inv, itemId, cost) {
+  return buyFromNpcRaw(inv, itemId, cost, state.player);
 }
 
 function sellShopWithRep(filterIds, settlement) {
@@ -2109,13 +2120,36 @@ function renderInventoryUI() {
   const poisonDefDown = getPoisonDefensePenalty(state.player);
   const defVal = getPlayerDefense(inv) + getShieldDefenseBonus(state.player, inv) + getStanceDefenseBonus(state.player, inv) - poisonDefDown;
   const templeName = state.player.respawnPoint ? state.player.respawnPoint.townName : 'Sin vincular';
-  const armorWeight = getArmorWeight(inv);
   const weightSlowPct = Math.round((getArmorWeightSlow(inv) + getPoisonStepSlow(state.player)) * 100);
-  const weightTxt = armorWeight > 0 ? ` · Peso: ${armorWeight} ⚖️ (-${weightSlowPct}% paso)` : '';
+  const carryW = getCarryWeight(inv);
+  const carryCap = getCarryCapacity(state.player);
+  const weightTxt = ` · Carga: ${carryW}/${carryCap} ⚖️${weightSlowPct > 0 ? ` · Armadura: -${weightSlowPct}% paso` : ''}`;
   const poisonTxt = getActivePoison(state.player) ? ` · 🧪 ${poisonStatusText(state.player)}` : '';
   const wpnPoison = getActiveWeaponPoison(state.player);
   const wpnPoisonTxt = wpnPoison ? ` · 🧴 Arma envenenada (${Math.ceil(wpnPoison.remainingMs / 1000)} s)` : '';
   if (equipEl) equipEl.textContent = `Ataque: ${atkDmg} ⚔️ · Defensa: ${defVal} 🛡️ (-${Math.round(getDefenseMitigation(defVal) * 100)}% daño)${weightTxt}${poisonTxt}${wpnPoisonTxt} · ⛪ ${templeName}`;
+
+  // Barra de carga de la mochila (capacidad tipo Tibia).
+  const bagLoadEl = document.getElementById('bagLoad');
+  if (bagLoadEl) {
+    const loadRatio = carryW / Math.max(1, carryCap);
+    const loadPct = Math.min(100, Math.round(loadRatio * 100));
+    const loadFull = carryW >= carryCap;
+    bagLoadEl.classList.toggle('near', !loadFull && loadRatio >= 0.8);
+    bagLoadEl.classList.toggle('full', loadFull);
+    const loadTextEl = document.getElementById('bagLoadText');
+    if (loadTextEl) loadTextEl.textContent = `${carryW} / ${carryCap} ⚖️`;
+    const loadFillEl = document.getElementById('bagLoadFill');
+    if (loadFillEl) loadFillEl.style.width = `${loadPct}%`;
+    const loadHintEl = document.getElementById('bagLoadHint');
+    if (loadHintEl) {
+      loadHintEl.textContent = loadFull
+        ? '🎒 Mochila llena: no podés recoger, comprar ni retirar más hasta vender o guardar algo.'
+        : loadRatio >= 0.8
+          ? 'Estás cerca del tope de carga: vendé o guardá algo en el baúl o el Depósito.'
+          : 'Cada ítem pesa. Si te pasás del tope no podés recoger, comprar ni retirar más.';
+    }
+  }
 
   const renderBarCard = (icon, name, lvl, xp, fillColor) => {
     const need = getSkillXpToNext(lvl);
@@ -2207,7 +2241,7 @@ function renderInventoryUI() {
               : def.useAction === 'return_stone'
                 ? 'Volver al campamento (gasta 1 carga)'
                 : `${def.name}${def.healHp ? ` (+${def.healHp} ❤️)` : ''}`;
-            return `<button class="inv-slot usable" data-use-item="${id}" title="${useTitle}">
+            return `<button class="inv-slot usable" data-use-item="${id}" title="${useTitle} · ⚖️ ${getItemWeight(id)}">
               <span class="inv-slot-qty">${qty}</span>
               <span class="inv-slot-icon">${def.icon}</span>
               <span class="inv-slot-name">${def.name}</span>
@@ -2215,14 +2249,14 @@ function renderInventoryUI() {
           }
           if (def.category === 'weapon' || def.category === 'tool' || def.category === 'armor') {
             const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id || inv.equippedHead === id || inv.equippedLegs === id || inv.equippedBoots === id || inv.equippedShield === id;
-            return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'}">
+            return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'} · ⚖️ ${getItemWeight(id)}">
               ${isEq ? '<span class="inv-slot-eq">✓</span>' : ''}
               <span class="inv-slot-qty">${qty}</span>
               <span class="inv-slot-icon">${def.icon}</span>
               <span class="inv-slot-name">${def.name}</span>
             </button>`;
           }
-          return `<button class="inv-slot" data-inspect-item="${id}" title="${def.name} ×${qty}">
+          return `<button class="inv-slot" data-inspect-item="${id}" title="${def.name} ×${qty} · ⚖️ ${getItemWeight(id)}">
             <span class="inv-slot-qty">${qty}</span>
             <span class="inv-slot-icon">${def.icon}</span>
             <span class="inv-slot-name">${def.name}</span>
@@ -2589,7 +2623,7 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: '🗄️ Abrir mi Depósito (cofre y mochila)', run: () => { openStorageModal('depot'); return { ok: true, closeModal: true }; } },
       { label: '📥 Guardar materiales en Depósito', run: () => depositAllToDepot(state.inventory) },
-      { label: '📤 Retirar todo del Depósito', run: () => withdrawAllFromDepot(state.inventory) }
+      { label: '📤 Retirar todo del Depósito', run: () => withdrawAllFromDepot(state.inventory, state.player) }
     ];
     const depotEntries = Object.entries(state.inventory.depot).filter(([, q]) => q > 0);
     depotEl.classList.remove('hidden');
@@ -3026,8 +3060,8 @@ function openNpcModal(npc, feedback = null) {
   } else if (npc.id === 'npc_elf_innkeeper') {
     descEl.textContent = `¡Bienvenido a la Posada de la Copa! Hidromiel, pan élfico y reposo bajo las hojas.${ecoLine}`;
     actions = [
-      { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan') },
-      { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — 11 💰${stockTag('nectar_elfico')}`, run: () => buyFromSettlementShop(state.inventory, 'nectar_elfico', 11, settlement, 'nectar_elfico') },
+      { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan', state.player) },
+      { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — 11 💰${stockTag('nectar_elfico')}`, run: () => buyFromSettlementShop(state.inventory, 'nectar_elfico', 11, settlement, 'nectar_elfico', state.player) },
       {
         label: '🛏️ Descansar en la posada (100% ❤️⚡✨) — 5 💰',
         run: () => {
@@ -3069,8 +3103,8 @@ function openNpcModal(npc, feedback = null) {
       ? `💰 Vender lote (${prev.parts.join(', ')}) → +${prev.totalGold} 💰${bonusTxt}`
       : '💰 Vender recursos variados (sin stock)';
     actions = [
-      { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan') },
-      { label: `🧪 Comprar Poción de Vida (+40 ❤️) — 10 💰${stockTag('pocion_vida')}`, run: () => buyFromSettlementShop(state.inventory, 'pocion_vida', 10, settlement, 'pocion_vida') },
+      { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan', state.player) },
+      { label: `🧪 Comprar Poción de Vida (+40 ❤️) — 10 💰${stockTag('pocion_vida')}`, run: () => buyFromSettlementShop(state.inventory, 'pocion_vida', 10, settlement, 'pocion_vida', state.player) },
       { label: `🛡️ Comprar Escudo de Madera (+1 🛡️) — ${priceTag(16)} 💰${stockTag('escudo_madera')}`, run: () => buyShopWithRep('escudo_madera', 16, settlement, 'escudo_madera') },
       { label: sellLabel, run: () => sellShopWithRep(mIds, settlement) }
     ];
@@ -4821,7 +4855,8 @@ function storageContainerData() {
 function storageTileHtml(side, id, q) {
   const def = ITEMS[id] || { icon: '📦', name: id };
   const name = def.name || id;
-  return `<button type="button" class="storage-tile" data-storage-side="${side}" data-storage-item="${id}" title="${name} ×${q} · tocá para pasarlo al otro lado; mantené y arrastrá hasta el otro panel">
+  const wTxt = getItemWeight(id) > 0 ? ` · ⚖️ ${getItemWeight(id)}` : '';
+  return `<button type="button" class="storage-tile" data-storage-side="${side}" data-storage-item="${id}" title="${name} ×${q}${wTxt} · tocá para pasarlo al otro lado; mantené y arrastrá hasta el otro panel">
     <span class="storage-tile-icon">${def.icon || '📦'}</span>
     <span class="storage-tile-qty">${q}</span>
     <span class="storage-tile-name">${name}</span>
@@ -4878,6 +4913,16 @@ function renderStorageModal() {
   bGrid.innerHTML = bagEntries.length
     ? bagEntries.map(([id, q]) => storageTileHtml('bag', id, q)).join('')
     : '<div class="storage-empty">Mochila vacía</div>';
+  const bagLoadMini = document.getElementById('storageBagLoad');
+  if (bagLoadMini) {
+    const w = getCarryWeight(state.inventory);
+    const cap = getCarryCapacity(state.player);
+    const ratio = w / Math.max(1, cap);
+    const full = w >= cap;
+    bagLoadMini.textContent = `⚖️ ${w} / ${cap}`;
+    bagLoadMini.classList.toggle('near', !full && ratio >= 0.8);
+    bagLoadMini.classList.toggle('full', full);
+  }
   el.querySelectorAll('[data-storage-mode]').forEach(b => {
     const on = b.dataset.storageMode === storageUi.mode;
     b.classList.toggle('active', on);
@@ -4885,53 +4930,71 @@ function renderStorageModal() {
   });
 }
 /* Pasa un ítem de un panel al otro. side = panel de origen ('bag' o 'container'). */
+function storageContainerCount(itemId) {
+  const data = storageContainerData();
+  return Math.floor((data.items && data.items[itemId]) || 0);
+}
+/* Pasa un ítem de un panel al otro. side = panel de origen ('bag' o 'container').
+   Al retirar hacia la mochila se respeta la capacidad de carga: si no entra todo,
+   se pasa solo lo que cabe y se avisa. */
 function storageMove(side, itemId, all) {
-  const qty = all ? 1e6 : 1;
+  const inv = state.inventory;
+  const withdrawing = side !== 'bag';
+  const wUnit = getItemWeight(itemId);
+  const fit = wUnit > 0 ? Math.floor(getCarryRoom(inv, state.player) / wUnit) : 1000000;
+  if (withdrawing && fit <= 0) {
+    return { ok: false, moved: 0, overweight: true, msg: carryFullMsg(inv, state.player, wUnit, itemId) };
+  }
+  const qty = all ? Math.min(1000000, fit) : 1;
+  let res;
   if (storageUi.kind === 'base') {
-    const res = side === 'bag'
-      ? baseChestDeposit(state.base, state.inventory.bag, itemId, qty)
-      : baseChestWithdraw(state.base, state.inventory.bag, itemId, qty);
+    res = side === 'bag'
+      ? baseChestDeposit(state.base, inv.bag, itemId, qty)
+      : baseChestWithdraw(state.base, inv.bag, itemId, qty);
     if (res.ok) {
       const tail = res.msg.includes('(') ? ' ' + res.msg.slice(res.msg.indexOf('(')) : '';
       res.msg = (side === 'bag'
         ? `Guardaste ${res.moved}× ${storageItemName(itemId)} en el baúl`
         : `Sacaste ${res.moved}× ${storageItemName(itemId)} del baúl`) + tail;
     }
-    return res;
-  }
-  if (storageUi.kind === 'island') {
+  } else if (storageUi.kind === 'island') {
     if (!state.island) state.island = createIslandState();
-    const res = side === 'bag'
-      ? islandChestDeposit(state.island, state.inventory.bag, itemId, qty)
-      : islandChestWithdraw(state.island, state.inventory.bag, itemId, qty);
+    res = side === 'bag'
+      ? islandChestDeposit(state.island, inv.bag, itemId, qty)
+      : islandChestWithdraw(state.island, inv.bag, itemId, qty);
     if (res.ok) {
       const tail = res.msg && res.msg.includes('(') ? ' ' + res.msg.slice(res.msg.indexOf('(')) : '';
       res.msg = (side === 'bag'
         ? `Guardaste ${res.moved}× ${storageItemName(itemId)} en el baúl de tu isla`
         : `Sacaste ${res.moved}× ${storageItemName(itemId)} del baúl de tu isla`) + tail;
     }
-    return res;
+  } else {
+    if (!inv.depot || typeof inv.depot !== 'object') inv.depot = {};
+    const name = storageItemName(itemId);
+    if (side === 'bag') {
+      const have = Math.floor(inv.bag[itemId] || 0);
+      if (have <= 0) return { ok: false, moved: 0, msg: 'No tenés ese ítem en la mochila' };
+      const moved = Math.min(all ? have : 1, have);
+      inv.bag[itemId] = have - moved;
+      if (inv.bag[itemId] <= 0) delete inv.bag[itemId];
+      inv.depot[itemId] = Math.floor(inv.depot[itemId] || 0) + moved;
+      const types = storageSortEntries(inv.depot).length;
+      res = { ok: true, moved, msg: `Guardaste ${moved}× ${name} en el Depósito (${types} tipo${types === 1 ? '' : 's'})` };
+    } else {
+      const have = Math.floor(inv.depot[itemId] || 0);
+      if (have <= 0) return { ok: false, moved: 0, msg: 'Ese ítem no está en el Depósito' };
+      const moved = Math.min(all ? have : 1, have, fit);
+      if (moved <= 0) return { ok: false, moved: 0, overweight: true, msg: carryFullMsg(inv, state.player, wUnit, itemId) };
+      inv.depot[itemId] = have - moved;
+      if (inv.depot[itemId] <= 0) delete inv.depot[itemId];
+      inv.bag[itemId] = Math.floor(inv.bag[itemId] || 0) + moved;
+      res = { ok: true, moved, msg: `Retiraste ${moved}× ${name} del Depósito` };
+    }
   }
-  const inv = state.inventory;
-  if (!inv.depot || typeof inv.depot !== 'object') inv.depot = {};
-  const name = storageItemName(itemId);
-  if (side === 'bag') {
-    const have = Math.floor(inv.bag[itemId] || 0);
-    if (have <= 0) return { ok: false, moved: 0, msg: 'No tenés ese ítem en la mochila' };
-    const moved = Math.min(all ? have : 1, have);
-    inv.bag[itemId] = have - moved;
-    if (inv.bag[itemId] <= 0) delete inv.bag[itemId];
-    inv.depot[itemId] = Math.floor(inv.depot[itemId] || 0) + moved;
-    const types = storageSortEntries(inv.depot).length;
-    return { ok: true, moved, msg: `Guardaste ${moved}× ${name} en el Depósito (${types} tipo${types === 1 ? '' : 's'})` };
+  if (res.ok && withdrawing && all && storageContainerCount(itemId) > 0) {
+    res.msg += ` · la mochila se llenó (${carryLoadText(inv, state.player)})`;
   }
-  const have = Math.floor(inv.depot[itemId] || 0);
-  if (have <= 0) return { ok: false, moved: 0, msg: 'Ese ítem no está en el Depósito' };
-  const moved = Math.min(all ? have : 1, have);
-  inv.depot[itemId] = have - moved;
-  if (inv.depot[itemId] <= 0) delete inv.depot[itemId];
-  inv.bag[itemId] = Math.floor(inv.bag[itemId] || 0) + moved;
-  return { ok: true, moved, msg: `Retiraste ${moved}× ${name} del Depósito` };
+  return res;
 }
 function storageDoMove(side, itemId, all) {
   if (!storageUi.kind || !itemId) return;
@@ -6266,6 +6329,9 @@ function awardFaunaKill(res, animalId = null) {
     if (item.id.indexOf('cria_') === 0 && def) gotCria = def;
   }
   if (!animalId || state.player.targetAnimalId === animalId) state.player.targetAnimalId = null;
+  if (res.lootItems && res.lootItems.length && getCarryWeight(state.inventory) > getCarryCapacity(state.player)) {
+    addLog(`⚠️ Mochila sobrecargada: llevás ${carryLoadText(state.inventory, state.player)}. No podés recoger, comprar ni retirar más hasta vender o guardar algo.`, 'warn');
+  }
   if (res.species === 'orc_warrior' || res.species === 'orc_shaman' || res.species === 'orc_warchief') {
     ensurePlayerSkills(state.player);
     state.player.orcsSlain = (state.player.orcsSlain || 0) + 1;
@@ -7771,6 +7837,7 @@ function openItemInspectModal(itemId) {
   const stats = [];
   if (def.attackBonus) stats.push(`⚔️ +${def.attackBonus} Ataque`);
   if (def.defense) stats.push(`🛡️ +${def.defense} Defensa`);
+  if (getItemWeight(itemId) > 0) stats.push(`⚖️ Pesa ${getItemWeight(itemId)}`);
   if (def.healHp) stats.push(`❤️ +${def.healHp} Vida`);
   if (def.feedHunger) stats.push(`🍖 +${def.feedHunger} Saciedad`);
   if (def.curePoison) stats.push('🧪 Corta cualquier veneno');
