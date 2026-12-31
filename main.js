@@ -148,6 +148,7 @@ import {
   sanitizeIslandState
 } from './island.js';
 import { drawTrophyHook, drawTrophyShadow, drawTrophySprite, drawTrophyWallBackdrop } from './trophyArt.js';
+import { itemIconHtml } from './itemArt.js';
 import { ENDGAME_ZONES, LABYRINTH_REWARD, describeEndgameTile, getEndgameLayout, getEndgameTravelSpots, getEndgameZoneAt } from './endgame.js';
 import {
   POISONS,
@@ -2218,7 +2219,7 @@ function renderInventoryUI() {
     const def = s.id ? ITEMS[s.id] : null;
     s.el.innerHTML = `<button class="equip-slot ${def ? 'filled' : ''}" style="width:100%;" data-unequip="${s.id || ''}" title="${def ? 'Tocá para guardar' : 'Slot vacío'}">
       <small>${s.label}</small>
-      <span>${def ? `${def.icon} ${def.name}` : '— Vacío —'}</span>
+      <span>${def ? `${itemIconHtml(s.id, def.icon, 'equip-slot-icon')} ${def.name}` : '— Vacío —'}</span>
     </button>`;
     const b = s.el.querySelector('[data-unequip]');
     if (b && b.dataset.unequip) {
@@ -2249,7 +2250,7 @@ function renderInventoryUI() {
                 : `${def.name}${def.healHp ? ` (+${def.healHp} ❤️)` : ''}`;
             return `<button class="inv-slot usable" data-use-item="${id}" title="${useTitle} · ⚖️ ${getItemWeight(id)}">
               <span class="inv-slot-qty">${qty}</span>
-              <span class="inv-slot-icon">${def.icon}</span>
+              ${itemIconHtml(id, def.icon, 'inv-slot-icon')}
               <span class="inv-slot-name">${def.name}</span>
             </button>`;
           }
@@ -2259,13 +2260,13 @@ function renderInventoryUI() {
             return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'} · ⚖️ ${getItemWeight(id)}${wBonusTip}">
               ${isEq ? '<span class="inv-slot-eq">✓</span>' : ''}
               <span class="inv-slot-qty">${qty}</span>
-              <span class="inv-slot-icon">${def.icon}</span>
+              ${itemIconHtml(id, def.icon, 'inv-slot-icon')}
               <span class="inv-slot-name">${def.name}</span>
             </button>`;
           }
           return `<button class="inv-slot" data-inspect-item="${id}" title="${def.name} ×${qty} · ⚖️ ${getItemWeight(id)}">
             <span class="inv-slot-qty">${qty}</span>
-            <span class="inv-slot-icon">${def.icon}</span>
+            ${itemIconHtml(id, def.icon, 'inv-slot-icon')}
             <span class="inv-slot-name">${def.name}</span>
           </button>`;
         })
@@ -2440,7 +2441,12 @@ function updateHotbarUI() {
   const wIcon = document.getElementById('hbWeaponIcon');
   if (wIcon) {
     const wDef = inv.equippedWeapon ? ITEMS[inv.equippedWeapon] : null;
-    wIcon.textContent = wDef ? wDef.icon : '✊';
+    // El botón de arma del HUD muestra el sprite propio si lo tiene (si no, el emoji de siempre).
+    const wKey = wDef ? inv.equippedWeapon : 'none';
+    if (wIcon.dataset.artKey !== wKey) {
+      wIcon.dataset.artKey = wKey;
+      wIcon.innerHTML = wDef ? itemIconHtml(inv.equippedWeapon, wDef.icon, 'hb-weapon-icon') : '✊';
+    }
   }
 
   const wType = getWeaponType(inv, ITEMS);
@@ -4872,7 +4878,7 @@ function storageTileHtml(side, id, q) {
   const name = def.name || id;
   const wTxt = getItemWeight(id) > 0 ? ` · ⚖️ ${getItemWeight(id)}` : '';
   return `<button type="button" class="storage-tile" data-storage-side="${side}" data-storage-item="${id}" title="${name} ×${q}${wTxt} · tocá para pasarlo al otro lado; mantené y arrastrá hasta el otro panel">
-    <span class="storage-tile-icon">${def.icon || '📦'}</span>
+    ${itemIconHtml(id, def.icon || '📦', 'storage-tile-icon')}
     <span class="storage-tile-qty">${q}</span>
     <span class="storage-tile-name">${name}</span>
   </button>`;
@@ -7731,7 +7737,7 @@ function openSpellPickerModal(slotIndex) {
   const clearBtn = document.getElementById('btnClearSpellSlot');
 
   if (titleEl) titleEl.textContent = `Ranura ${slotIndex + 1} — ${wMeta.label}`;
-  if (tagEl) tagEl.textContent = wDef ? `${wDef.icon} ${wDef.name}` : '✊ Sin arma';
+  if (tagEl) tagEl.innerHTML = wDef ? `${itemIconHtml(state.inventory.equippedWeapon, wDef.icon, 'spell-picker-weapon-art')} ${wDef.name}` : '✊ Sin arma';
   if (descEl) {
     descEl.textContent = `Elegí qué habilidad o hechizo asignar para ${wMeta.label}. Cada tipo de arma guarda su propia barra.`;
   }

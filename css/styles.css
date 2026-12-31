@@ -2733,3 +2733,49 @@ html, body {
 }
 .carry-load-mini.near { color: #fde047; border-color: #eab308; }
 .carry-load-mini.full { color: #fca5a5; border-color: #ef4444; }
+
+/* Sprites propios de armas y armaduras (itemArt.js): mochila, cofres, Personaje y HUD */
+.item-art-wrap.has-art {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+.item-art-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+/* Ranura de la mochila (y de los paneles de cofres): el sprite reemplaza al emoji */
+.inv-slot-icon.has-art { width: 34px; height: 34px; }
+.storage-tile-icon.has-art { width: 30px; height: 30px; }
+/* Ranuras de equipo de Personaje: sprite chico delante del nombre */
+.equip-slot .item-art-wrap.has-art {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 2px;
+}
+/* Botón del arma equipada en el HUD (arriba de la barra de habilidades) */
+#hbWeaponIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+#hbWeaponIcon .item-art-wrap.has-art { width: 28px; height: 28px; }
+/* Etiqueta del arma en el selector de habilidades */
+.spell-picker-weapon-art.has-art {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 2px;
+}
