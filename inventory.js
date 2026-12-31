@@ -84,13 +84,16 @@ export const ITEMS = {
   grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', weight: 10, equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
   botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
   ,
-  /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque ---------- */
+  /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque y armas pesadas de acero enano ---------- */
   lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', weight: 5, desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
   acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', weight: 5, desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
   coraza_placas: { id: 'coraza_placas', name: 'Coraza de Placas', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 7, weight: 50, armorSlow: 5, desc: 'Armadura pesada de tanque: placas de acero enano sobre acolchado de tela de algodón y correas de cuero curtido (+7 🛡️, pesa 50 ⚖️).', sellPrice: 88 },
   yelmo_placas: { id: 'yelmo_placas', name: 'Yelmo de Placas', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 4, weight: 20, armorSlow: 2, desc: 'Yelmo de acero enano con forro de tela y correa de cuero (+4 🛡️, pesa 20 ⚖️).', sellPrice: 52 },
   grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 30, armorSlow: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 30 ⚖️).', sellPrice: 58 },
   escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 50, armorSlow: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 50 ⚖️).', sellPrice: 50 },
+  botas_placas: { id: 'botas_placas', name: 'Botas de Placas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 3, weight: 22, armorSlow: 3, desc: 'Botas de placas de acero enano con puntera reforzada, correas de cuero curtido y forro de tela (+3 🛡️, pesan 22 ⚖️).', sellPrice: 46 },
+  hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
+  martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
   piel_oso: { id: 'piel_oso', name: 'Piel de Oso', icon: '🐻', category: 'material', weight: 8, desc: 'Piel gruesa y tupida de oso pardo. Rinde varios cueros al curtirse con corteza.', sellPrice: 14 },
   seda_arana: { id: 'seda_arana', name: 'Seda de Araña', icon: '🕸️', category: 'material', weight: 1, desc: 'Hilo resistente que la araña gigante teje en su tela. Los artesanos textiles la compran bien.', sellPrice: 12 },
@@ -649,7 +652,7 @@ export const CRAFT_RECIPES = [
     desc: 'Botas de cuero doble (+2 🛡️)',
     cost: { cuero_curtido: 2 }
   },
-  /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas (tanque) ---------- */
+  /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
     id: 'fundir_hierro',
     outputId: 'lingote_hierro',
@@ -718,6 +721,39 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (20 💰)',
     desc: 'Escudo de placas de acero enano (+3 🛡️, pesa 50 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'botas_placas',
+    name: 'Botas de Placas',
+    icon: '🥾',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (18 💰)',
+    desc: 'Botas de placas de acero enano (+3 🛡️, pesan 22 ⚖️)',
+    cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'hacha_acero_enano',
+    name: 'Hacha de Acero Enano',
+    icon: '🪓',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (34 💰)',
+    desc: 'Hacha pesada de acero enano (+11 🪓, pesa 26 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1, madera: 1 }
+  },
+  {
+    id: 'martillo_enano',
+    name: 'Martillo de Guerra Enano',
+    icon: '⚒️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (38 💰)',
+    desc: 'Martillo pesado de acero enano (+12 🔨, pesa 30 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1, madera: 2 }
   }
 ,
   /* ---------- Pesca: recetas de cocina de pescado (se saben de entrada), cebos y cañas ---------- */
@@ -1284,7 +1320,7 @@ export function getNodeState(inv, worldState, tile, totalMinutes = 0) {
   if (!tile || (!GATHERABLE_FEATURES.has(tile.feature) && !isFishingSpot)) {
     return { gatherable: false, depleted: false, usesLeft: 0, chopped: false };
   }
-  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0);
+  const hasAxe = inv && (inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0 || inv.equippedWeapon === 'hacha_acero_enano' || getItemCount(inv.bag, 'hacha_acero_enano') > 0);
   const maxUses = isFishingSpot ? FISHING_NODE_USES : getMaxUsesForFeature(tile.feature, hasAxe);
   const tileKey = tile.tileKey || `${Math.round(tile.elev * 1000)}:${tile.feature || 'none'}:${tile.biome || ''}`;
   const key = isFishingSpot ? `fishing:${tileKey}` : tileKey;
@@ -1341,7 +1377,7 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
     return { ok: false, msg: 'No hay recursos aquí — buscá ramitas 🌿, piedritas 🪨 o arbustos' };
   }
 
-  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0;
+  const hasAxe = inv.equippedTool === 'hacha_piedra' || getItemCount(inv.bag, 'hacha_piedra') > 0 || inv.equippedWeapon === 'hacha_orca' || getItemCount(inv.bag, 'hacha_orca') > 0 || inv.equippedWeapon === 'hacha_acero_enano' || getItemCount(inv.bag, 'hacha_acero_enano') > 0;
   const hasPick = inv.equippedTool === 'pico_piedra' || getItemCount(inv.bag, 'pico_piedra') > 0 || inv.equippedWeapon === 'pico_hierro' || getItemCount(inv.bag, 'pico_hierro') > 0;
   const node = getNodeState(inv, worldState, tile, totalMinutes);
   const PICK_REQUIRED_FEATURES = new Set(['rock', 'quarry_rock', 'iron_vein', 'mine_shaft', 'high_mine']);
@@ -1943,7 +1979,8 @@ export function getRangedPowerBonus(inv) {
 }
 
 /* Peso de la armadura pesada: cada punto de `armorSlow` resta 1% a la cadencia de paso
-   (tope 15%). El set completo de placas suma 15 (coraza 5, yelmo 2, grebas 3, escudo 5).
+   (tope 15%). El set completo de placas suma 18 (coraza 5, yelmo 2, grebas 3, botas 3, escudo 5),
+   así que con el set puesto el tope del 15% ya se alcanza.
    El peso de carga de cada ítem va aparte en `weight` (ver getCarryWeight). */
 export const ARMOR_WEIGHT_STEP_SLOW = 0.01;
 export const ARMOR_WEIGHT_MAX_SLOW = 0.15;

@@ -2381,7 +2381,7 @@ const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
 let activeStation = null;
-const WEAPON_CYCLE = ['espada_hierro', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'pico_hierro', 'arco_elfico', 'arco_corto', 'vara_savia', 'baculo_elemental', 'baculo_igneo'];
+const WEAPON_CYCLE = ['espada_hierro', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'pico_hierro', 'arco_elfico', 'arco_corto', 'vara_savia', 'baculo_elemental', 'baculo_igneo', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano'];
 
 function getBestConsumable(inv, list) {
   for (const id of list) {
@@ -2836,7 +2836,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, y forjar la armadura pesada de placas del tanque. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra. Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -2844,7 +2844,10 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coraza_placas', name: 'Coraza de Placas', price: 30 },
       { id: 'yelmo_placas', name: 'Yelmo de Placas', price: 20 },
       { id: 'grebas_placas', name: 'Grebas de Placas', price: 22 },
-      { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 }
+      { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 },
+      { id: 'botas_placas', name: 'Botas de Placas', price: 18 },
+      { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', price: 34 },
+      { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 }
     ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';

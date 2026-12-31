@@ -512,8 +512,8 @@ export function getWeaponType(inv, itemsMap = null) {
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.weaponType) return itemsMap[wId].weaponType;
   if (wId === 'espada_hierro') return 'sword';
-  if (wId === 'maza_madera' || wId === 'maza_hierro') return 'mace';
-  if (wId === 'hacha_orca' || wId === 'hacha_mano') return 'axe';
+  if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano') return 'mace';
+  if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano') return 'axe';
   if (wId === 'arco_elfico' || wId === 'arco_corto') return 'archery';
   if (wId === 'vara_savia') return 'nature';
   if (wId === 'baculo_elemental' || wId === 'baculo_igneo') return 'arcane';
@@ -768,6 +768,8 @@ export function getPlayerAttackDamage(player, inv) {
   let weaponBonus = 0;
   if (wId === 'hacha_orca') weaponBonus = 10;
   else if (wId === 'hacha_laberinto') weaponBonus = 14;
+  else if (wId === 'martillo_enano') weaponBonus = 12;
+  else if (wId === 'hacha_acero_enano') weaponBonus = 11;
   else if (wId === 'arco_elfico') weaponBonus = 9;
   else if (wId === 'maza_hierro') weaponBonus = 8;
   else if (wId === 'espada_hierro') weaponBonus = 7;
