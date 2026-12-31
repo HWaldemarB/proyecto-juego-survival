@@ -66,6 +66,95 @@ function getWalkStride(player, now = nowMs()) {
   return Math.round(Math.sin((steps + progress) * Math.PI));
 }
 
+/* --- Jinete sentado de perfil -------------------------------------------
+ * A pie, de perfil, el personaje muestra las dos piernas del mismo lado, una al
+ * lado de la otra y estiradas. Montado se dibuja sentado: se recorta el sprite
+ * en la cadera (fila 22,4) y se le pinta encima la pierna del lado de la camara,
+ * doblada y recogida: el muslo sale de la cadera hacia adelante, la rodilla
+ * queda sobre el lomo y la bota cuelga con la vuelta clara y la puntera hacia
+ * adelante. La pierna del lado lejano queda tapada por el cuerpo del animal en
+ * esta perspectiva (se probo dibujarla y se leia como un bulto sobre el lomo).
+ * El dibujo es arte pixel en la grilla de 32 del personaje, perfil mirando al
+ * este; el oeste lo refleja. Leyenda: . nada · h tela clara · c tela ·
+ * u vuelta de la bota · b bota · t puntera.
+ * ---------------------------------------------------------------------- */
+const SEATED_NEAR_LEG = {
+  gx: 13, gy: 19,
+  rows: [
+    '............',
+    '............',
+    '...hhhhhh...',
+    '...cccccc...',
+    '....ccccc...',
+    '.....cccc...',
+    '.....uuuu...',
+    '.....bbbb...',
+    '.....bbbb...',
+    '.....bbbb...',
+    '.....bbbb...',
+    '.....bbbb...',
+    '.....bbtt...',
+    '......tt....'
+  ]
+};
+const seatedPaletteCache = new Map();
+
+/** Colores de la pierna tomados del propio sprite: sirven para las cinco apariencias. */
+function getSeatedLegPalette(archetype) {
+  if (seatedPaletteCache.has(archetype)) return seatedPaletteCache.get(archetype);
+  let cloth = [73, 69, 63], clothHi = [95, 90, 81], boot = [41, 39, 36], toe = [61, 56, 50], cuff = [87, 77, 66];
+  try {
+    const cv = getCharacterSpriteCanvas(archetype, 'E', 0);
+    const c = cv.getContext('2d');
+    const at = (x, y) => {
+      const d = c.getImageData(x, y, 1, 1).data;
+      return d[3] < 128 ? null : [d[0], d[1], d[2]];
+    };
+    cloth = at(14, 23) || cloth;
+    clothHi = at(17, 23) || clothHi;
+    boot = at(14, 27) || boot;
+    cuff = at(18, 26) || at(14, 26) || cuff;
+    toe = at(20, 28) || cuff;
+  } catch (err) {
+    // Sin lectura de pixeles quedan los colores del explorador.
+  }
+  const palette = { cloth, clothHi, boot, cuff, toe };
+  seatedPaletteCache.set(archetype, palette);
+  return palette;
+}
+
+function rgbCss(c, factor = 1) {
+  return `rgb(${Math.round(Math.min(255, c[0] * factor))},${Math.round(Math.min(255, c[1] * factor))},${Math.round(Math.min(255, c[2] * factor))})`;
+}
+
+/**
+ * Pinta la pierna doblada del jinete en la grilla de 32.
+ * Los tonos van un poco mas claros que a pie: la tela apenas destaca, la vuelta
+ * de la bota bien clara y la bota aclarada, porque abajo esta el lomo oscuro de
+ * la montura y la bota tiene que leerse igual.
+ */
+function drawSeatedLeg(ctx, px, py, scale, dir, art, palette) {
+  const mirror = dir === 'W';
+  const colors = {
+    h: rgbCss(palette.clothHi, 1.25),
+    c: rgbCss(palette.cloth, 1.08),
+    u: rgbCss(palette.cuff, 1.9),
+    b: rgbCss(palette.boot, 1.55),
+    t: rgbCss(palette.toe, 1.9)
+  };
+  for (let row = 0; row < art.rows.length; row++) {
+    const line = art.rows[row];
+    for (let col = 0; col < line.length; col++) {
+      const ch = line[col];
+      if (ch === '.' || ch === ' ') continue;
+      const gx = art.gx + col;
+      const x0 = mirror ? 32 - gx - 1 : gx;
+      ctx.fillStyle = colors[ch] || colors.c;
+      ctx.fillRect(px + x0 * scale, py + (art.gy + row) * scale, scale + 0.4, scale + 0.4);
+    }
+  }
+}
+
 /**
  * Dibuja cualquier apariencia del jugador sobre el cuerpo base común.
  * Acepta 'base' (Explorador) o una de las cuatro capas aprobadas.
@@ -76,8 +165,14 @@ export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNigh
   // Opciones del que dibuja: al jinete montado no se le pinta sombra propia ni nombre.
   const skipShadow = !!(opts && opts.noShadow);
   const skipLabel = !!(opts && opts.noLabel);
+  // Al jinete montado se le recorta lo que queda por debajo de la cadera (fila 22 de la
+  // grilla de 32): así se lee sentado en la silla y no parado sobre la montura.
   const dir = ['N', 'S', 'E', 'W'].includes(player.dir) ? player.dir : 'S';
   const isSide = dir === 'E' || dir === 'W';
+  // Jinete sentado de perfil: piernas dobladas, una de cada lado de la montura.
+  const seated = !!(opts && opts.seated) && isSide;
+  const clipRow = opts && typeof opts.clipRow === 'number' ? opts.clipRow : (seated ? 22.4 : null);
+  const seatedPalette = seated ? getSeatedLegPalette(archetype) : null;
   const safeSize = Math.max(1, s);
   const u = Math.max(1.6, safeSize / 18);
   const scale = safeSize / 32;
@@ -133,6 +228,12 @@ export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNigh
   }
 
   ctx.imageSmoothingEnabled = false;
+  if (clipRow !== null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px - 1, py - 1, safeSize + 2, Math.round((clipRow / 32) * safeSize) + 1);
+    ctx.clip();
+  }
   if (archetype === 'base' || layerAlpha >= 0.999) {
     ctx.drawImage(getCharacterSpriteCanvas(archetype, dir, stride), px, py, safeSize, safeSize);
   } else {
@@ -143,6 +244,9 @@ export function drawCharacterAppearance(ctx, cx, cy, s, player, currTile, isNigh
     ctx.drawImage(getCharacterLayerCanvas(archetype, dir, stride), px, py, safeSize, safeSize);
     ctx.restore();
   }
+  if (clipRow !== null) ctx.restore();
+  // La pierna del lado de la cámara va delante de la montura, con la rodilla doblada.
+  if (seated) drawSeatedLeg(ctx, px, py, scale, dir, SEATED_NEAR_LEG, seatedPalette);
 
   if (isNight) drawNightLantern(ctx, px, py, safeSize, dir, archetype);
   ctx.restore();

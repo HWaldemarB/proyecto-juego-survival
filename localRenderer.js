@@ -56,7 +56,8 @@ import {
   drawVillagerSprite,
   drawCaravanConvoy,
   drawMerchantShip,
-  drawMountSprite
+  drawMountSprite,
+  getMountSeat
 } from './spriteArt.js';
 
 import { drawCharacterAppearance } from './spriteVariants.js';
@@ -238,7 +239,7 @@ function drawHabitatHatchlingsAt(ctx, baseX, baseY, tileSize, hatch, spots, redu
  * Montado, la montura ocupa el tile con los cascos en la base y el jinete va sentado
  * encima, sin sombra ni nombre propios para no tapar la montura.
  */
-function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance, onTownTile = false) {
+export function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeAppearance, onTownTile = false) {
   if (!isRidingMount(state)) {
     drawCharacterAppearance(ctx, cx, cy, tileSize, state.player, tile, isNight, activeAppearance);
     return;
@@ -259,6 +260,25 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
   const mountSize = tileSize * 1.08;
   // Línea de flotación: en el agua el cuerpo se hunde hasta acá (aletas y panza quedan abajo).
   const waterY = -tileSize * 0.34;
+  // Jinete sentado: la cadera apoyada en la silla de la montura (cada sprite tiene su
+  // asiento), no parado sobre el lomo. De frente va dibujado detrás de la cabeza y el
+  // cuello del animal, que le tapan las piernas; de espaldas y de perfil va encima.
+  const dirR = p.dir || 'S';
+  const seat = getMountSeat(spec.sprite, dirR);
+  const seatScale = mountSize / 32;
+  const riderS = tileSize * (spec.riderS || 0.74);
+  const seatX = seat ? seat.dx * seatScale : 0;
+  const seatY = seat ? seat.dy * seatScale : -tileSize * 0.92;
+  const backShift = (dirR === 'E' || dirR === 'W') ? tileSize * (spec.riderBack ?? 0.03) : 0;
+  const riderCx = cx + seatX * (dirR === 'W' ? -1 : 1) + (dirR === 'E' ? -backShift : dirR === 'W' ? backShift : 0);
+  const riderCy = baseY + seatY;
+  // De frente y de espaldas se recorta en la cadera; en los perfiles va sentado con las
+  // piernas dobladas, una de cada lado de la montura (ver drawCharacterAppearance).
+  const sideRider = dirR === 'E' || dirR === 'W';
+  const riderOpts = { noShadow: true, noLabel: true, seated: sideRider, clipRow: sideRider ? null : 22.4 };
+  const drawRider = () => drawCharacterAppearance(ctx, riderCx, riderCy, riderS, p, tile, isNight, activeAppearance, riderOpts);
+  const riderBehind = dirR === 'S' && !swimming;
+  if (riderBehind) drawRider();
   ctx.save();
   ctx.translate(cx, baseY);
   if (swimming) {
@@ -308,14 +328,7 @@ function drawPlayerSprite(ctx, cx, cy, tileSize, tile, state, isNight, activeApp
     drawMountSprite(ctx, spec.sprite, mountSize, p.dir || 'S', frame);
   }
   ctx.restore();
-  // Jinete: más chico que a pie y sentado en el asiento de la montura (un pelín corrido
-  // hacia la grupa en los perfiles, para no taparle el cuello y la cabeza al caballo).
-  const dirR = p.dir || 'S';
-  const riderS = tileSize * (spec.riderS || 0.66);
-  const riderLift = dirR === 'S' || dirR === 'N' ? (spec.riderLift || 0.60) : (spec.riderLiftSide || 0.68);
-  const riderCy = baseY - tileSize * riderLift;
-  const riderDx = dirR === 'E' ? -tileSize * (spec.riderDx ?? 0.05) : dirR === 'W' ? tileSize * (spec.riderDx ?? 0.05) : 0;
-  drawCharacterAppearance(ctx, cx + riderDx, riderCy, riderS, p, tile, isNight, activeAppearance, { noShadow: true, noLabel: true });
+  if (!riderBehind) drawRider();
 }
 
 const weatherDrops = Array.from({ length: 75 }, () => ({

@@ -6743,6 +6743,31 @@ export function drawMountSprite(ctx, key, s, dir = 'E', frame = 0) {
   ctx.restore();
   return true;
 }
+/* Anclaje del jinete en cada montura: fila y columna del sprite (píxeles lógicos, desde
+   la esquina superior izquierda del lienzo) y alto de ese lienzo.
+   - S (frente): fila de la cabeza/cuello del animal, que queda delante del jinete; el
+     jinete se dibuja detrás y su cadera queda tapada por la cabeza.
+   - N (espaldas) y E (perfil): fila de la silla de cuero, donde apoya la cadera. */
+const MOUNT_SEATS = {
+  mount_horse:        { size: 40, S: [20, 3.2],  N: [20, 10],    E: [19, 13.5] },
+  mount_wildhorse:    { size: 40, S: [20, 3.2],  N: [20, 10],    E: [19, 13.5] },
+  mount_camel:        { size: 44, S: [22, 4.2],  N: [22, 10],    E: [19.5, 10] },
+  mount_spider:       { size: 44, S: [22, 6.2],  N: [22, 9],     E: [23.5, 12] },
+  mount_blackwolf:    { size: 40, S: [20, 5.2],  N: [20, 11],    E: [20, 13] },
+  mount_peakbear:     { size: 44, S: [22, 9.2], N: [22, 15],    E: [17.5, 16] },
+  mount_mountaingoat: { size: 44, S: [22, 11.2], N: [22, 15],    E: [16.5, 16] },
+  mount_whitehart:    { size: 48, S: [24, 11.2], N: [23.5, 22],  E: [17.5, 21] },
+  mount_cuellilargo:  { size: 48, S: [24, 10.2], N: [24, 27.2],  E: [22.2, 25.7] }
+};
+// Anclaje del jinete relativo al centro y a la base del sprite, en píxeles lógicos:
+// dx positivo = a la derecha (el oeste se refleja), dy negativo = hacia arriba.
+export function getMountSeat(key, dir = 'S') {
+  const e = MOUNT_SEATS[key];
+  if (!e) return null;
+  const view = dir === 'N' ? 'N' : dir === 'S' ? 'S' : 'E';
+  const seat = e[view];
+  return { dx: seat[0] - e.size / 2, dy: seat[1] - (e.size - 2) };
+}
 // Borde visible de un sprite de fauna en píxeles de pantalla, relativo a su base y a su centro.
 // Lo usa el render para el recorte (que un dragón de 2,5 tiles no se corte en el borde) y
 // drawFaunaSprite para poner la barra, la etiqueta y el aviso "!" por encima de la cabeza.
