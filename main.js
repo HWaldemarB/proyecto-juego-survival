@@ -64,6 +64,7 @@ import {
 } from './mounts.js';
 import { getZoneAt, getZoneThreat, setZoneSettlementsProvider } from './zones.js';
 import { getNamedLakePhrase } from './lakes.js';
+import { getHuntingGroundForZone } from './hunting.js';
 import { MOUNT_SITES, createMountHints, ensureMountHints, foundMountSites, getMountSiteForZone, isMountSiteAsked, isMountSiteFound, markAllMountSitesAsked, markMountSiteAsked, markMountSiteFound, mountSiteById, mountSiteHint, sanitizeMountHints } from './mountSites.js';
 import {
   BASE_CHEST_SLOTS,
@@ -5315,15 +5316,18 @@ function updateZonePill() {
   }
   const zone = getEndgameZoneAt(state.player.coord.lat, state.player.coord.lon) || getZoneAt(state.player.coord.lat, state.player.coord.lon);
   const threat = getZoneThreat(zone, state.player.level);
-  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}${isTestImmune() ? ' · 🛡️ Inmune' : ''}`;
+  // Coto de caza (sección C, punto 12): frontera de cada pueblo y bosques profundos.
+  const coto = getHuntingGroundForZone(zone, sampleLocalTile(state.player.coord.lat, state.player.coord.lon));
+  const zoneKey = zone.key + (coto ? '|' + coto.id : '');
+  txt.textContent = `${zone.icon} ${zone.label} · Nv.${zone.lo}–${zone.hi}${coto ? ' · 🎯 Coto de caza' : ''}${threat === 'danger' ? ' · ⚠️ Peligro' : ''}${isTestImmune() ? ' · 🛡️ Inmune' : ''}`;
   updateImmuneBadge();
   pill.style.borderColor = threat === 'danger' ? '#ef4444' : threat === 'calm' ? '#4ade80' : '#38bdf8';
   pill.style.color = threat === 'danger' ? '#fecaca' : threat === 'calm' ? '#bbf7d0' : '#e2e8f0';
   pill.style.background = threat === 'danger' ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15,23,42,.86)';
   pill.classList.remove('hidden');
-  if (zone.key !== lastZoneKey) {
+  if (zoneKey !== lastZoneKey) {
     const prevKey = lastZoneKey;
-    lastZoneKey = zone.key;
+    lastZoneKey = zoneKey;
     const nowMs = performance.now();
     if (zone.lakeId && zone.lakeTagline) {
       addLog(`🏞️ Llegaste a ${zone.label}. ${zone.lakeTagline}`, 'info');
@@ -5347,6 +5351,10 @@ function updateZonePill() {
       showToast(`⚠️ Zona peligrosa: ${zone.label} · Nv.${zone.lo}–${zone.hi}`);
     } else if (threat === 'calm' && prevKey && !zone.lakeId && !zone.gladeId && !zone.cubilId && !zone.riscoId && !zone.hartId) {
       addLog(`🌿 Zona tranquila: ${zone.label} (Nv.${zone.lo}–${zone.hi}).`, 'info');
+    }
+    if (coto) {
+      addLog(`🎯 ${coto.name}: coto de caza, acá hay más bichos y vuelven antes.`, 'info');
+      if (threat !== 'danger') showToast(`🎯 ${coto.name}`);
     }
     // Pistas de monturas especiales (sección C, punto 13): al pisar el lugar queda
     // descubierto y marcado en el minimapa (el minimapa lo dibuja desde `state.hints.found`).

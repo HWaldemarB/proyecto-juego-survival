@@ -10,6 +10,7 @@ import { WOLF_GLADE, WOLF_GLADE_PACK, getWolfGladeZoneAt, isInWolfGlade } from '
 import { BEAR_CUBIL, BEAR_CUBIL_PACK, getBearCubilZoneAt, isInBearCubil } from './osocubil.js';
 import { GOAT_CRAG, GOAT_CRAG_PACK, getGoatCragZoneAt, isInGoatCrag } from './goatcrag.js';
 import { WHITE_HART, WHITE_HART_PACK, getWhiteHartZoneAt, isInWhiteHart } from './whitehart.js';
+import { getHuntingGroundForZone, huntingRespawnMinutes } from './hunting.js';
 
 /**
  * Catálogo de fauna por bioma, comportamiento autónomo y sistema de combate/botín en Sector Local.
@@ -1240,11 +1241,263 @@ function buildCampSquad(roster, count) {
   return squad;
 }
 
+/* ---------------------------------------------------------------------------
+ * Sembrado de fauna salvaje (hoja de ruta, sección C, punto 12: «El mapa está
+ * lleno de bichos»).
+ *
+ * - Pocos encuentros y en grupo: una manada de lobos, una pareja de jabalíes y
+ *   después un trecho de nada. El grupo da la misma experiencia que los bichos
+ *   sueltos, así que el farmeo rinde igual y el campo se ve más natural.
+ * - Cotos de caza (hunting.js): la Frontera de cada pueblo y los bosques
+ *   profundos mantienen la densidad alta y los bichos vuelven antes. Ahí sí hay
+ *   más encuentros y más juntos.
+ * - El agua es más tranquila: un cardumen cada tanto, garzas de a una en la
+ *   orilla y, en los Lagos del Noreste, un cuellilargo por zona (y el del muelle).
+ * - No cambian las zonas exclusivas (dragones, lobo negro, oso, cabra, ciervo
+ *   blanco, laberinto), los campamentos orcos ni la nivelación por especie.
+ * ------------------------------------------------------------------------- */
+
+/* Especies del agua que se siembran aparte, de a una y cada tanto. */
+const WATER_SPECIES = new Set(['fish', 'heron', 'cuellilargo']);
+
+/* Tamaño de cada encuentro: [fuera de un coto, dentro de un coto de caza]. */
+const PACK_NORMAL = [[1, 1], [1, 1]];
+const PACK_SIZE = {
+  wolf: [[1, 2], [2, 3]],
+  wolf_thin: [[1, 2], [2, 3]],
+  deer: [[1, 2], [2, 3]],
+  goat: [[1, 2], [2, 3]],
+  penguin: [[1, 2], [2, 3]],
+  boar: [[1, 1], [2, 2]],
+  wild_horse: [[1, 1], [1, 2]],
+  camel: [[1, 1], [2, 2]],
+  spider: [[1, 1], [1, 2]],
+  crab: [[1, 1], [1, 2]],
+  snake: [[1, 1], [1, 2]],
+  scorpion: [[1, 1], [1, 2]],
+  gator: [[1, 1], [1, 2]]
+};
+
+/* Cuántos encuentros intenta cada chunk (14×14 casillas) y con qué chance. */
+const ENCOUNTER_RATE = {
+  normal: { attempts: 1, chance: 0.55 },
+  coto: { attempts: 3, chance: 0.72 }
+};
+
+/* Posiciones del grupo alrededor del puesto: primero el puesto y sus 8 vecinos. */
+const GROUP_OFFSETS = [
+  [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1],
+  [2, 0], [-2, 0], [0, 2], [0, -2], [1, 2], [-1, 2], [2, 1], [-2, 1]
+];
+
+/** ¿Este tile no puede tener fauna salvaje? (pueblo, zonas exclusivas, cinturón endgame) */
+function wildTileBlocked(origin, tx, ty, lat, lon) {
+  if (townLayoutAtTile(origin, tx, ty)) return true;
+  if (getWolfGladeZoneAt(lat, lon) || getBearCubilZoneAt(lat, lon) || getGoatCragZoneAt(lat, lon) || getWhiteHartZoneAt(lat, lon)) return true;
+  if (endgameZoneNear(lat, lon, 2)) return true;
+  return false;
+}
+
 /**
- * Cuellilargos salvajes del sistema de lagos del noreste. Sólo se llama en
- * chunks que tocan esa cuenca: unos intentos deterministas sobre tiles de
- * agua u orilla y una pareja fija frente al muelle de la expedición, para que
- * al desembarcar ya se los vea nadando o tomando sol en la orilla.
+ * Coloca un encuentro: el puesto y hasta `want` compañeros pegados (misma
+ * especie), siempre que el tile sea válido. El primero conserva el id de
+ * siempre (`w_<lat>_<lon>_<i>`) y los compañeros llevan `_<m>`.
+ */
+function placeEncounter(origin, list, cx, cy, spKey, tx, ty, i, coto) {
+  const sizes = PACK_SIZE[spKey] || PACK_NORMAL;
+  const pair = coto ? sizes[1] : sizes[0];
+  const roll = hash2(tx * 5.3 + 1.7, ty * 3.1 + 9.2 + i);
+  const want = pair[0] + Math.floor(roll * (pair[1] - pair[0] + 1));
+  let placed = 0;
+  for (let m = 0; m < GROUP_OFFSETS.length && placed < want; m++) {
+    const mx = tx + GROUP_OFFSETS[m][0];
+    const my = ty + GROUP_OFFSETS[m][1];
+    if (Math.floor(mx / CHUNK_SIZE) !== cx || Math.floor(my / CHUNK_SIZE) !== cy) continue;
+    if (townLayoutAtTile(origin, mx, my)) continue;
+    if (list.some(a => a.tx === mx && a.ty === my)) continue;
+    const ll = metersToLatLon(origin.lat, origin.lon, mx * TILE_METERS, -my * TILE_METERS);
+    const t = sampleLocalTile(ll.lat, ll.lon);
+    if (t.elev <= 0 && !t.isAnomaly && t.biome !== 'Banquisa Polar' && !t.isRiver && !t.isLake) continue;
+    if (wildTileBlocked(origin, mx, my, ll.lat, ll.lon)) continue;
+    if (!isTileValidForSpecies(t, spKey)) continue;
+    const qLat = Math.round(ll.lat * 10000);
+    const qLon = Math.round(ll.lon * 10000);
+    const id = m === 0 ? `w_${qLat}_${qLon}_${i}` : `w_${qLat}_${qLon}_${i}_${m}`;
+    if (isFaunaDeadPending(id)) continue;
+    list.push(makeFaunaAnimal(spKey, {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx: mx,
+      ty: my,
+      homeTx: mx,
+      homeTy: my,
+      dir: hash2(mx * 3.7 + m, my * 2.9) > 0.5 ? 'E' : 'W',
+      nextMoveAt: performance.now() + 700 + Math.floor(hash2(mx * 1.3 + m, my * 1.7) * 2200),
+      respawnMinutes: huntingRespawnMinutes(spKey, Boolean(coto)),
+      ...(want > 1 ? { isPack: true } : {}),
+      ...(coto ? { cotoKind: coto.kind } : {})
+    }));
+    placed++;
+  }
+  return placed;
+}
+
+/** Fauna salvaje del chunk: pocos encuentros y en grupo (más densos en un coto de caza). */
+function seedWildEncounters(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  const centerZone = getZoneAt(center.lat, center.lon);
+  const coto = getHuntingGroundForZone(centerZone, sampleLocalTile(center.lat, center.lon));
+  const rate = coto ? ENCOUNTER_RATE.coto : ENCOUNTER_RATE.normal;
+  for (let i = 0; i < rate.attempts; i++) {
+    const h1 = hash2(cx * 17.3 + i * 3.7, cy * 29.1 + i * 5.3);
+    const h2 = hash2(cx * 11.7 + i * 7.1, cy * 19.9 + i * 2.9);
+    const h3 = hash2(cx * 7.3 + i * 8.1, cy * 13.7 + i * 4.9);
+    if (h3 > rate.chance) continue;
+    let tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    let ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const tile = sampleLocalTile(lat, lon);
+    if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
+    if (wildTileBlocked(origin, tx, ty, lat, lon)) continue;
+    const zone = getZoneAt(lat, lon);
+    const candidates = pickZoneSpecies(tile, zone, h2).filter(k => !WATER_SPECIES.has(k));
+    if (candidates.length === 0) continue;
+    const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
+    if (!isTileValidForSpecies(tile, spKey)) continue;
+    const sp = FAUNA_SPECIES[spKey];
+    // Yacaré: si hay agua a pocos tiles, se ubica en la orilla (así puede replegarse al agua).
+    if (sp.habitat === 'amphibious') {
+      const near = relocateAmphibiousNearWater(origin, tx, ty, spKey);
+      tx = near.tx;
+      ty = near.ty;
+      if (townLayoutAtTile(origin, tx, ty)) continue;
+    }
+    placeEncounter(origin, list, cx, cy, spKey, tx, ty, i, coto);
+  }
+}
+
+/**
+ * Sólo el chunk que gana el sorteo entre sus vecinos (radio `radius`) puede tener
+ * una criatura de agua. Así hay un cardumen o una garza por ventana visible, no
+ * uno en cada chunk. Devuelve el hash del chunk, o -1 si perdió.
+ */
+function waterChunkWinner(cx, cy, salt, radius) {
+  const self = hash2(cx * 9.7 + salt, cy * 12.3 + salt * 1.7);
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (!dx && !dy) continue;
+      const h = hash2((cx + dx) * 9.7 + salt, (cy + dy) * 12.3 + salt * 1.7);
+      if (h > self) return -1;
+    }
+  }
+  return self;
+}
+
+/** Un solo bicho de agua (cardumen o garza) en el chunk, si el sorteo y el terreno dan. */
+function seedSingleWater(cx, cy, origin, list, spKey, tries) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  for (let i = 0; i < tries; i++) {
+    const h1 = hash2(cx * 21.7 + i * 4.3, cy * 15.1 + i * 6.7);
+    const h2 = hash2(cx * 13.1 + i * 2.9, cy * 27.3 + i * 3.1);
+    let tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    let ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const tile = sampleLocalTile(lat, lon);
+    if (wildTileBlocked(origin, tx, ty, lat, lon)) continue;
+    const zone = getZoneAt(lat, lon);
+    if (!pickZoneSpecies(tile, zone, 0.5).includes(spKey)) continue;
+    if (!isTileValidForSpecies(tile, spKey)) continue;
+    if (FAUNA_SPECIES[spKey].habitat === 'amphibious') {
+      const near = relocateAmphibiousNearWater(origin, tx, ty, spKey);
+      tx = near.tx;
+      ty = near.ty;
+      if (townLayoutAtTile(origin, tx, ty)) continue;
+    }
+    const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const id = `w_${Math.round(ll.lat * 10000)}_${Math.round(ll.lon * 10000)}_${spKey}`;
+    if (isFaunaDeadPending(id)) continue;
+    list.push(makeFaunaAnimal(spKey, {
+      id,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: h1 > 0.5 ? 'E' : 'W',
+      nextMoveAt: performance.now() + 900 + i * 300,
+      respawnMinutes: huntingRespawnMinutes(spKey, false),
+      isWaterFauna: true
+    }));
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Agua tranquila: los cardúmenes salen cada tanto y de a uno; las garzas, de a
+ * una en la orilla. Rige en todos los lagos y ríos (también en los Lagos del
+ * Noreste) y en la costa del mar.
+ */
+function seedWaterFauna(cx, cy, origin, list) {
+  const hFish = waterChunkWinner(cx, cy, 3.1, 1);
+  if (hFish >= 0 && hFish > 0.42) seedSingleWater(cx, cy, origin, list, 'fish', 5);
+  const hHeron = waterChunkWinner(cx, cy, 7.4, 1);
+  if (hHeron >= 0 && hHeron > 0.25) seedSingleWater(cx, cy, origin, list, 'heron', 6);
+}
+
+/**
+ * Dragones de la Montaña de Dragones (zona exclusiva de nivel alto): su fauna
+ * propia y su nido, sin mezclar con la fauna salvaje normal. El cinturón de
+ * resguardo y el Laberinto no siembran nada (seedWildEncounters los descarta).
+ */
+function seedEndgameDragons(cx, cy, origin, list) {
+  const baseTx = cx * CHUNK_SIZE;
+  const baseTy = cy * CHUNK_SIZE;
+  const center = metersToLatLon(origin.lat, origin.lon, (baseTx + CHUNK_SIZE / 2) * TILE_METERS, -(baseTy + CHUNK_SIZE / 2) * TILE_METERS);
+  const ezCenter = endgameZoneNear(center.lat, center.lon, 1);
+  if (!ezCenter || ezCenter.key !== 'dragon_mountain') return;
+  for (let i = 0; i < 3; i++) { // nido: pocos dragones por chunk, no un enjambre
+    const h1 = hash2(cx * 17.3 + i * 3.7, cy * 29.1 + i * 5.3);
+    const h2 = hash2(cx * 11.7 + i * 7.1, cy * 19.9 + i * 2.9);
+    if (h1 < 0.36) continue;
+    const tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
+    const ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
+    const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+    const tile = sampleLocalTile(lat, lon);
+    if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
+    if (townLayoutAtTile(origin, tx, ty)) continue;
+    const ez = endgameZoneNear(lat, lon, 1);
+    if (!ez || ez.key !== 'dragon_mountain') continue;
+    const candidates = ez.roster.filter(k => isTileValidForSpecies(tile, k));
+    if (candidates.length === 0) continue;
+    const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
+    if (!isTileValidForSpecies(tile, spKey)) continue;
+    const globalId = `w_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}_${i}`;
+    if (isFaunaDeadPending(globalId)) continue;
+    list.push(makeFaunaAnimal(spKey, {
+      id: globalId,
+      chunkKey: `${cx},${cy}`,
+      tx,
+      ty,
+      homeTx: tx,
+      homeTy: ty,
+      dir: h2 > 0.5 ? 'E' : 'W',
+      nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200),
+      isEndgameFauna: true,
+      zoneBound: { lat: ez.lat, lon: ez.lon, radiusTiles: ez.radiusTiles }
+    }));
+  }
+}
+
+/**
+ * Cuellilargos salvajes del sistema de lagos del noreste (su único hogar salvaje).
+ * Ahora hay como mucho uno por zona: el del muelle de la expedición (siempre el
+ * mismo puesto, para que al desembarcar ya se lo vea en el agua o en la orilla)
+ * y uno suelto cada tanto, sólo en el chunk que gana el sorteo de su vecindario
+ * (radio 2) y lejos del muelle.
  */
 function seedLakeCuellilargos(cx, cy, origin, list) {
   const baseTx = cx * CHUNK_SIZE;
@@ -1253,9 +1506,8 @@ function seedLakeCuellilargos(cx, cy, origin, list) {
   if (!inLakeHaunt(center.lat, center.lon)) return;
   const taken = new Set();
   let added = 0;
-  const MAX_LAKE_CUELLILARGOS = 3;
   const add = (tx, ty, lat, lon, suffix) => {
-    if (added >= MAX_LAKE_CUELLILARGOS) return;
+    if (added >= 1) return;
     const key = `${tx},${ty}`;
     if (taken.has(key)) return;
     if (townLayoutAtTile(origin, tx, ty)) return;
@@ -1272,10 +1524,32 @@ function seedLakeCuellilargos(cx, cy, origin, list) {
       homeTy: ty,
       dir: added % 2 === 0 ? 'E' : 'W',
       nextMoveAt: performance.now() + 700 + added * 420,
+      respawnMinutes: huntingRespawnMinutes('cuellilargo', false),
       isLakeFauna: true
     }));
   };
-  for (let i = 0; i < 14 && added < MAX_LAKE_CUELLILARGOS; i++) {
+  const dLon = ((LAKE_EXPEDITION_LANDING.lon - origin.lon + 540) % 360) - 180;
+  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
+  const aty = Math.round(-((LAKE_EXPEDITION_LANDING.lat - origin.lat) * 111320) / TILE_METERS);
+  const dockCx = Math.floor(atx / CHUNK_SIZE);
+  const dockCy = Math.floor(aty / CHUNK_SIZE);
+  // El del muelle: uno solo, siempre el mismo puesto.
+  if (dockCx === cx && dockCy === cy) {
+    const offsets = [[1, -1], [-2, -1], [2, -2], [-1, -2], [3, -1], [-3, -2], [2, -3], [-2, -3]];
+    for (let k = 0; k < offsets.length && added < 1; k++) {
+      const tx = atx + offsets[k][0];
+      const ty = aty + offsets[k][1];
+      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
+      if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
+      add(tx, ty, ll.lat, ll.lon, `lkp${k}`);
+    }
+    return;
+  }
+  // Alrededor del muelle ya está el suyo: nada de otro cuellilargo cerca.
+  if (Math.abs(cx - dockCx) <= 2 && Math.abs(cy - dockCy) <= 2) return;
+  const h = waterChunkWinner(cx, cy, 5.7, 2);
+  if (h < 0 || h < 0.3) return;
+  for (let i = 0; i < 8 && added < 1; i++) {
     const h1 = hash2(cx * 31.7 + i * 9.1, cy * 17.3 + i * 4.7);
     const h2 = hash2(cx * 13.9 + i * 5.3, cy * 23.1 + i * 8.9);
     const tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
@@ -1284,20 +1558,6 @@ function seedLakeCuellilargos(cx, cy, origin, list) {
     if (!inLakeHaunt(ll.lat, ll.lon)) continue;
     if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
     add(tx, ty, ll.lat, ll.lon, `lk${i}`);
-  }
-  // Pareja fija frente al muelle de la expedición (en el agua y en la orilla).
-  const dLon = ((LAKE_EXPEDITION_LANDING.lon - origin.lon + 540) % 360) - 180;
-  const atx = Math.round((dLon * 111320 * Math.cos((origin.lat * Math.PI) / 180)) / TILE_METERS);
-  const aty = Math.round(-((LAKE_EXPEDITION_LANDING.lat - origin.lat) * 111320) / TILE_METERS);
-  if (Math.floor(atx / CHUNK_SIZE) === cx && Math.floor(aty / CHUNK_SIZE) === cy) {
-    const offsets = [[1, -1], [-2, -1], [2, -2], [-1, -2], [3, -1], [-3, -2], [2, -3], [-2, -3]];
-    for (let k = 0; k < offsets.length && added < 2; k++) {
-      const tx = atx + offsets[k][0];
-      const ty = aty + offsets[k][1];
-      const ll = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
-      if (!isCuellilargoSpot(sampleLocalTile(ll.lat, ll.lon))) continue;
-      add(tx, ty, ll.lat, ll.lon, `lkp${k}`);
-    }
   }
 }
 
@@ -1309,70 +1569,12 @@ function seedChunk(cx, cy, origin) {
   const baseTx = cx * CHUNK_SIZE;
   const baseTy = cy * CHUNK_SIZE;
 
-  for (let i = 0; i < 6; i++) {
-    const h1 = hash2(cx * 17.3 + i * 3.7, cy * 29.1 + i * 5.3);
-    const h2 = hash2(cx * 11.7 + i * 7.1, cy * 19.9 + i * 2.9);
-    if (h1 < 0.36) continue;
-
-    let tx = baseTx + Math.floor(h1 * CHUNK_SIZE);
-    let ty = baseTy + Math.floor(h2 * CHUNK_SIZE);
-    const { lat, lon } = metersToLatLon(origin.lat, origin.lon, tx * TILE_METERS, -ty * TILE_METERS);
-    const tile = sampleLocalTile(lat, lon);
-    if (tile.elev <= 0 && !tile.isAnomaly && tile.biome !== 'Banquisa Polar' && !tile.isRiver && !tile.isLake) continue;
-
-    // Ni un bicho salvaje nace dentro del casco de un pueblo (ahí manda la guardia, no la fauna).
-    if (townLayoutAtTile(origin, tx, ty)) continue;
-    // El Claro del Lobo Negro tiene su propia manada fija (seedWolfGlade): ahí no sale
-    // ninguna otra criatura, así el claro es sólo de los lobos negros.
-    if (getWolfGladeZoneAt(lat, lon)) continue;
-    // El Cubil del Oso de las Cumbres también tiene su osamenta fija (seedBearCubil).
-    if (getBearCubilZoneAt(lat, lon)) continue;
-    // El Risco de la Cabra tiene su piara fija (seedGoatCrag): ahí no sale otra fauna.
-    if (getGoatCragZoneAt(lat, lon)) continue;
-    // El Claro del Ciervo Blanco tiene su único ciervo fijo (seedWhiteHart).
-    if (getWhiteHartZoneAt(lat, lon)) continue;
-    // Zonas exclusivas de nivel alto: la Montaña de Dragones tiene su propia fauna (dragones)
-    // y un cinturón de resguardo a su alrededor; el Laberinto no siembra fauna salvaje (sus
-    // minotauros son puestos fijos del layout).
-    const ez = endgameZoneNear(lat, lon, 1);
-    const ezNear = endgameZoneNear(lat, lon, 2);
-    let candidates;
-    if (ez && ez.key === 'dragon_mountain') {
-      if (i >= 3) continue; // nido: pocos dragones por chunk, no un enjambre
-      candidates = ez.roster.filter(k => isTileValidForSpecies(tile, k));
-    } else if (ezNear) {
-      continue; // laberinto o cinturón de resguardo: sin fauna salvaje normal
-    } else {
-      candidates = pickZoneSpecies(tile, getZoneAt(lat, lon), h2);
-    }
-    if (candidates.length === 0) continue;
-
-    const spKey = candidates[Math.floor(hash2(tx * 2.3, ty * 4.1) * candidates.length)];
-    if (!isTileValidForSpecies(tile, spKey)) continue;
-    const globalId = `w_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}_${i}`;
-    if (isFaunaDeadPending(globalId)) continue;
-    const sp = FAUNA_SPECIES[spKey];
-    // Yacaré y garza: si hay agua a pocos tiles, se ubican en la orilla (así el yacaré puede replegarse al agua).
-    if (sp.habitat === 'amphibious') {
-      const near = relocateAmphibiousNearWater(origin, tx, ty, spKey);
-      tx = near.tx;
-      ty = near.ty;
-      if (townLayoutAtTile(origin, tx, ty)) continue;
-    }
-    list.push(makeFaunaAnimal(spKey, {
-      id: globalId,
-      chunkKey: key,
-      tx,
-      ty,
-      homeTx: tx,
-      homeTy: ty,
-      dir: h2 > 0.5 ? 'E' : 'W',
-      nextMoveAt: performance.now() + 700 + Math.floor(h1 * 2200),
-      ...(ez && ez.key === 'dragon_mountain'
-        ? { isEndgameFauna: true, zoneBound: { lat: ez.lat, lon: ez.lon, radiusTiles: ez.radiusTiles } }
-        : {})
-    }));
-  }
+  // Fauna salvaje por encuentros: pocos y en grupo (más densos en los cotos de caza).
+  seedWildEncounters(cx, cy, origin, list);
+  // Dragones de la Montaña de Dragones: zona exclusiva, con su propia fauna.
+  seedEndgameDragons(cx, cy, origin, list);
+  // Agua tranquila: un cardumen o una garza cada tanto, de a uno.
+  seedWaterFauna(cx, cy, origin, list);
 
   // Jefe de la Montaña de Dragones: Vaelthar, el Dragón Anciano, custodia la cima (puesto fijo).
   const dz = ENDGAME_ZONES.dragon_mountain;
