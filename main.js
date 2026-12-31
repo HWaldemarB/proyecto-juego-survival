@@ -216,7 +216,11 @@ import {
   getCarryRoom,
   canCarryWeight,
   carryLoadText,
-  carryFullMsg
+  carryFullMsg,
+  getWeaponCarryBonus,
+  getWeaponCarryBonusById,
+  carryBonusText,
+  weaponSwapBlockedMsg
 } from './inventory.js';
 import { FISHING_RODS, FISHING_WATER_PHRASES, getFishingRodId, getFishingWaterType } from './fishing.js';
 
@@ -2122,8 +2126,9 @@ function renderInventoryUI() {
   const templeName = state.player.respawnPoint ? state.player.respawnPoint.townName : 'Sin vincular';
   const weightSlowPct = Math.round((getArmorWeightSlow(inv) + getPoisonStepSlow(state.player)) * 100);
   const carryW = getCarryWeight(inv);
-  const carryCap = getCarryCapacity(state.player);
-  const weightTxt = ` · Carga: ${carryW}/${carryCap} ⚖️${weightSlowPct > 0 ? ` · Armadura: -${weightSlowPct}% paso` : ''}`;
+  const carryCap = getCarryCapacity(state.player, inv);
+  const carryBonus = getWeaponCarryBonus(inv);
+  const weightTxt = ` · Carga: ${carryW}/${carryCap} ⚖️${carryBonusText(inv)}${weightSlowPct > 0 ? ` · Armadura: -${weightSlowPct}% paso` : ''}`;
   const poisonTxt = getActivePoison(state.player) ? ` · 🧪 ${poisonStatusText(state.player)}` : '';
   const wpnPoison = getActiveWeaponPoison(state.player);
   const wpnPoisonTxt = wpnPoison ? ` · 🧴 Arma envenenada (${Math.ceil(wpnPoison.remainingMs / 1000)} s)` : '';
@@ -2138,16 +2143,16 @@ function renderInventoryUI() {
     bagLoadEl.classList.toggle('near', !loadFull && loadRatio >= 0.8);
     bagLoadEl.classList.toggle('full', loadFull);
     const loadTextEl = document.getElementById('bagLoadText');
-    if (loadTextEl) loadTextEl.textContent = `${carryW} / ${carryCap} ⚖️`;
+    if (loadTextEl) loadTextEl.textContent = `${carryW} / ${carryCap} ⚖️${carryBonusText(inv)}`;
     const loadFillEl = document.getElementById('bagLoadFill');
     if (loadFillEl) loadFillEl.style.width = `${loadPct}%`;
     const loadHintEl = document.getElementById('bagLoadHint');
     if (loadHintEl) {
       loadHintEl.textContent = loadFull
-        ? '🎒 Mochila llena: no podés recoger, comprar ni retirar más hasta vender o guardar algo.'
+        ? `🎒 Mochila llena: no podés recoger, comprar ni retirar más hasta vender o guardar algo.${carryBonus < 90 ? ' Un arma cuerpo a cuerpo (espada, hacha o maza) te da +90 ⚖️ de capacidad; el arco +40.' : ''}`
         : loadRatio >= 0.8
           ? 'Estás cerca del tope de carga: vendé o guardá algo en el baúl o el Depósito.'
-          : 'Cada ítem pesa. Si te pasás del tope no podés recoger, comprar ni retirar más.';
+          : 'Cada ítem pesa. La capacidad depende del arma equipada: espada, hacha o maza +90 ⚖️ · arco +40 ⚖️ · vara o báculo +0.';
     }
   }
 
@@ -2218,8 +2223,9 @@ function renderInventoryUI() {
     const b = s.el.querySelector('[data-unequip]');
     if (b && b.dataset.unequip) {
       b.addEventListener('click', () => {
-        const res = toggleEquipItem(inv, b.dataset.unequip);
+        const res = toggleEquipItem(inv, b.dataset.unequip, state.player);
         showToast(res.msg);
+        if (!res.ok && res.overweight) addLog(res.msg, 'warn');
         renderInventoryUI();
         persistGameQuietly();
       });
@@ -2249,7 +2255,8 @@ function renderInventoryUI() {
           }
           if (def.category === 'weapon' || def.category === 'tool' || def.category === 'armor') {
             const isEq = inv.equippedWeapon === id || inv.equippedTool === id || inv.equippedArmor === id || inv.equippedHead === id || inv.equippedLegs === id || inv.equippedBoots === id || inv.equippedShield === id;
-            return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'} · ⚖️ ${getItemWeight(id)}">
+            const wBonusTip = def.category === 'weapon' ? ` · Carga +${getWeaponCarryBonusById(id)} ⚖️` : '';
+            return `<button class="inv-slot usable ${isEq ? 'equipped' : ''}" data-equip-item="${id}" title="${def.name}${isEq ? ' (Equipado)' : ' (Tocar para equipar)'} · ⚖️ ${getItemWeight(id)}${wBonusTip}">
               ${isEq ? '<span class="inv-slot-eq">✓</span>' : ''}
               <span class="inv-slot-qty">${qty}</span>
               <span class="inv-slot-icon">${def.icon}</span>
@@ -2292,8 +2299,9 @@ function renderInventoryUI() {
       gridEl.querySelectorAll('[data-equip-item]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (btn.dataset.held === '1') { btn.dataset.held = ''; return; }
-          const res = toggleEquipItem(inv, btn.dataset.equipItem);
+          const res = toggleEquipItem(inv, btn.dataset.equipItem, state.player);
           showToast(res.msg);
+          if (!res.ok && res.overweight) addLog(res.msg, 'warn');
           renderInventoryUI();
           persistGameQuietly();
         });
@@ -2524,8 +2532,12 @@ function cycleEquippedWeapon() {
     showToast(`Arma activa: ${ITEMS[nextId].name}`);
     return;
   }
-  const res = toggleEquipItem(inv, nextId);
+  const res = toggleEquipItem(inv, nextId, state.player);
   showToast(res.msg);
+  if (!res.ok) {
+    if (res.overweight) addLog(res.msg, 'warn');
+    return;
+  }
   spawnFloatingText(`${ITEMS[nextId].icon} ${ITEMS[nextId].name}`, '#38bdf8');
   renderInventoryUI();
   render();
@@ -4916,10 +4928,10 @@ function renderStorageModal() {
   const bagLoadMini = document.getElementById('storageBagLoad');
   if (bagLoadMini) {
     const w = getCarryWeight(state.inventory);
-    const cap = getCarryCapacity(state.player);
+    const cap = getCarryCapacity(state.player, state.inventory);
     const ratio = w / Math.max(1, cap);
     const full = w >= cap;
-    bagLoadMini.textContent = `⚖️ ${w} / ${cap}`;
+    bagLoadMini.textContent = `⚖️ ${w} / ${cap}${carryBonusText(state.inventory)}`;
     bagLoadMini.classList.toggle('near', !full && ratio >= 0.8);
     bagLoadMini.classList.toggle('full', full);
   }
@@ -6329,7 +6341,7 @@ function awardFaunaKill(res, animalId = null) {
     if (item.id.indexOf('cria_') === 0 && def) gotCria = def;
   }
   if (!animalId || state.player.targetAnimalId === animalId) state.player.targetAnimalId = null;
-  if (res.lootItems && res.lootItems.length && getCarryWeight(state.inventory) > getCarryCapacity(state.player)) {
+  if (res.lootItems && res.lootItems.length && getCarryWeight(state.inventory) > getCarryCapacity(state.player, state.inventory)) {
     addLog(`⚠️ Mochila sobrecargada: llevás ${carryLoadText(state.inventory, state.player)}. No podés recoger, comprar ni retirar más hasta vender o guardar algo.`, 'warn');
   }
   if (res.species === 'orc_warrior' || res.species === 'orc_shaman' || res.species === 'orc_warchief') {
@@ -7838,6 +7850,10 @@ function openItemInspectModal(itemId) {
   if (def.attackBonus) stats.push(`⚔️ +${def.attackBonus} Ataque`);
   if (def.defense) stats.push(`🛡️ +${def.defense} Defensa`);
   if (getItemWeight(itemId) > 0) stats.push(`⚖️ Pesa ${getItemWeight(itemId)}`);
+  if (def.category === 'weapon') {
+    const wBonus = getWeaponCarryBonusById(itemId);
+    stats.push(wBonus > 0 ? `🎒 Carga +${wBonus} ⚖️ al equiparla` : '🎒 Sin bono de carga al equiparla');
+  }
   if (def.healHp) stats.push(`❤️ +${def.healHp} Vida`);
   if (def.feedHunger) stats.push(`🍖 +${def.feedHunger} Saciedad`);
   if (def.curePoison) stats.push('🧪 Corta cualquier veneno');
@@ -7860,8 +7876,9 @@ function openItemInspectModal(itemId) {
     }
     listEl.innerHTML = btns.join('');
     document.getElementById('btnInspectEquip')?.addEventListener('click', () => {
-      const res = toggleEquipItem(state.inventory, itemId);
+      const res = toggleEquipItem(state.inventory, itemId, state.player);
       showToast(res.msg);
+      if (!res.ok && res.overweight) addLog(res.msg, 'warn');
       closeSpellPickerModal();
       renderInventoryUI();
       render();

@@ -1138,18 +1138,21 @@ export function removeItem(container, itemId, qty = 1) {
 
 /* ---------- Capacidad y peso de carga (estilo Tibia) ----------
    Cada ítem pesa (ITEMS[id].weight, en ⚖️). La mochila tiene un tope de carga que sube
-   con el nivel y depende de la apariencia: el Tanque es el que más carga (como el
-   caballero de Tibia), el Mago el que menos. Pasarse NO deja recoger, comprar, fabricar
-   ni retirar más ítems; la carga no frena el paso (eso lo hace solo la armadura pesada,
-   con `armorSlow`). El oro no pesa. */
+   con el nivel y depende del ARMA equipada: las armas cuerpo a cuerpo (espada, hacha,
+   maza) son las que más carga dan (+90 ⚖️, el caballero de Tibia), los arcos +40, y las
+   varas y báculos no dan bono. La apariencia es solo estética. Pasarse NO deja recoger,
+   comprar, fabricar ni retirar más ítems, y tampoco deja cambiar a un arma que baje el
+   tope por debajo de lo que ya llevás; la carga no frena el paso (eso lo hace solo la
+   armadura pesada, con `armorSlow`). El oro no pesa. */
 export const CARRY_BASE = 220;
 export const CARRY_PER_LEVEL = 4;
-export const CARRY_APPEARANCE_BONUS = Object.freeze({
-  base: 0,
-  archer: 30,
-  tank: 90,
-  druid: -15,
-  mage: -35
+export const CARRY_WEAPON_BONUS = Object.freeze({
+  sword: 90,
+  axe: 90,
+  mace: 90,
+  archery: 40,
+  nature: 0,
+  arcane: 0
 });
 export function getItemWeight(itemId) {
   const def = ITEMS[itemId];
@@ -1157,11 +1160,30 @@ export function getItemWeight(itemId) {
   const w = Number(def.weight);
   return Number.isFinite(w) && w > 0 ? w : 0;
 }
-export function getCarryCapacity(player) {
+/** Bono de capacidad que da un arma según su weaponType (0 si no es arma o no da bono). */
+export function getWeaponCarryBonusById(weaponId) {
+  if (!weaponId) return 0;
+  const def = ITEMS[weaponId];
+  const wt = def && def.weaponType;
+  return wt !== undefined && CARRY_WEAPON_BONUS[wt] !== undefined ? CARRY_WEAPON_BONUS[wt] : 0;
+}
+/** Bono de capacidad del arma equipada en el inventario. */
+export function getWeaponCarryBonus(inv) {
+  return getWeaponCarryBonusById(inv && inv.equippedWeapon);
+}
+/** Capacidad de carga con un arma dada (weaponId = null → sin arma). */
+export function getCarryCapacityWithWeapon(player, weaponId) {
   const level = Math.max(1, Math.floor(Number(player && player.level) || 1));
-  const ap = player && player.appearance;
-  const bonus = ap !== undefined && CARRY_APPEARANCE_BONUS[ap] !== undefined ? CARRY_APPEARANCE_BONUS[ap] : 0;
-  return Math.max(60, CARRY_BASE + (level - 1) * CARRY_PER_LEVEL + bonus);
+  return Math.max(60, CARRY_BASE + (level - 1) * CARRY_PER_LEVEL + getWeaponCarryBonusById(weaponId));
+}
+/** Capacidad de carga actual: base + nivel + bono del arma equipada en `inv`. */
+export function getCarryCapacity(player, inv = null) {
+  return getCarryCapacityWithWeapon(player, inv ? inv.equippedWeapon : null);
+}
+/** Texto del bono del arma para la barra y el panel de Personaje: « · Arma: +90». */
+export function carryBonusText(inv) {
+  if (!inv || !inv.equippedWeapon) return '';
+  return ` · Arma: +${getWeaponCarryBonus(inv)}`;
 }
 /** Peso que llevás encima: todo lo de la mochila más lo equipado que no esté en ella. */
 export function getCarryWeight(inv) {
@@ -1178,24 +1200,43 @@ export function getCarryWeight(inv) {
   return total;
 }
 export function getCarryRoom(inv, player) {
-  return Math.max(0, getCarryCapacity(player) - getCarryWeight(inv));
+  return Math.max(0, getCarryCapacity(player, inv) - getCarryWeight(inv));
 }
 export function canCarryWeight(inv, player, addWeight) {
   const extra = Math.max(0, Number(addWeight) || 0);
   if (extra <= 0) return true;
-  return getCarryWeight(inv) + extra <= getCarryCapacity(player);
+  return getCarryWeight(inv) + extra <= getCarryCapacity(player, inv);
 }
 export function carryLoadText(inv, player) {
-  return `${getCarryWeight(inv)}/${getCarryCapacity(player)} ⚖️`;
+  return `${getCarryWeight(inv)}/${getCarryCapacity(player, inv)} ⚖️`;
 }
 export function carryFullMsg(inv, player, addWeight = 0, itemId = null) {
   const cur = getCarryWeight(inv);
-  const cap = getCarryCapacity(player);
+  const cap = getCarryCapacity(player, inv);
   const def = itemId ? ITEMS[itemId] : null;
   const what = def
     ? `${def.icon} ${def.name} pesa ${getItemWeight(itemId)} ⚖️`
     : (addWeight > 0 ? `pesa ${addWeight} ⚖️` : '');
   return `🎒 No podés cargar más: llevás ${cur}/${cap} ⚖️${what ? ` y ${what}` : ''}. Vendé, guardá en el baúl o dejá algo en el Depósito.`;
+}
+/**
+ * Aviso cuando cambiar de arma (o guardarla) dejaría al jugador por encima del nuevo tope.
+ * `targetWeaponId` = null significa quedarse sin arma.
+ */
+export function weaponSwapBlockedMsg(inv, player, targetWeaponId) {
+  const cur = getCarryWeight(inv);
+  const curCap = getCarryCapacity(player, inv);
+  const newCap = getCarryCapacityWithWeapon(player, targetWeaponId);
+  const curBonus = getWeaponCarryBonus(inv);
+  const newBonus = getWeaponCarryBonusById(targetWeaponId);
+  const curDef = inv && inv.equippedWeapon ? ITEMS[inv.equippedWeapon] : null;
+  const targetDef = targetWeaponId ? ITEMS[targetWeaponId] : null;
+  const curTxt = curDef ? `${curDef.icon} ${curDef.name}` : 'sin arma';
+  const targetTxt = targetDef ? `${targetDef.icon} ${targetDef.name}` : 'sin arma';
+  const head = targetDef ? `No podés cambiar a ${targetTxt}` : `No podés guardar ${curTxt}`;
+  const newTxt = targetDef ? `${targetTxt} da +${newBonus}` : 'sin arma quedás en +0';
+  const falta = cur - newCap;
+  return `⚖️ ${head}: el tope bajaría de ${curCap} a ${newCap} ⚖️ (${curTxt} da +${curBonus} y ${newTxt}) y llevás ${cur} ⚖️. Vendé o guardá ${falta} ⚖️ o más (baúl, Depósito) antes de cambiarla.`;
 }
 /** Peso mínimo que da una casilla de recolección (para avisar antes de gastar el nodo). */
 function gatherNeedWeight(feature, hasAxe) {
@@ -1373,7 +1414,7 @@ export function gatherFromTile(inv, worldState, tile, totalMinutes = 0, player =
           outcome: 'nothing',
           color: '#94a3b8',
           floatTxt: 'Se zafó (mochila llena)',
-          msg: `🎣 Picó algo grande pero no te entra en la mochila (${getCarryWeight(inv)}/${getCarryCapacity(player)} ⚖️) · ${rodTxt}${usesTxt}`
+          msg: `🎣 Picó algo grande pero no te entra en la mochila (${getCarryWeight(inv)}/${getCarryCapacity(player, inv)} ⚖️) · ${rodTxt}${usesTxt}`
         };
       }
       addItem(inv.bag, roll.itemId, roll.qty);
@@ -1801,31 +1842,47 @@ export function craftRecipe(inv, recipeId, player = null, opts = null) {
     const slotKey = itemDef.equipSlot === 'head' ? 'equippedHead' : itemDef.equipSlot === 'legs' ? 'equippedLegs' : itemDef.equipSlot === 'boots' ? 'equippedBoots' : itemDef.equipSlot === 'shield' ? 'equippedShield' : 'equippedArmor';
     inv[slotKey] = outputId;
   }
-  if (itemDef && itemDef.category === 'weapon') inv.equippedWeapon = outputId;
+  let weaponNote = '';
+  if (itemDef && itemDef.category === 'weapon') {
+    // La capacidad depende del arma: si la nueva da menos tope y no entra lo que ya llevás,
+    // el arma queda en la mochila sin equipar (no se deja al jugador sobrecargado).
+    const capWithNew = getCarryCapacityWithWeapon(player, outputId);
+    if (!player || getCarryWeight(inv) <= capWithNew) inv.equippedWeapon = outputId;
+    else weaponNote = ` · queda en la mochila: con esa arma el tope baja a ${capWithNew} ⚖️ y llevás ${getCarryWeight(inv)} ⚖️`;
+  }
   if (player && recipe.trade) {
     const trRes = grantTradeXp(player, recipe.trade, 8);
     if (trRes.leveledUp) {
-      return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)` };
+      return { ok: true, msg: `¡Creaste ${recipe.icon} ${recipe.name}! (¡Oficio Nv.${trRes.level}!)${weaponNote}` };
     }
   }
   const extraWord = recipe.trade === 'leatherwork' ? '¡cuero de sobra!' : recipe.trade === 'smithing' ? '¡metal de sobra!' : '¡hilo de sobra!';
   const extraTxt = (extraOut || stationExtra) ? ` ×${qtyOut + extraOut + stationExtra} (${extraWord})` : '';
   const stationTxt = stationExtra ? ' · 🏠 tu estación dio 1 de más' : '';
-  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}${stationTxt}`, stationExtra };
+  return { ok: true, msg: `¡Fabricaste ${recipe.icon} ${recipe.name}!${extraTxt}${stationTxt}${weaponNote}`, stationExtra };
 }
 
-export function toggleEquipItem(inv, itemId) {
+export function toggleEquipItem(inv, itemId, player = null) {
   const def = ITEMS[itemId];
   if (!def) return { ok: false, msg: 'Objeto inválido' };
   if (getItemCount(inv.bag, itemId) <= 0) return { ok: false, msg: `No tenés ${def.name}` };
 
   if (def.category === 'weapon') {
-    if (inv.equippedWeapon === itemId) {
+    const target = inv.equippedWeapon === itemId ? null : itemId;
+    // Cambiar de arma cambia el tope de carga: si con la nueva quedarías por encima, no se cambia.
+    if (player) {
+      const curW = getCarryWeight(inv);
+      const newCap = getCarryCapacityWithWeapon(player, target);
+      if (curW > newCap) return { ok: false, overweight: true, msg: weaponSwapBlockedMsg(inv, player, target) };
+    }
+    if (!target) {
       inv.equippedWeapon = null;
       return { ok: true, msg: `Guardaste ${def.icon} ${def.name}` };
     }
     inv.equippedWeapon = itemId;
-    return { ok: true, msg: `Equipaste ${def.icon} ${def.name}` };
+    const bonus = getWeaponCarryBonusById(itemId);
+    const bonusTxt = bonus > 0 ? ` (+${bonus} ⚖️ de carga)` : ' (sin bono de carga)';
+    return { ok: true, msg: `Equipaste ${def.icon} ${def.name}${bonusTxt}` };
   }
   if (def.category === 'tool') {
     if (inv.equippedTool === itemId) {

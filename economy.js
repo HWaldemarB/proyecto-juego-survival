@@ -1,4 +1,4 @@
-import { ITEMS, addItem, getItemCount, getItemWeight, canCarryWeight, carryFullMsg } from './inventory.js';
+import { ITEMS, addItem, getItemCount, getItemWeight, getCarryWeight, getCarryCapacityWithWeapon, canCarryWeight, carryFullMsg } from './inventory.js';
 
 /**
  * Ciclo económico mínimo por asentamiento (v0.29).
@@ -243,7 +243,13 @@ export function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKe
 
   inv.gold -= baseCost;
   addItem(inv.bag, itemId, 1);
-  if (def.category === 'weapon') inv.equippedWeapon = itemId;
+  let weaponNote = '';
+  if (def.category === 'weapon') {
+    // La capacidad depende del arma: si la nueva da menos tope y no entra lo que llevás, queda en la mochila.
+    const capWithNew = getCarryCapacityWithWeapon(player, itemId);
+    if (!player || getCarryWeight(inv) <= capWithNew) inv.equippedWeapon = itemId;
+    else weaponNote = ` · queda en la mochila: con esa arma el tope baja a ${capWithNew} ⚖️ y llevás ${getCarryWeight(inv)} ⚖️`;
+  }
   if (itemId === 'hacha_piedra') inv.equippedTool = 'hacha_piedra';
 
   if (settlement) {
@@ -260,5 +266,5 @@ export function buyFromSettlementShop(inv, itemId, baseCost, settlement, stockKe
     settlement.prosperity = computeProsperity(settlement);
   }
 
-  return { ok: true, msg: `Compraste ${def.icon} ${def.name} (-${baseCost} 💰)` };
+  return { ok: true, msg: `Compraste ${def.icon} ${def.name} (-${baseCost} 💰)${weaponNote}` };
 }
