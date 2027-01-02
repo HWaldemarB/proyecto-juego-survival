@@ -2382,7 +2382,7 @@ const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
 let activeStation = null;
-const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano'];
+const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano', 'espada_escama', 'maza_dragon', 'arco_dragon', 'baculo_dragon'];
 
 function getBestConsumable(inv, list) {
   for (const id of list) {
@@ -2865,7 +2865,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas de Escama de Dragón (con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas y las armas de Escama de Dragón (espada de escamas y mazo de dragón, con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -2884,7 +2884,9 @@ function openNpcModal(npc, feedback = null) {
       { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
       { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
       { id: 'baculo_runico', name: 'Báculo Rúnico', price: 32 },
-      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 }
+      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 },
+      { id: 'espada_escama', name: 'Espada de Escamas de Dragón', price: 64 },
+      { id: 'maza_dragon', name: 'Mazo de Dragón', price: 66 }
     ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -2899,6 +2901,7 @@ function openNpcModal(npc, feedback = null) {
       { label: `⚔️ Comprar Espada de Acero Enano (+10 ⚔️) — ${priceTag(110)} 💰${stockTag('espada_acero_enano')}`, run: () => buyShopWithRep('espada_acero_enano', 110, settlement, 'espada_acero_enano') },
       { label: `🔮 Comprar Báculo Rúnico (+10 ✨) — ${priceTag(110)} 💰${stockTag('baculo_runico')}`, run: () => buyShopWithRep('baculo_runico', 110, settlement, 'baculo_runico') },
       { label: `🏹 Comprar Ballesta Enana (+11 🏹) — ${priceTag(120)} 💰${stockTag('ballesta_enana')}`, run: () => buyShopWithRep('ballesta_enana', 120, settlement, 'ballesta_enana') },
+      { label: `⚔️ Comprar Espada de Escamas de Dragón (+15 ⚔️) — ${priceTag(190)} 💰${stockTag('espada_escama')}`, run: () => buyShopWithRep('espada_escama', 190, settlement, 'espada_escama') },
       ...(!state.player.knownRecipes?.includes('maza_hierro') ? [{
         label: '📖 Aprender Receta: Maza de Hierro — 14 💰',
         run: () => {
@@ -3018,7 +3021,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña y el Manto de Escama de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña, el Manto de Escama de Dragón y el Báculo de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -3041,7 +3044,8 @@ function openNpcModal(npc, feedback = null) {
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
       { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', price: 18 },
-      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 }
+      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 },
+      { id: 'baculo_dragon', name: 'Báculo de Dragón', price: 58 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -3095,7 +3099,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso y el Cuero de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso, el Cuero de Dragón y el Arco de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -3114,7 +3118,8 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', price: 80 },
       { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', price: 52 },
       { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', price: 58 },
-      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 }
+      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 },
+      { id: 'arco_dragon', name: 'Arco de Dragón', price: 60 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';

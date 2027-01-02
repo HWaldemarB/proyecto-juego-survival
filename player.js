@@ -511,12 +511,12 @@ export function getWeaponType(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return 'unarmed';
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.weaponType) return itemsMap[wId].weaponType;
-  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano') return 'sword';
-  if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano') return 'mace';
+  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano' || wId === 'espada_escama') return 'sword';
+  if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano' || wId === 'maza_dragon') return 'mace';
   if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano' || wId === 'hacha_hierro') return 'axe';
-  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') return 'archery';
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana' || wId === 'arco_dragon') return 'archery';
   if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'nature';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'arcane';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico' || wId === 'baculo_dragon') return 'arcane';
   return 'unarmed';
 }
 
@@ -525,7 +525,7 @@ export function getInnateAbilityForWeapon(inv, itemsMap = null) {
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.innateSkill) return itemsMap[wId].innateSkill;
   if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'curacion';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'bola_fuego';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico' || wId === 'baculo_dragon') return 'bola_fuego';
   return null;
 }
 
@@ -765,7 +765,10 @@ export function getPlayerAttackDamage(player, inv) {
   const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
   let weaponBonus = 0;
-  if (wId === 'hacha_laberinto') weaponBonus = 14;
+  // Escalón 5 (Nv.25+): armas de escama de dragón
+  if (wId === 'espada_escama' || wId === 'maza_dragon' || wId === 'arco_dragon') weaponBonus = 15;
+  else if (wId === 'baculo_dragon') weaponBonus = 14;
+  else if (wId === 'hacha_laberinto') weaponBonus = 14;
   else if (wId === 'martillo_enano') weaponBonus = 12;
   else if (wId === 'hacha_acero_enano') weaponBonus = 11;
   else if (wId === 'ballesta_enana') weaponBonus = 11;
@@ -789,7 +792,7 @@ export function getPlayerAttackDamage(player, inv) {
   dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero de arquero (reforzado o de oso) suma un pequeño bono a distancia
-  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana' || wId === 'arco_dragon') {
     if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
     // Cuero de Dragón (Nv.25+): +2 🏹 por pieza, como declara su `rangedPower`

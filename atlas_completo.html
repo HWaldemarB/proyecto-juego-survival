@@ -7141,12 +7141,12 @@ function getWeaponType(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return 'unarmed';
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.weaponType) return itemsMap[wId].weaponType;
-  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano') return 'sword';
-  if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano') return 'mace';
+  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano' || wId === 'espada_escama') return 'sword';
+  if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano' || wId === 'maza_dragon') return 'mace';
   if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano' || wId === 'hacha_hierro') return 'axe';
-  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') return 'archery';
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana' || wId === 'arco_dragon') return 'archery';
   if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'nature';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'arcane';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico' || wId === 'baculo_dragon') return 'arcane';
   return 'unarmed';
 }
 
@@ -7155,7 +7155,7 @@ function getInnateAbilityForWeapon(inv, itemsMap = null) {
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.innateSkill) return itemsMap[wId].innateSkill;
   if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'curacion';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'bola_fuego';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico' || wId === 'baculo_dragon') return 'bola_fuego';
   return null;
 }
 
@@ -7395,7 +7395,10 @@ function getPlayerAttackDamage(player, inv) {
   const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
   let weaponBonus = 0;
-  if (wId === 'hacha_laberinto') weaponBonus = 14;
+  // Escalón 5 (Nv.25+): armas de escama de dragón
+  if (wId === 'espada_escama' || wId === 'maza_dragon' || wId === 'arco_dragon') weaponBonus = 15;
+  else if (wId === 'baculo_dragon') weaponBonus = 14;
+  else if (wId === 'hacha_laberinto') weaponBonus = 14;
   else if (wId === 'martillo_enano') weaponBonus = 12;
   else if (wId === 'hacha_acero_enano') weaponBonus = 11;
   else if (wId === 'ballesta_enana') weaponBonus = 11;
@@ -7419,7 +7422,7 @@ function getPlayerAttackDamage(player, inv) {
   dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero de arquero (reforzado o de oso) suma un pequeño bono a distancia
-  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana' || wId === 'arco_dragon') {
     if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
     // Cuero de Dragón (Nv.25+): +2 🏹 por pieza, como declara su `rangedPower`
@@ -14346,6 +14349,78 @@ const ITEM_ART = {
     '...oooooooooo...',
     '................',
   ],
+  espada_escama: [
+    '......oooo......',
+    '.....oDSrDo.....',
+    '.....oDqRDo.....',
+    '.....oDSrDo.....',
+    '.....oDqRDo.....',
+    '.....oDSrDo.....',
+    '.....oDqRDo.....',
+    '.....oDSrDo.....',
+    '.....oDqRDo.....',
+    '..oKKKKKKKKKKo..',
+    '...oKKKKKKKKo...',
+    '......oSro......',
+    '......oefo......',
+    '......oefo......',
+    '.....oKrSKo.....',
+    '......oooo......',
+  ],
+  maza_dragon: [
+    '...ozzzSrzzzo...',
+    '..oDDzDDDDzzNo..',
+    '..oSrSrSrSrSro..',
+    '..oqRqRqRqRqRo..',
+    '..orSrSrSrSrSo..',
+    '..oRqRqRqRqRqo..',
+    '..oDNzDNNNzzNo..',
+    '...ooooefoooo...',
+    '......oefo......',
+    '......oefo......',
+    '......oefo......',
+    '......oefo......',
+    '......oefo......',
+    '......oKko......',
+    '......oefo......',
+    '.......oo.......',
+  ],
+  arco_dragon: [
+    '..orSoo.........',
+    '..oRoRco........',
+    '..orooobo.......',
+    '..oRo..obo......',
+    '..oro...obo.....',
+    '..oRo....oco....',
+    '..oro....oco....',
+    '..oRo....okKo...',
+    '..oro....oKjo...',
+    '..oRo....oco....',
+    '..oro....oco....',
+    '..oRo...obo.....',
+    '..oro..obo......',
+    '..oRooobo.......',
+    '..ororco........',
+    '..oRqoo.........',
+  ],
+  baculo_dragon: [
+    '.......oo.......',
+    '......oSro......',
+    '.....oSkqro.....',
+    '.....oSqqqo.....',
+    '.....oSqqRo.....',
+    '......oqRR......',
+    '......oKDo......',
+    '......oNNo......',
+    '......oNNo......',
+    '......oNro......',
+    '......oNro......',
+    '......oNNo......',
+    '......oKDo......',
+    '......oNro......',
+    '......oNro......',
+    '.......oo.......',
+  ],
 };
 
 const ITEM_ART_PX = 16;
@@ -14535,6 +14610,11 @@ const ITEMS = {
   capucha_escama_cuero: { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', icon: '🧢', category: 'armor', weight: 9, equipSlot: 'head', defense: 4, rangedPower: 2, desc: 'Capucha de cuero oscuro con banda de escamas de dragón: afirma la puntería (+4 🛡️, +2 🏹 arquería).', sellPrice: 70 },
   grebas_escama_cuero: { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', icon: '👢', category: 'armor', weight: 14, equipSlot: 'legs', defense: 5, desc: 'Grebas de cuero oscuro con rodilleras de escamas de dragón (+5 🛡️).', sellPrice: 78 },
   botas_escama_cuero: { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', icon: '🥾', category: 'armor', weight: 9, equipSlot: 'boots', defense: 4, desc: 'Botas de cuero oscuro con caña de escamas y puntera reforzada (+4 🛡️).', sellPrice: 62 },
+  /* ---------- Armas de escama de dragón (escalón 5, Nv.25+): espada y mazo (Brokk), arco (Faelar) y báculo (Sylva) ---------- */
+  espada_escama: { id: 'espada_escama', name: 'Espada de Escamas de Dragón', icon: '⚔️', category: 'weapon', weight: 26, weaponType: 'sword', attackBonus: 15, desc: 'Espada forjada por Brokk con escamas de dragón sobre acero enano: hoja oscura con nervadura de brasa, guarda dorada y gema en el pomo (+15 ⚔️, pesa 26 ⚖️).', sellPrice: 160 },
+  maza_dragon: { id: 'maza_dragon', name: 'Mazo de Dragón', icon: '🔨', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 15, desc: 'Mazo de cabeza maciza cubierta de escamas de dragón, con tapas de acero enano y mango de madera (+15 🔨, pesa 30 ⚖️).', sellPrice: 170 },
+  arco_dragon: { id: 'arco_dragon', name: 'Arco de Dragón', icon: '🏹', category: 'weapon', weight: 12, weaponType: 'archery', attackBonus: 15, usesAmmo: 'flecha', desc: 'Arco de madera oscura envuelto en escamas de dragón, con puño dorado y cuerda tensa (+15 🏹, usa 🏹 Flechas, 5.2 pasos, pesa 12 ⚖️).', sellPrice: 150 },
+  baculo_dragon: { id: 'baculo_dragon', name: 'Báculo de Dragón', icon: '🔮', category: 'weapon', weight: 12, weaponType: 'arcane', attackBonus: 14, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con un orbe de escama de dragón engarzado en acero oscuro: ataque básico Proyectil Arcano (2✨) a distancia (+14 ✨, pesa 12 ⚖️). Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 150 },
   hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
   martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
@@ -14768,6 +14848,16 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
     desc: 'Vara de Druida (+10 🌿, incluye 💚 Curación)',
     cost: { madera: 2, hongo: 2, junco: 2 }
+  },
+  {
+    id: 'baculo_dragon',
+    name: 'Báculo de Dragón',
+    icon: '🔮',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (58 💰)',
+    desc: 'Báculo de Mago (+14 ✨, incluye ⚡ Chispa Arcana, pesa 12 ⚖️)',
+    cost: { escama_dragon: 2, madera: 2, seda_arana: 2 }
   },
   {
     id: 'maza_hierro',
@@ -15309,6 +15399,17 @@ const CRAFT_RECIPES = [
     desc: 'Botas de arquero (+4 🛡️)',
     cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
   },
+  {
+    id: 'arco_dragon',
+    name: 'Arco de Dragón',
+    icon: '🏹',
+    trade: 'leatherwork',
+    craftCat: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (60 💰)',
+    desc: 'Arco de arquero (usa 🏹 Flechas, +15 🏹 a 5.2 pasos, pesa 12 ⚖️)',
+    cost: { escama_dragon: 2, cuero_endurecido: 2, madera: 2 }
+  },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
     id: 'fundir_hierro',
@@ -15445,6 +15546,29 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (48 💰)',
     desc: 'Botas de placas de escama (+5 🛡️, pesan 26 ⚖️)',
     cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  /* ---------- Armas de escama de dragón (escalón 5, Nv.25+): espada y mazo de Brokk ---------- */
+  {
+    id: 'espada_escama',
+    name: 'Espada de Escamas de Dragón',
+    icon: '⚔️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (64 💰)',
+    desc: 'Espada de escamas de dragón (+15 ⚔️, pesa 26 ⚖️)',
+    cost: { escama_dragon: 3, escama_anciana: 1, acero_enano: 2, lingote_hierro: 1 }
+  },
+  {
+    id: 'maza_dragon',
+    name: 'Mazo de Dragón',
+    icon: '🔨',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (66 💰)',
+    desc: 'Mazo de escamas de dragón (+15 🔨, pesa 30 ⚖️)',
+    cost: { escama_dragon: 3, acero_enano: 2, madera: 2, cuero_curtido: 1 }
   },
   {
     id: 'hacha_acero_enano',
@@ -16782,6 +16906,7 @@ const BASE_SHOP_STOCK = {
   espada_acero_enano: 1,
   baculo_runico: 1,
   ballesta_enana: 1,
+  espada_escama: 1,
   /* Materiales que vende el herrero de Puerto Alba (Garen): lingote para las recetas del escalón 1 */
   lingote_hierro: 3
 };
@@ -16857,6 +16982,7 @@ function computeRestockStock(s) {
     espada_acero_enano: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_acero_enano * mult)),
     baculo_runico: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_runico * mult)),
     ballesta_enana: Math.max(1, Math.round(BASE_SHOP_STOCK.ballesta_enana * mult)),
+    espada_escama: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_escama * mult)),
     lingote_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.lingote_hierro * mult))
   };
 }
@@ -44157,7 +44283,7 @@ const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
 let activeStation = null;
-const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano'];
+const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano', 'espada_escama', 'maza_dragon', 'arco_dragon', 'baculo_dragon'];
 
 function getBestConsumable(inv, list) {
   for (const id of list) {
@@ -44640,7 +44766,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas de Escama de Dragón (con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas y las armas de Escama de Dragón (espada de escamas y mazo de dragón, con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -44659,7 +44785,9 @@ function openNpcModal(npc, feedback = null) {
       { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
       { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
       { id: 'baculo_runico', name: 'Báculo Rúnico', price: 32 },
-      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 }
+      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 },
+      { id: 'espada_escama', name: 'Espada de Escamas de Dragón', price: 64 },
+      { id: 'maza_dragon', name: 'Mazo de Dragón', price: 66 }
     ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -44674,6 +44802,7 @@ function openNpcModal(npc, feedback = null) {
       { label: `⚔️ Comprar Espada de Acero Enano (+10 ⚔️) — ${priceTag(110)} 💰${stockTag('espada_acero_enano')}`, run: () => buyShopWithRep('espada_acero_enano', 110, settlement, 'espada_acero_enano') },
       { label: `🔮 Comprar Báculo Rúnico (+10 ✨) — ${priceTag(110)} 💰${stockTag('baculo_runico')}`, run: () => buyShopWithRep('baculo_runico', 110, settlement, 'baculo_runico') },
       { label: `🏹 Comprar Ballesta Enana (+11 🏹) — ${priceTag(120)} 💰${stockTag('ballesta_enana')}`, run: () => buyShopWithRep('ballesta_enana', 120, settlement, 'ballesta_enana') },
+      { label: `⚔️ Comprar Espada de Escamas de Dragón (+15 ⚔️) — ${priceTag(190)} 💰${stockTag('espada_escama')}`, run: () => buyShopWithRep('espada_escama', 190, settlement, 'espada_escama') },
       ...(!state.player.knownRecipes?.includes('maza_hierro') ? [{
         label: '📖 Aprender Receta: Maza de Hierro — 14 💰',
         run: () => {
@@ -44793,7 +44922,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña y el Manto de Escama de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña, el Manto de Escama de Dragón y el Báculo de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -44816,7 +44945,8 @@ function openNpcModal(npc, feedback = null) {
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
       { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', price: 18 },
-      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 }
+      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 },
+      { id: 'baculo_dragon', name: 'Báculo de Dragón', price: 58 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -44870,7 +45000,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso y el Cuero de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso, el Cuero de Dragón y el Arco de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -44889,7 +45019,8 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', price: 80 },
       { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', price: 52 },
       { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', price: 58 },
-      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 }
+      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 },
+      { id: 'arco_dragon', name: 'Arco de Dragón', price: 60 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';

@@ -36,6 +36,7 @@ const BASE_SHOP_STOCK = {
   espada_acero_enano: 1,
   baculo_runico: 1,
   ballesta_enana: 1,
+  espada_escama: 1,
   /* Materiales que vende el herrero de Puerto Alba (Garen): lingote para las recetas del escalón 1 */
   lingote_hierro: 3
 };
@@ -111,6 +112,7 @@ function computeRestockStock(s) {
     espada_acero_enano: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_acero_enano * mult)),
     baculo_runico: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_runico * mult)),
     ballesta_enana: Math.max(1, Math.round(BASE_SHOP_STOCK.ballesta_enana * mult)),
+    espada_escama: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_escama * mult)),
     lingote_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.lingote_hierro * mult))
   };
 }

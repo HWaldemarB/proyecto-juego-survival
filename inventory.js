@@ -129,6 +129,11 @@ export const ITEMS = {
   capucha_escama_cuero: { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', icon: '🧢', category: 'armor', weight: 9, equipSlot: 'head', defense: 4, rangedPower: 2, desc: 'Capucha de cuero oscuro con banda de escamas de dragón: afirma la puntería (+4 🛡️, +2 🏹 arquería).', sellPrice: 70 },
   grebas_escama_cuero: { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', icon: '👢', category: 'armor', weight: 14, equipSlot: 'legs', defense: 5, desc: 'Grebas de cuero oscuro con rodilleras de escamas de dragón (+5 🛡️).', sellPrice: 78 },
   botas_escama_cuero: { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', icon: '🥾', category: 'armor', weight: 9, equipSlot: 'boots', defense: 4, desc: 'Botas de cuero oscuro con caña de escamas y puntera reforzada (+4 🛡️).', sellPrice: 62 },
+  /* ---------- Armas de escama de dragón (escalón 5, Nv.25+): espada y mazo (Brokk), arco (Faelar) y báculo (Sylva) ---------- */
+  espada_escama: { id: 'espada_escama', name: 'Espada de Escamas de Dragón', icon: '⚔️', category: 'weapon', weight: 26, weaponType: 'sword', attackBonus: 15, desc: 'Espada forjada por Brokk con escamas de dragón sobre acero enano: hoja oscura con nervadura de brasa, guarda dorada y gema en el pomo (+15 ⚔️, pesa 26 ⚖️).', sellPrice: 160 },
+  maza_dragon: { id: 'maza_dragon', name: 'Mazo de Dragón', icon: '🔨', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 15, desc: 'Mazo de cabeza maciza cubierta de escamas de dragón, con tapas de acero enano y mango de madera (+15 🔨, pesa 30 ⚖️).', sellPrice: 170 },
+  arco_dragon: { id: 'arco_dragon', name: 'Arco de Dragón', icon: '🏹', category: 'weapon', weight: 12, weaponType: 'archery', attackBonus: 15, usesAmmo: 'flecha', desc: 'Arco de madera oscura envuelto en escamas de dragón, con puño dorado y cuerda tensa (+15 🏹, usa 🏹 Flechas, 5.2 pasos, pesa 12 ⚖️).', sellPrice: 150 },
+  baculo_dragon: { id: 'baculo_dragon', name: 'Báculo de Dragón', icon: '🔮', category: 'weapon', weight: 12, weaponType: 'arcane', attackBonus: 14, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con un orbe de escama de dragón engarzado en acero oscuro: ataque básico Proyectil Arcano (2✨) a distancia (+14 ✨, pesa 12 ⚖️). Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 150 },
   hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
   martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
@@ -362,6 +367,16 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
     desc: 'Vara de Druida (+10 🌿, incluye 💚 Curación)',
     cost: { madera: 2, hongo: 2, junco: 2 }
+  },
+  {
+    id: 'baculo_dragon',
+    name: 'Báculo de Dragón',
+    icon: '🔮',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (58 💰)',
+    desc: 'Báculo de Mago (+14 ✨, incluye ⚡ Chispa Arcana, pesa 12 ⚖️)',
+    cost: { escama_dragon: 2, madera: 2, seda_arana: 2 }
   },
   {
     id: 'maza_hierro',
@@ -903,6 +918,17 @@ export const CRAFT_RECIPES = [
     desc: 'Botas de arquero (+4 🛡️)',
     cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
   },
+  {
+    id: 'arco_dragon',
+    name: 'Arco de Dragón',
+    icon: '🏹',
+    trade: 'leatherwork',
+    craftCat: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (60 💰)',
+    desc: 'Arco de arquero (usa 🏹 Flechas, +15 🏹 a 5.2 pasos, pesa 12 ⚖️)',
+    cost: { escama_dragon: 2, cuero_endurecido: 2, madera: 2 }
+  },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
     id: 'fundir_hierro',
@@ -1039,6 +1065,29 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (48 💰)',
     desc: 'Botas de placas de escama (+5 🛡️, pesan 26 ⚖️)',
     cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  /* ---------- Armas de escama de dragón (escalón 5, Nv.25+): espada y mazo de Brokk ---------- */
+  {
+    id: 'espada_escama',
+    name: 'Espada de Escamas de Dragón',
+    icon: '⚔️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (64 💰)',
+    desc: 'Espada de escamas de dragón (+15 ⚔️, pesa 26 ⚖️)',
+    cost: { escama_dragon: 3, escama_anciana: 1, acero_enano: 2, lingote_hierro: 1 }
+  },
+  {
+    id: 'maza_dragon',
+    name: 'Mazo de Dragón',
+    icon: '🔨',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (66 💰)',
+    desc: 'Mazo de escamas de dragón (+15 🔨, pesa 30 ⚖️)',
+    cost: { escama_dragon: 3, acero_enano: 2, madera: 2, cuero_curtido: 1 }
   },
   {
     id: 'hacha_acero_enano',
