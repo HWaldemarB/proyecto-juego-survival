@@ -7141,12 +7141,12 @@ function getWeaponType(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return 'unarmed';
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.weaponType) return itemsMap[wId].weaponType;
-  if (wId === 'espada_hierro') return 'sword';
+  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano') return 'sword';
   if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano') return 'mace';
-  if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano') return 'axe';
-  if (wId === 'arco_elfico' || wId === 'arco_corto') return 'archery';
-  if (wId === 'vara_savia') return 'nature';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo') return 'arcane';
+  if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano' || wId === 'hacha_hierro') return 'axe';
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') return 'archery';
+  if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'nature';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'arcane';
   return 'unarmed';
 }
 
@@ -7154,9 +7154,8 @@ function getInnateAbilityForWeapon(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return null;
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.innateSkill) return itemsMap[wId].innateSkill;
-  if (wId === 'vara_savia') return 'curacion';
-  if (wId === 'baculo_elemental') return 'bola_fuego';
-  if (wId === 'baculo_igneo') return 'bola_fuego';
+  if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'curacion';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'bola_fuego';
   return null;
 }
 
@@ -7396,23 +7395,31 @@ function getPlayerAttackDamage(player, inv) {
   const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
   let weaponBonus = 0;
-  if (wId === 'hacha_orca') weaponBonus = 10;
-  else if (wId === 'hacha_laberinto') weaponBonus = 14;
+  if (wId === 'hacha_laberinto') weaponBonus = 14;
   else if (wId === 'martillo_enano') weaponBonus = 12;
   else if (wId === 'hacha_acero_enano') weaponBonus = 11;
-  else if (wId === 'arco_elfico') weaponBonus = 9;
+  else if (wId === 'ballesta_enana') weaponBonus = 11;
+  else if (wId === 'hacha_orca') weaponBonus = 10;
+  else if (wId === 'arco_elfico') weaponBonus = 10;
+  else if (wId === 'espada_acero_enano') weaponBonus = 10;
+  else if (wId === 'baculo_runico') weaponBonus = 10;
+  else if (wId === 'vara_musgo') weaponBonus = 10;
   else if (wId === 'maza_hierro') weaponBonus = 8;
   else if (wId === 'espada_hierro') weaponBonus = 7;
+  else if (wId === 'hacha_hierro') weaponBonus = 7;
+  else if (wId === 'vara_lianas') weaponBonus = 7;
+  else if (wId === 'baculo_plata') weaponBonus = 7;
   else if (wId === 'baculo_igneo') weaponBonus = 6;
   else if (wId === 'arco_corto') weaponBonus = 5;
   else if (wId === 'hacha_mano') weaponBonus = 5;
   else if (wId === 'maza_madera') weaponBonus = 4;
+  else if (wId === 'hoja_corta') weaponBonus = 4;
   else if (wId === 'baculo_elemental') weaponBonus = 3;
   else if (wId === 'vara_savia') weaponBonus = 3;
   dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
-  if (wId === 'arco_elfico' || wId === 'arco_corto') {
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
     if (inv?.equippedArmor === 'coleto_cuero') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref') dmg += 1;
   }
@@ -13718,6 +13725,151 @@ const ITEM_ART = {
     '.....oooooo.....',
     '................',
   ],
+  /* ---------- Escalones de armas por nivel (Puerto Alba, Lórien y Forja Alta) ---------- */
+  hoja_corta: [
+    '................',
+    '.............oWo',
+    '............oWLo',
+    '...........oWLo.',
+    '..........oWLo..',
+    '.........oWLo...',
+    '........oWLo....',
+    '.......oWLo.....',
+    '......oWLo......',
+    '.....oWLo.......',
+    '..oKKKKKKo......',
+    '....ohho........',
+    '...ohho.........',
+    '..oKKo..........',
+    '...oo...........',
+    '................',
+  ],
+  hacha_hierro: [
+    '.......oeho.....',
+    '...oooooeho.....',
+    '.oMWLLLoeho.....',
+    'oMWLLLMoeho.....',
+    'oMWLLMMoeho.....',
+    'oMWLMMMoeho.....',
+    '.oMWLMMoeho.....',
+    '..oMMMDoeho.....',
+    '...oooooeho.....',
+    '.......oeho.....',
+    '.......oeho.....',
+    '.......oeho.....',
+    '.......oeho.....',
+    '.......oeho.....',
+    '.......oeho.....',
+    '........oo......',
+  ],
+  vara_lianas: [
+    '.....ooooooo....',
+    '....oVVEEEVVo...',
+    '...oVEEoooEEVo..',
+    '...oVEo...oEVo..',
+    '...oVEo...oEVo..',
+    '...oVEEo.oEEVo..',
+    '....oVVEEEEVo...',
+    '.....ooooooo....',
+    '......oeho......',
+    '......oeho......',
+    '.....oEEho......',
+    '......oeho......',
+    '......oeho......',
+    '.....oEEho......',
+    '......oeho......',
+    '.......oo.......',
+  ],
+  baculo_plata: [
+    '.......oo.......',
+    '......oWWo......',
+    '.....oWLLMo.....',
+    '....oWLLDLLo....',
+    '....oWLLDLLo....',
+    '.....oWLLMo.....',
+    '......oWLLo.....',
+    '.......oLo......',
+    '......ofio......',
+    '......oMDo......',
+    '......ofio......',
+    '......ofio......',
+    '......oMDo......',
+    '......ofio......',
+    '......ofio......',
+    '.......oo.......',
+  ],
+  vara_musgo: [
+    '......oooo......',
+    '....ooEVVEoo....',
+    '...oEVVEVVEEo...',
+    '...oVEEEEVVEo...',
+    '....ooEVEEoo....',
+    '......oeho......',
+    '......oeho......',
+    '.....oEeho......',
+    '......oeho......',
+    '......oEVo......',
+    '......oeho......',
+    '.....oEeho......',
+    '......oeho......',
+    '......oeho......',
+    '......ohfo......',
+    '.......oo.......',
+  ],
+  espada_acero_enano: [
+    '......oooo......',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '.....oMLDNo.....',
+    '..oKKKKKKKKKKo..',
+    '...oKKKKKKKKo...',
+    '......oMNo......',
+    '......oMNo......',
+    '......oMNo......',
+    '.....oKKKKo.....',
+    '......oooo......',
+  ],
+  baculo_runico: [
+    '.......oo.......',
+    '......oUto......',
+    '.....oUtBto.....',
+    '.....oUBBBo.....',
+    '.....oUBBBo.....',
+    '......oBBo......',
+    '......oKDo......',
+    '......oNNo......',
+    '......oNNo......',
+    '......oNto......',
+    '......oNto......',
+    '......oNNo......',
+    '......oKDo......',
+    '......oNto......',
+    '......oNto......',
+    '.......oo.......',
+  ],
+  ballesta_enana: [
+    '................',
+    '............oo..',
+    '...........cLo..',
+    '..........coLo..',
+    '.........c.oLo..',
+    '.......c...oLo..',
+    '......c....oLo..',
+    '..ooocooooooLo..',
+    '.oeeceeeeeeoLo..',
+    '.oeeeceeeeeoLo..',
+    '..ooooocooooLo..',
+    '.oheo.oMc..oLo..',
+    '.oheo.oo.c.oLo..',
+    '...........cLo..',
+    '............oo..',
+    '................',
+  ],
 };
 
 const ITEM_ART_PX = 16;
@@ -13812,7 +13964,7 @@ const ITEMS = {
   hacha_orca: { id: 'hacha_orca', name: 'Hacha de Guerra Orca', icon: '🪓', category: 'weapon', weight: 22, weaponType: 'axe', attackBonus: 10, desc: 'Hacha pesada de dos filos con gran impacto.', sellPrice: 24 },
   cerveza_enana: { id: 'cerveza_enana', name: 'Cerveza Enana', icon: '🍺', category: 'consumable', weight: 2, healHp: 35, feedHunger: 25, restoreMana: 8, sellPrice: 6 },
   carne_asada: { id: 'carne_asada', name: 'Carne Asada', icon: '🍖', category: 'consumable', weight: 2, healHp: 50, feedHunger: 50, sellPrice: 8 },
-  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weight: 10, weaponType: 'archery', attackBonus: 9, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
+  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weight: 10, weaponType: 'archery', attackBonus: 10, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
   maza_madera: { id: 'maza_madera', name: 'Garrote de Roble', icon: '🏏', category: 'weapon', weight: 8, weaponType: 'mace', attackBonus: 4, desc: 'Maza inicial de madera maciza.', sellPrice: 6 },
   maza_hierro: { id: 'maza_hierro', name: 'Maza de Hierro', icon: '🔨', category: 'weapon', weight: 18, weaponType: 'mace', attackBonus: 8, desc: 'Maza pesada ideal para golpes demoledores.', sellPrice: 16 },
   hacha_mano: { id: 'hacha_mano', name: 'Hacha de Mano', icon: '🪓', category: 'weapon', weight: 8, weaponType: 'axe', attackBonus: 5, desc: 'Hacha ligera de combate cuerpo a cuerpo.', sellPrice: 7 },
@@ -13820,8 +13972,17 @@ const ITEMS = {
   vara_savia: { id: 'vara_savia', name: 'Vara de Savia', icon: '🌿', category: 'weapon', weight: 8, weaponType: 'nature', attackBonus: 3, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 12 },
   baculo_elemental: { id: 'baculo_elemental', name: 'Báculo Elemental', icon: '🔮', category: 'weapon', weight: 9, weaponType: 'arcane', attackBonus: 3, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 14 },
   baculo_igneo: { id: 'baculo_igneo', name: 'Báculo de Brasas', icon: '🔥', category: 'weapon', weight: 12, weaponType: 'arcane', attackBonus: 6, innateSkill: 'bola_fuego', basicSpellName: 'Brasa Ígnea', desc: 'Báculo encantado: ataque básico Brasa Ígnea (2✨) a distancia. Aprendé 🔥 Bola de Fuego y otros hechizos de mago.', sellPrice: 28 },
+  /* ---------- Escalones de armas por nivel: Puerto Alba (Nv.1-5), Lórien (Nv.6-10) y Forja Alta (Nv.11-15) ---------- */
+  hoja_corta: { id: 'hoja_corta', name: 'Hoja Corta', icon: '🗡️', category: 'weapon', weight: 12, weaponType: 'sword', attackBonus: 4, desc: 'Espada corta y liviana, forjada por Garen para empezar (+4 ⚔️, pesa 12 ⚖️).', sellPrice: 8 },
+  hacha_hierro: { id: 'hacha_hierro', name: 'Hacha de Hierro', icon: '🪓', category: 'weapon', weight: 16, weaponType: 'axe', attackBonus: 7, desc: 'Hacha de hierro de filo ancho y mango de madera (+7 🪓, pesa 16 ⚖️).', sellPrice: 13 },
+  vara_lianas: { id: 'vara_lianas', name: 'Vara de Lianas', icon: '🌿', category: 'weapon', weight: 8, weaponType: 'nature', attackBonus: 7, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida trenzada con lianas del bosque: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 19 },
+  baculo_plata: { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', icon: '🔮', category: 'weapon', weight: 10, weaponType: 'arcane', attackBonus: 7, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con una hoja de plata en la punta: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 21 },
+  vara_musgo: { id: 'vara_musgo', name: 'Vara de Musgo', icon: '🌿', category: 'weapon', weight: 9, weaponType: 'nature', attackBonus: 10, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida cubierta de musgo del bosque antiguo: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 26 },
+  espada_acero_enano: { id: 'espada_acero_enano', name: 'Espada de Acero Enano', icon: '⚔️', category: 'weapon', weight: 22, weaponType: 'sword', attackBonus: 10, desc: 'Espada de acero enano: hoja maciza, guarda de cuero y contrapeso de forja (+10 ⚔️, pesa 22 ⚖️).', sellPrice: 92 },
+  baculo_runico: { id: 'baculo_runico', name: 'Báculo Rúnico', icon: '🔮', category: 'weapon', weight: 10, weaponType: 'arcane', attackBonus: 10, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con runas enanas grabadas en el asta: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 90 },
+  ballesta_enana: { id: 'ballesta_enana', name: 'Ballesta Enana', icon: '🏹', category: 'weapon', weight: 12, weaponType: 'archery', attackBonus: 11, usesAmmo: 'flecha', desc: 'Ballesta de acero enano, certera y pesada (usa 🏹 Flechas, 5.2 pasos, pesa 12 ⚖️).', sellPrice: 100 },
   capa_elfica: { id: 'capa_elfica', name: 'Capa Élfica', icon: '🧝', category: 'armor', weight: 6, equipSlot: 'body', defense: 3, desc: 'Armadura/capa élfica ligera contra el frío (+3 🛡️).', sellPrice: 24 },
-  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', weight: 1, desc: 'Munición para Arco Corto y Arco Élfico.', sellPrice: 1 },
+  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', weight: 1, desc: 'Munición para Arco Corto, Arco Élfico y Ballesta Enana.', sellPrice: 1 },
   casco_cuero: { id: 'casco_cuero', name: 'Capucha de Cuero', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 1, desc: 'Protección básica para la cabeza (+1 🛡️).', sellPrice: 7 },
   tunica_viajero: { id: 'tunica_viajero', name: 'Túnica de Viajero', icon: '👕', category: 'armor', weight: 8, equipSlot: 'body', defense: 1, desc: 'Armadura ligera inicial (+1 🛡️).', sellPrice: 7 },
   pantalon_tela: { id: 'pantalon_tela', name: 'Pantalón Reforzado', icon: '👖', category: 'armor', weight: 6, equipSlot: 'legs', defense: 1, desc: 'Pantalón básico de explorador (+1 🛡️).', sellPrice: 7 },
@@ -14075,6 +14236,36 @@ const CRAFT_RECIPES = [
     cost: { madera: 2, piedra: 2, junco: 1 }
   },
   {
+    id: 'vara_lianas',
+    name: 'Vara de Lianas',
+    icon: '🌿',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (16 💰)',
+    desc: 'Vara de Druida (+7 🌿, incluye 💚 Curación)',
+    cost: { madera: 2, junco: 2, hongo: 1 }
+  },
+  {
+    id: 'baculo_plata',
+    name: 'Báculo de Hoja de Plata',
+    icon: '🔮',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (18 💰)',
+    desc: 'Báculo de Mago (+7 ✨, incluye ⚡ Chispa Arcana)',
+    cost: { madera: 2, pluma: 2, junco: 1 }
+  },
+  {
+    id: 'vara_musgo',
+    name: 'Vara de Musgo',
+    icon: '🌿',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Vara de Druida (+10 🌿, incluye 💚 Curación)',
+    cost: { madera: 2, hongo: 2, junco: 2 }
+  },
+  {
     id: 'maza_hierro',
     name: 'Maza de Hierro',
     icon: '🔨',
@@ -14190,6 +14381,26 @@ const CRAFT_RECIPES = [
     cost: { mineral_hierro: 2, madera: 1, colmillo: 1 }
   },
   {
+    id: 'hoja_corta',
+    name: 'Hoja Corta',
+    icon: '🗡️',
+    trade: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Garen en la Herrería de Puerto Alba (8 💰)',
+    desc: 'Espada corta y liviana (+4 ⚔️, entrena Espada)',
+    cost: { lingote_hierro: 1, madera: 1 }
+  },
+  {
+    id: 'hacha_hierro',
+    name: 'Hacha de Hierro',
+    icon: '🪓',
+    trade: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Garen en la Herrería de Puerto Alba (16 💰)',
+    desc: 'Hacha de hierro de filo ancho (+7 🪓, entrena Hacha)',
+    cost: { lingote_hierro: 2, madera: 1 }
+  },
+  {
     id: 'pico_hierro',
     name: 'Pico de Hierro',
     icon: '⛏️',
@@ -14213,7 +14424,7 @@ const CRAFT_RECIPES = [
     icon: '🏹',
     trade: 'smithing',
     repeatable: false,
-    desc: 'Arco largo (usa 🏹 Flechas, +9 ⚔️ a 5.2 pasos)',
+    desc: 'Arco largo (usa 🏹 Flechas, +10 ⚔️ a 5.2 pasos)',
     cost: { madera: 3, pluma: 2, junco: 1 }
   },
   {
@@ -14532,8 +14743,40 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (38 💰)',
     desc: 'Martillo pesado de acero enano (+12 🔨, pesa 30 ⚖️)',
     cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1, madera: 2 }
-  }
-,
+  },
+  {
+    id: 'espada_acero_enano',
+    name: 'Espada de Acero Enano',
+    icon: '⚔️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (32 💰)',
+    desc: 'Espada de acero enano (+10 ⚔️, pesa 22 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'baculo_runico',
+    name: 'Báculo Rúnico',
+    icon: '🔮',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (32 💰)',
+    desc: 'Báculo rúnico de acero enano (+10 ✨, pesa 10 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, madera: 2 }
+  },
+  {
+    id: 'ballesta_enana',
+    name: 'Ballesta Enana',
+    icon: '🏹',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (36 💰)',
+    desc: 'Ballesta de acero enano (usa 🏹 Flechas, +11 🏹 a 5.2 pasos, pesa 12 ⚖️)',
+    cost: { acero_enano: 2, madera: 2, cuero_curtido: 1 }
+  },
   /* ---------- Pesca: recetas de cocina de pescado (se saben de entrada), cebos y cañas ---------- */
   {
     id: 'sardina_asada',
@@ -15805,7 +16048,18 @@ const BASE_SHOP_STOCK = {
   nectar_elfico: 4,
   arco_elfico: 2,
   capa_elfica: 2,
-  escudo_madera: 2
+  escudo_madera: 2,
+  /* Escalones de armas por nivel: Puerto Alba, Lórien y Forja Alta */
+  hoja_corta: 2,
+  hacha_hierro: 2,
+  vara_lianas: 2,
+  baculo_plata: 2,
+  vara_musgo: 2,
+  espada_acero_enano: 1,
+  baculo_runico: 1,
+  ballesta_enana: 1,
+  /* Materiales que vende el herrero de Puerto Alba (Garen): lingote para las recetas del escalón 1 */
+  lingote_hierro: 3
 };
 
 function computeProsperity(s) {
@@ -15847,10 +16101,10 @@ function getProsperityBadge(s) {
   return { label: 'Estable', icon: '⚖️', color: '#facc15' };
 }
 
-function restockSettlementShop(s) {
+function computeRestockStock(s) {
   const p = s.prosperity || computeProsperity(s);
   const mult = p === 'Próspero' ? 1.5 : p === 'Escasez' ? 0.5 : 1.0;
-  s.shopStock = {
+  return {
     pocion_vida: Math.max(1, Math.round(BASE_SHOP_STOCK.pocion_vida * mult + Math.min(3, Math.floor((s.herbs || 0) / 15)))),
     pan: Math.max(2, Math.round(BASE_SHOP_STOCK.pan * mult + Math.min(4, Math.floor((s.food || 0) / 18)))),
     estofado: Math.max(1, Math.round(BASE_SHOP_STOCK.estofado * mult)),
@@ -15870,8 +16124,21 @@ function restockSettlementShop(s) {
     nectar_elfico: Math.max(1, Math.round(BASE_SHOP_STOCK.nectar_elfico * mult)),
     arco_elfico: Math.max(1, Math.round(BASE_SHOP_STOCK.arco_elfico * mult)),
     capa_elfica: Math.max(1, Math.round(BASE_SHOP_STOCK.capa_elfica * mult)),
-    escudo_madera: Math.max(1, Math.round(BASE_SHOP_STOCK.escudo_madera * mult))
+    escudo_madera: Math.max(1, Math.round(BASE_SHOP_STOCK.escudo_madera * mult)),
+    hoja_corta: Math.max(1, Math.round(BASE_SHOP_STOCK.hoja_corta * mult)),
+    hacha_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.hacha_hierro * mult)),
+    vara_lianas: Math.max(1, Math.round(BASE_SHOP_STOCK.vara_lianas * mult)),
+    baculo_plata: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_plata * mult)),
+    vara_musgo: Math.max(1, Math.round(BASE_SHOP_STOCK.vara_musgo * mult)),
+    espada_acero_enano: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_acero_enano * mult)),
+    baculo_runico: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_runico * mult)),
+    ballesta_enana: Math.max(1, Math.round(BASE_SHOP_STOCK.ballesta_enana * mult)),
+    lingote_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.lingote_hierro * mult))
   };
+}
+
+function restockSettlementShop(s) {
+  s.shopStock = computeRestockStock(s);
 }
 
 function ensureSettlementEconomy(s, simDays = 1) {
@@ -15884,6 +16151,18 @@ function ensureSettlementEconomy(s, simDays = 1) {
   if (!s.prosperity) s.prosperity = computeProsperity(s);
   if (!s.shopStock || typeof s.shopStock !== 'object') {
     restockSettlementShop(s);
+  } else {
+    // Partidas viejas: completar las claves de stock que todavía no existían cuando se guardó la partida.
+    let missing = false;
+    for (const k of Object.keys(BASE_SHOP_STOCK)) {
+      if (typeof s.shopStock[k] !== 'number') { missing = true; break; }
+    }
+    if (missing) {
+      const fresh = computeRestockStock(s);
+      for (const k of Object.keys(fresh)) {
+        if (typeof s.shopStock[k] !== 'number') s.shopStock[k] = fresh[k];
+      }
+    }
   }
   if (typeof s.lastRestockDay !== 'number') s.lastRestockDay = simDays;
   return s;
@@ -43134,7 +43413,7 @@ const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
 let activeStation = null;
-const WEAPON_CYCLE = ['espada_hierro', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'pico_hierro', 'arco_elfico', 'arco_corto', 'vara_savia', 'baculo_elemental', 'baculo_igneo', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano'];
+const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano'];
 
 function getBestConsumable(inv, list) {
   for (const id of list) {
@@ -43455,7 +43734,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_smith') {
-    descEl.textContent = `Acero y piedra bien templados. Compro madera, piedra y trofeos de caza.${ecoLine}`;
+    descEl.textContent = `Acero y piedra bien templados. Forjo las armas de hierro de Puerto Alba: hoja corta, hacha de hierro, espada y flechas, y vendo lingotes de hierro para tus recetas. Compro madera, piedra y trofeos de caza.${ecoLine}`;
     const smithIds = ['madera', 'ramita', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'pluma'];
     const prev = getDynamicSellPreview(state.inventory, smithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -43464,7 +43743,10 @@ function openNpcModal(npc, feedback = null) {
       : '💰 Vender materiales / caza (sin stock)';
     actions = [
       { label: '🪓 Fabricar Hacha de Piedra (2🌿 + 2🪨)', run: () => craftStoneAxe(state.inventory) },
-      { label: `⚔️ Comprar Espada de Hierro — ${priceTag(15)} 💰${stockTag('espada_hierro')}`, run: () => buyShopWithRep('espada_hierro', 15, settlement, 'espada_hierro') },
+      { label: `⚔️ Comprar Espada de Hierro (+7 ⚔️) — ${priceTag(15)} 💰${stockTag('espada_hierro')}`, run: () => buyShopWithRep('espada_hierro', 15, settlement, 'espada_hierro') },
+      { label: `🗡️ Comprar Hoja Corta (+4 ⚔️) — ${priceTag(10)} 💰${stockTag('hoja_corta')}`, run: () => buyShopWithRep('hoja_corta', 10, settlement, 'hoja_corta') },
+      { label: `🪓 Comprar Hacha de Hierro (+7 🪓) — ${priceTag(16)} 💰${stockTag('hacha_hierro')}`, run: () => buyShopWithRep('hacha_hierro', 16, settlement, 'hacha_hierro') },
+      { label: `🔩 Comprar Lingote de Hierro — ${priceTag(11)} 💰${stockTag('lingote_hierro')}`, run: () => buyShopWithRep('lingote_hierro', 11, settlement, 'lingote_hierro') },
       { label: `🏹 Comprar Flechas (×10) — ${priceTag(6)} 💰`, run: () => buyArrowBundle(priceTag(6)) },
       { label: `🏏 Comprar Garrote de Roble — ${priceTag(7)} 💰${stockTag('maza_madera')}`, run: () => buyShopWithRep('maza_madera', 7, settlement, 'maza_madera') },
       { label: `🪓 Comprar Hacha de Mano — ${priceTag(8)} 💰${stockTag('hacha_mano')}`, run: () => buyShopWithRep('hacha_mano', 8, settlement, 'hacha_mano') },
@@ -43485,6 +43767,26 @@ function openNpcModal(npc, feedback = null) {
           state.inventory.gold -= 14;
           ensurePlayerSkills(state.player);
           if (!state.player.knownRecipes.includes('espada_hierro')) state.player.knownRecipes.push('espada_hierro');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('hoja_corta') ? [{
+        label: '📖 Aprender Receta: Hoja Corta — 8 💰',
+        run: () => {
+          if (state.inventory.gold < 8) return { ok: false, msg: 'Necesitás 8 monedas de oro.' };
+          state.inventory.gold -= 8;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('hoja_corta')) state.player.knownRecipes.push('hoja_corta');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('hacha_hierro') ? [{
+        label: '📖 Aprender Receta: Hacha de Hierro — 16 💰',
+        run: () => {
+          if (state.inventory.gold < 16) return { ok: false, msg: 'Necesitás 16 monedas de oro.' };
+          state.inventory.gold -= 16;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('hacha_hierro')) state.player.knownRecipes.push('hacha_hierro');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
         }
       }] : [])
@@ -43594,7 +43896,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -43605,7 +43907,10 @@ function openNpcModal(npc, feedback = null) {
       { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 },
       { id: 'botas_placas', name: 'Botas de Placas', price: 18 },
       { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', price: 34 },
-      { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 }
+      { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
+      { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
+      { id: 'baculo_runico', name: 'Báculo Rúnico', price: 32 },
+      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 }
     ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -43617,6 +43922,9 @@ function openNpcModal(npc, feedback = null) {
       { label: `🔨 Comprar Maza de Hierro (+8 🔨) — ${priceTag(18)} 💰${stockTag('maza_hierro')}`, run: () => buyShopWithRep('maza_hierro', 18, settlement, 'maza_hierro') },
       { label: `🪓 Comprar Hacha de Mano (+5 🪓) — ${priceTag(8)} 💰${stockTag('hacha_mano')}`, run: () => buyShopWithRep('hacha_mano', 8, settlement, 'hacha_mano') },
       { label: `⛏️ Comprar Pico de Hierro (+8 🔨) — ${priceTag(18)} 💰${stockTag('pico_hierro')}`, run: () => buyShopWithRep('pico_hierro', 18, settlement, 'pico_hierro') },
+      { label: `⚔️ Comprar Espada de Acero Enano (+10 ⚔️) — ${priceTag(110)} 💰${stockTag('espada_acero_enano')}`, run: () => buyShopWithRep('espada_acero_enano', 110, settlement, 'espada_acero_enano') },
+      { label: `🔮 Comprar Báculo Rúnico (+10 ✨) — ${priceTag(110)} 💰${stockTag('baculo_runico')}`, run: () => buyShopWithRep('baculo_runico', 110, settlement, 'baculo_runico') },
+      { label: `🏹 Comprar Ballesta Enana (+11 🏹) — ${priceTag(120)} 💰${stockTag('ballesta_enana')}`, run: () => buyShopWithRep('ballesta_enana', 120, settlement, 'ballesta_enana') },
       ...(!state.player.knownRecipes?.includes('maza_hierro') ? [{
         label: '📖 Aprender Receta: Maza de Hierro — 14 💰',
         run: () => {
@@ -43736,7 +44044,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -43748,6 +44056,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
       { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
     ];
+    const sylvaArmas = [
+      { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
+      { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', price: 18 },
+      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -43756,7 +44069,10 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — ${priceTag(10)} 💰${stockTag('pocion_vida')}`, run: () => buyShopWithRep('pocion_vida', 10, settlement, 'pocion_vida') },
       { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — ${priceTag(11)} 💰${stockTag('nectar_elfico')}`, run: () => buyShopWithRep('nectar_elfico', 11, settlement, 'nectar_elfico') },
-      { label: `🌿 Comprar Vara de Savia (Druida) — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `🌿 Comprar Vara de Savia (Druida, +3 🌿) — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `🌿 Comprar Vara de Lianas (Druida, +7 🌿) — ${priceTag(22)} 💰${stockTag('vara_lianas')}`, run: () => buyShopWithRep('vara_lianas', 22, settlement, 'vara_lianas') },
+      { label: `🔮 Comprar Báculo de Hoja de Plata (Mago, +7 ✨) — ${priceTag(24)} 💰${stockTag('baculo_plata')}`, run: () => buyShopWithRep('baculo_plata', 24, settlement, 'baculo_plata') },
+      { label: `🌿 Comprar Vara de Musgo (Druida, +10 🌿) — ${priceTag(30)} 💰${stockTag('vara_musgo')}`, run: () => buyShopWithRep('vara_musgo', 30, settlement, 'vara_musgo') },
       { label: `💊 Comprar Antídoto (corta cualquier veneno) — ${priceTag(12)} 💰`, run: () => buyFromNpc(state.inventory, 'antidoto', priceTag(12)) },
       ...(!state.player.knownSpells?.includes('espinas_vivas') ? [{
         label: '🌿 Aprender Hechizo: Látigo de Espinas (Vara) — 14 💰',
@@ -43783,6 +44099,17 @@ function openNpcModal(npc, feedback = null) {
           state.player.knownRecipes.push(t.id);
           return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧵 Textil.` };
         }
+      })),
+      ...sylvaArmas.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `🌿 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧪 Alquimia.` };
+        }
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
@@ -43807,7 +44134,7 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🏹 Comprar Flechas (×10) — ${priceTag(6)} 💰`, run: () => buyArrowBundle(priceTag(6)) },
       { label: `🏹 Comprar Arco Corto (+5 🏹) — ${priceTag(10)} 💰${stockTag('arco_corto')}`, run: () => buyShopWithRep('arco_corto', 10, settlement, 'arco_corto') },
-      { label: `🏹 Comprar Arco Élfico (+9 🏹) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
+      { label: `🏹 Comprar Arco Élfico (+10 🏹) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
       ...(!state.player.knownSpells?.includes('disparo_potente') ? [{
         label: '🎯 Aprender Técnica: Disparo Potente (Arco) — 12 💰',
         run: () => learnAbilityFromNpc('disparo_potente', 12)
@@ -43879,6 +44206,7 @@ function openNpcModal(npc, feedback = null) {
       { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan', state.player) },
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — 10 💰${stockTag('pocion_vida')}`, run: () => buyFromSettlementShop(state.inventory, 'pocion_vida', 10, settlement, 'pocion_vida', state.player) },
       { label: `🛡️ Comprar Escudo de Madera (+1 🛡️) — ${priceTag(16)} 💰${stockTag('escudo_madera')}`, run: () => buyShopWithRep('escudo_madera', 16, settlement, 'escudo_madera') },
+      { label: `🏹 Comprar Arco Corto (+5 🏹) — ${priceTag(10)} 💰${stockTag('arco_corto')}`, run: () => buyShopWithRep('arco_corto', 10, settlement, 'arco_corto') },
       { label: sellLabel, run: () => sellShopWithRep(mIds, settlement) }
     ];
   } else if (npc.id === 'npc_fisherman') {
@@ -43997,7 +44325,7 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — ${priceTag(4)} 💰${stockTag('pan')}`, run: () => buyShopWithRep('pan', 4, settlement, 'pan') },
       { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — ${priceTag(11)} 💰${stockTag('nectar_elfico')}`, run: () => buyShopWithRep('nectar_elfico', 11, settlement, 'nectar_elfico') },
-      { label: `🏹 Comprar Arco Élfico (+9 ⚔️) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
+      { label: `🏹 Comprar Arco Élfico (+10 ⚔️) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
       { label: sellLabel, run: () => sellShopWithRep(eMercIds, settlement) }
     ];
   } else if (npc.id === 'npc_dwarf_merchant') {

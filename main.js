@@ -2382,7 +2382,7 @@ const abilityCooldowns = {};
 let activePickerSlot = null;
 let activeCraftCategory = 'all';
 let activeStation = null;
-const WEAPON_CYCLE = ['espada_hierro', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'pico_hierro', 'arco_elfico', 'arco_corto', 'vara_savia', 'baculo_elemental', 'baculo_igneo', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano'];
+const WEAPON_CYCLE = ['espada_hierro', 'hoja_corta', 'maza_hierro', 'maza_madera', 'hacha_orca', 'hacha_mano', 'hacha_hierro', 'pico_hierro', 'arco_elfico', 'arco_corto', 'ballesta_enana', 'vara_savia', 'vara_lianas', 'vara_musgo', 'baculo_elemental', 'baculo_plata', 'baculo_igneo', 'baculo_runico', 'hacha_laberinto', 'hacha_acero_enano', 'martillo_enano', 'espada_acero_enano'];
 
 function getBestConsumable(inv, list) {
   for (const id of list) {
@@ -2703,7 +2703,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_smith') {
-    descEl.textContent = `Acero y piedra bien templados. Compro madera, piedra y trofeos de caza.${ecoLine}`;
+    descEl.textContent = `Acero y piedra bien templados. Forjo las armas de hierro de Puerto Alba: hoja corta, hacha de hierro, espada y flechas, y vendo lingotes de hierro para tus recetas. Compro madera, piedra y trofeos de caza.${ecoLine}`;
     const smithIds = ['madera', 'ramita', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'pluma'];
     const prev = getDynamicSellPreview(state.inventory, smithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -2712,7 +2712,10 @@ function openNpcModal(npc, feedback = null) {
       : '💰 Vender materiales / caza (sin stock)';
     actions = [
       { label: '🪓 Fabricar Hacha de Piedra (2🌿 + 2🪨)', run: () => craftStoneAxe(state.inventory) },
-      { label: `⚔️ Comprar Espada de Hierro — ${priceTag(15)} 💰${stockTag('espada_hierro')}`, run: () => buyShopWithRep('espada_hierro', 15, settlement, 'espada_hierro') },
+      { label: `⚔️ Comprar Espada de Hierro (+7 ⚔️) — ${priceTag(15)} 💰${stockTag('espada_hierro')}`, run: () => buyShopWithRep('espada_hierro', 15, settlement, 'espada_hierro') },
+      { label: `🗡️ Comprar Hoja Corta (+4 ⚔️) — ${priceTag(10)} 💰${stockTag('hoja_corta')}`, run: () => buyShopWithRep('hoja_corta', 10, settlement, 'hoja_corta') },
+      { label: `🪓 Comprar Hacha de Hierro (+7 🪓) — ${priceTag(16)} 💰${stockTag('hacha_hierro')}`, run: () => buyShopWithRep('hacha_hierro', 16, settlement, 'hacha_hierro') },
+      { label: `🔩 Comprar Lingote de Hierro — ${priceTag(11)} 💰${stockTag('lingote_hierro')}`, run: () => buyShopWithRep('lingote_hierro', 11, settlement, 'lingote_hierro') },
       { label: `🏹 Comprar Flechas (×10) — ${priceTag(6)} 💰`, run: () => buyArrowBundle(priceTag(6)) },
       { label: `🏏 Comprar Garrote de Roble — ${priceTag(7)} 💰${stockTag('maza_madera')}`, run: () => buyShopWithRep('maza_madera', 7, settlement, 'maza_madera') },
       { label: `🪓 Comprar Hacha de Mano — ${priceTag(8)} 💰${stockTag('hacha_mano')}`, run: () => buyShopWithRep('hacha_mano', 8, settlement, 'hacha_mano') },
@@ -2733,6 +2736,26 @@ function openNpcModal(npc, feedback = null) {
           state.inventory.gold -= 14;
           ensurePlayerSkills(state.player);
           if (!state.player.knownRecipes.includes('espada_hierro')) state.player.knownRecipes.push('espada_hierro');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('hoja_corta') ? [{
+        label: '📖 Aprender Receta: Hoja Corta — 8 💰',
+        run: () => {
+          if (state.inventory.gold < 8) return { ok: false, msg: 'Necesitás 8 monedas de oro.' };
+          state.inventory.gold -= 8;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('hoja_corta')) state.player.knownRecipes.push('hoja_corta');
+          return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
+        }
+      }] : []),
+      ...(!state.player.knownRecipes?.includes('hacha_hierro') ? [{
+        label: '📖 Aprender Receta: Hacha de Hierro — 16 💰',
+        run: () => {
+          if (state.inventory.gold < 16) return { ok: false, msg: 'Necesitás 16 monedas de oro.' };
+          state.inventory.gold -= 16;
+          ensurePlayerSkills(state.player);
+          if (!state.player.knownRecipes.includes('hacha_hierro')) state.player.knownRecipes.push('hacha_hierro');
           return { ok: true, msg: '¡Receta aprendida! Ya podés fabricarla desde 🔨 Crafteo.' };
         }
       }] : [])
@@ -2842,7 +2865,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -2853,7 +2876,10 @@ function openNpcModal(npc, feedback = null) {
       { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 },
       { id: 'botas_placas', name: 'Botas de Placas', price: 18 },
       { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', price: 34 },
-      { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 }
+      { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
+      { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
+      { id: 'baculo_runico', name: 'Báculo Rúnico', price: 32 },
+      { id: 'ballesta_enana', name: 'Ballesta Enana', price: 36 }
     ];
     const prev = getDynamicSellPreview(state.inventory, dSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
@@ -2865,6 +2891,9 @@ function openNpcModal(npc, feedback = null) {
       { label: `🔨 Comprar Maza de Hierro (+8 🔨) — ${priceTag(18)} 💰${stockTag('maza_hierro')}`, run: () => buyShopWithRep('maza_hierro', 18, settlement, 'maza_hierro') },
       { label: `🪓 Comprar Hacha de Mano (+5 🪓) — ${priceTag(8)} 💰${stockTag('hacha_mano')}`, run: () => buyShopWithRep('hacha_mano', 8, settlement, 'hacha_mano') },
       { label: `⛏️ Comprar Pico de Hierro (+8 🔨) — ${priceTag(18)} 💰${stockTag('pico_hierro')}`, run: () => buyShopWithRep('pico_hierro', 18, settlement, 'pico_hierro') },
+      { label: `⚔️ Comprar Espada de Acero Enano (+10 ⚔️) — ${priceTag(110)} 💰${stockTag('espada_acero_enano')}`, run: () => buyShopWithRep('espada_acero_enano', 110, settlement, 'espada_acero_enano') },
+      { label: `🔮 Comprar Báculo Rúnico (+10 ✨) — ${priceTag(110)} 💰${stockTag('baculo_runico')}`, run: () => buyShopWithRep('baculo_runico', 110, settlement, 'baculo_runico') },
+      { label: `🏹 Comprar Ballesta Enana (+11 🏹) — ${priceTag(120)} 💰${stockTag('ballesta_enana')}`, run: () => buyShopWithRep('ballesta_enana', 120, settlement, 'ballesta_enana') },
       ...(!state.player.knownRecipes?.includes('maza_hierro') ? [{
         label: '📖 Aprender Receta: Maza de Hierro — 14 💰',
         run: () => {
@@ -2984,7 +3013,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -2996,6 +3025,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
       { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
     ];
+    const sylvaArmas = [
+      { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
+      { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', price: 18 },
+      { id: 'vara_musgo', name: 'Vara de Musgo', price: 24 }
+    ];
     const prev = getDynamicSellPreview(state.inventory, elfAlchIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
     const sellLabel = prev.totalGold > 0
@@ -3004,7 +3038,10 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — ${priceTag(10)} 💰${stockTag('pocion_vida')}`, run: () => buyShopWithRep('pocion_vida', 10, settlement, 'pocion_vida') },
       { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — ${priceTag(11)} 💰${stockTag('nectar_elfico')}`, run: () => buyShopWithRep('nectar_elfico', 11, settlement, 'nectar_elfico') },
-      { label: `🌿 Comprar Vara de Savia (Druida) — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `🌿 Comprar Vara de Savia (Druida, +3 🌿) — ${priceTag(12)} 💰${stockTag('vara_savia')}`, run: () => buyShopWithRep('vara_savia', 12, settlement, 'vara_savia') },
+      { label: `🌿 Comprar Vara de Lianas (Druida, +7 🌿) — ${priceTag(22)} 💰${stockTag('vara_lianas')}`, run: () => buyShopWithRep('vara_lianas', 22, settlement, 'vara_lianas') },
+      { label: `🔮 Comprar Báculo de Hoja de Plata (Mago, +7 ✨) — ${priceTag(24)} 💰${stockTag('baculo_plata')}`, run: () => buyShopWithRep('baculo_plata', 24, settlement, 'baculo_plata') },
+      { label: `🌿 Comprar Vara de Musgo (Druida, +10 🌿) — ${priceTag(30)} 💰${stockTag('vara_musgo')}`, run: () => buyShopWithRep('vara_musgo', 30, settlement, 'vara_musgo') },
       { label: `💊 Comprar Antídoto (corta cualquier veneno) — ${priceTag(12)} 💰`, run: () => buyFromNpc(state.inventory, 'antidoto', priceTag(12)) },
       ...(!state.player.knownSpells?.includes('espinas_vivas') ? [{
         label: '🌿 Aprender Hechizo: Látigo de Espinas (Vara) — 14 💰',
@@ -3031,6 +3068,17 @@ function openNpcModal(npc, feedback = null) {
           state.player.knownRecipes.push(t.id);
           return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧵 Textil.` };
         }
+      })),
+      ...sylvaArmas.filter(t => !state.player.knownRecipes?.includes(t.id)).map(t => ({
+        label: `🌿 Aprender Receta: ${t.name} — ${t.price} 💰`,
+        run: () => {
+          ensurePlayerSkills(state.player);
+          if (state.player.knownRecipes.includes(t.id)) return { ok: false, msg: 'Ya conocés esa receta.' };
+          if (state.inventory.gold < t.price) return { ok: false, msg: `Necesitás ${t.price} monedas de oro.` };
+          state.inventory.gold -= t.price;
+          state.player.knownRecipes.push(t.id);
+          return { ok: true, msg: `¡Receta aprendida: ${t.name}! Ya podés fabricarla desde 🔨 Crafteo → 🧪 Alquimia.` };
+        }
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
@@ -3055,7 +3103,7 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🏹 Comprar Flechas (×10) — ${priceTag(6)} 💰`, run: () => buyArrowBundle(priceTag(6)) },
       { label: `🏹 Comprar Arco Corto (+5 🏹) — ${priceTag(10)} 💰${stockTag('arco_corto')}`, run: () => buyShopWithRep('arco_corto', 10, settlement, 'arco_corto') },
-      { label: `🏹 Comprar Arco Élfico (+9 🏹) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
+      { label: `🏹 Comprar Arco Élfico (+10 🏹) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
       ...(!state.player.knownSpells?.includes('disparo_potente') ? [{
         label: '🎯 Aprender Técnica: Disparo Potente (Arco) — 12 💰',
         run: () => learnAbilityFromNpc('disparo_potente', 12)
@@ -3127,6 +3175,7 @@ function openNpcModal(npc, feedback = null) {
       { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — 4 💰${stockTag('pan')}`, run: () => buyFromSettlementShop(state.inventory, 'pan', 4, settlement, 'pan', state.player) },
       { label: `🧪 Comprar Poción de Vida (+40 ❤️) — 10 💰${stockTag('pocion_vida')}`, run: () => buyFromSettlementShop(state.inventory, 'pocion_vida', 10, settlement, 'pocion_vida', state.player) },
       { label: `🛡️ Comprar Escudo de Madera (+1 🛡️) — ${priceTag(16)} 💰${stockTag('escudo_madera')}`, run: () => buyShopWithRep('escudo_madera', 16, settlement, 'escudo_madera') },
+      { label: `🏹 Comprar Arco Corto (+5 🏹) — ${priceTag(10)} 💰${stockTag('arco_corto')}`, run: () => buyShopWithRep('arco_corto', 10, settlement, 'arco_corto') },
       { label: sellLabel, run: () => sellShopWithRep(mIds, settlement) }
     ];
   } else if (npc.id === 'npc_fisherman') {
@@ -3245,7 +3294,7 @@ function openNpcModal(npc, feedback = null) {
     actions = [
       { label: `🍞 Comprar Pan de Trigo (+25 ❤️) — ${priceTag(4)} 💰${stockTag('pan')}`, run: () => buyShopWithRep('pan', 4, settlement, 'pan') },
       { label: `🍯 Comprar Néctar Élfico (+45 ❤️) — ${priceTag(11)} 💰${stockTag('nectar_elfico')}`, run: () => buyShopWithRep('nectar_elfico', 11, settlement, 'nectar_elfico') },
-      { label: `🏹 Comprar Arco Élfico (+9 ⚔️) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
+      { label: `🏹 Comprar Arco Élfico (+10 ⚔️) — ${priceTag(22)} 💰${stockTag('arco_elfico')}`, run: () => buyShopWithRep('arco_elfico', 22, settlement, 'arco_elfico') },
       { label: sellLabel, run: () => sellShopWithRep(eMercIds, settlement) }
     ];
   } else if (npc.id === 'npc_dwarf_merchant') {

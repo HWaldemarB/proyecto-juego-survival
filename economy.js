@@ -26,7 +26,18 @@ const BASE_SHOP_STOCK = {
   nectar_elfico: 4,
   arco_elfico: 2,
   capa_elfica: 2,
-  escudo_madera: 2
+  escudo_madera: 2,
+  /* Escalones de armas por nivel: Puerto Alba, Lórien y Forja Alta */
+  hoja_corta: 2,
+  hacha_hierro: 2,
+  vara_lianas: 2,
+  baculo_plata: 2,
+  vara_musgo: 2,
+  espada_acero_enano: 1,
+  baculo_runico: 1,
+  ballesta_enana: 1,
+  /* Materiales que vende el herrero de Puerto Alba (Garen): lingote para las recetas del escalón 1 */
+  lingote_hierro: 3
 };
 
 export function computeProsperity(s) {
@@ -68,10 +79,10 @@ export function getProsperityBadge(s) {
   return { label: 'Estable', icon: '⚖️', color: '#facc15' };
 }
 
-export function restockSettlementShop(s) {
+function computeRestockStock(s) {
   const p = s.prosperity || computeProsperity(s);
   const mult = p === 'Próspero' ? 1.5 : p === 'Escasez' ? 0.5 : 1.0;
-  s.shopStock = {
+  return {
     pocion_vida: Math.max(1, Math.round(BASE_SHOP_STOCK.pocion_vida * mult + Math.min(3, Math.floor((s.herbs || 0) / 15)))),
     pan: Math.max(2, Math.round(BASE_SHOP_STOCK.pan * mult + Math.min(4, Math.floor((s.food || 0) / 18)))),
     estofado: Math.max(1, Math.round(BASE_SHOP_STOCK.estofado * mult)),
@@ -91,8 +102,21 @@ export function restockSettlementShop(s) {
     nectar_elfico: Math.max(1, Math.round(BASE_SHOP_STOCK.nectar_elfico * mult)),
     arco_elfico: Math.max(1, Math.round(BASE_SHOP_STOCK.arco_elfico * mult)),
     capa_elfica: Math.max(1, Math.round(BASE_SHOP_STOCK.capa_elfica * mult)),
-    escudo_madera: Math.max(1, Math.round(BASE_SHOP_STOCK.escudo_madera * mult))
+    escudo_madera: Math.max(1, Math.round(BASE_SHOP_STOCK.escudo_madera * mult)),
+    hoja_corta: Math.max(1, Math.round(BASE_SHOP_STOCK.hoja_corta * mult)),
+    hacha_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.hacha_hierro * mult)),
+    vara_lianas: Math.max(1, Math.round(BASE_SHOP_STOCK.vara_lianas * mult)),
+    baculo_plata: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_plata * mult)),
+    vara_musgo: Math.max(1, Math.round(BASE_SHOP_STOCK.vara_musgo * mult)),
+    espada_acero_enano: Math.max(1, Math.round(BASE_SHOP_STOCK.espada_acero_enano * mult)),
+    baculo_runico: Math.max(1, Math.round(BASE_SHOP_STOCK.baculo_runico * mult)),
+    ballesta_enana: Math.max(1, Math.round(BASE_SHOP_STOCK.ballesta_enana * mult)),
+    lingote_hierro: Math.max(1, Math.round(BASE_SHOP_STOCK.lingote_hierro * mult))
   };
+}
+
+export function restockSettlementShop(s) {
+  s.shopStock = computeRestockStock(s);
 }
 
 export function ensureSettlementEconomy(s, simDays = 1) {
@@ -105,6 +129,18 @@ export function ensureSettlementEconomy(s, simDays = 1) {
   if (!s.prosperity) s.prosperity = computeProsperity(s);
   if (!s.shopStock || typeof s.shopStock !== 'object') {
     restockSettlementShop(s);
+  } else {
+    // Partidas viejas: completar las claves de stock que todavía no existían cuando se guardó la partida.
+    let missing = false;
+    for (const k of Object.keys(BASE_SHOP_STOCK)) {
+      if (typeof s.shopStock[k] !== 'number') { missing = true; break; }
+    }
+    if (missing) {
+      const fresh = computeRestockStock(s);
+      for (const k of Object.keys(fresh)) {
+        if (typeof s.shopStock[k] !== 'number') s.shopStock[k] = fresh[k];
+      }
+    }
   }
   if (typeof s.lastRestockDay !== 'number') s.lastRestockDay = simDays;
   return s;

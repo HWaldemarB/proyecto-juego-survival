@@ -34,7 +34,7 @@ export const ITEMS = {
   hacha_orca: { id: 'hacha_orca', name: 'Hacha de Guerra Orca', icon: '🪓', category: 'weapon', weight: 22, weaponType: 'axe', attackBonus: 10, desc: 'Hacha pesada de dos filos con gran impacto.', sellPrice: 24 },
   cerveza_enana: { id: 'cerveza_enana', name: 'Cerveza Enana', icon: '🍺', category: 'consumable', weight: 2, healHp: 35, feedHunger: 25, restoreMana: 8, sellPrice: 6 },
   carne_asada: { id: 'carne_asada', name: 'Carne Asada', icon: '🍖', category: 'consumable', weight: 2, healHp: 50, feedHunger: 50, sellPrice: 8 },
-  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weight: 10, weaponType: 'archery', attackBonus: 9, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
+  arco_elfico: { id: 'arco_elfico', name: 'Arco Élfico', icon: '🏹', category: 'weapon', weight: 10, weaponType: 'archery', attackBonus: 10, usesAmmo: 'flecha', desc: 'Arco largo de madera viva (usa 🏹 Flechas, 5.2 pasos).', sellPrice: 20 },
   maza_madera: { id: 'maza_madera', name: 'Garrote de Roble', icon: '🏏', category: 'weapon', weight: 8, weaponType: 'mace', attackBonus: 4, desc: 'Maza inicial de madera maciza.', sellPrice: 6 },
   maza_hierro: { id: 'maza_hierro', name: 'Maza de Hierro', icon: '🔨', category: 'weapon', weight: 18, weaponType: 'mace', attackBonus: 8, desc: 'Maza pesada ideal para golpes demoledores.', sellPrice: 16 },
   hacha_mano: { id: 'hacha_mano', name: 'Hacha de Mano', icon: '🪓', category: 'weapon', weight: 8, weaponType: 'axe', attackBonus: 5, desc: 'Hacha ligera de combate cuerpo a cuerpo.', sellPrice: 7 },
@@ -42,8 +42,17 @@ export const ITEMS = {
   vara_savia: { id: 'vara_savia', name: 'Vara de Savia', icon: '🌿', category: 'weapon', weight: 8, weaponType: 'nature', attackBonus: 3, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 12 },
   baculo_elemental: { id: 'baculo_elemental', name: 'Báculo Elemental', icon: '🔮', category: 'weapon', weight: 9, weaponType: 'arcane', attackBonus: 3, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 14 },
   baculo_igneo: { id: 'baculo_igneo', name: 'Báculo de Brasas', icon: '🔥', category: 'weapon', weight: 12, weaponType: 'arcane', attackBonus: 6, innateSkill: 'bola_fuego', basicSpellName: 'Brasa Ígnea', desc: 'Báculo encantado: ataque básico Brasa Ígnea (2✨) a distancia. Aprendé 🔥 Bola de Fuego y otros hechizos de mago.', sellPrice: 28 },
+  /* ---------- Escalones de armas por nivel: Puerto Alba (Nv.1-5), Lórien (Nv.6-10) y Forja Alta (Nv.11-15) ---------- */
+  hoja_corta: { id: 'hoja_corta', name: 'Hoja Corta', icon: '🗡️', category: 'weapon', weight: 12, weaponType: 'sword', attackBonus: 4, desc: 'Espada corta y liviana, forjada por Garen para empezar (+4 ⚔️, pesa 12 ⚖️).', sellPrice: 8 },
+  hacha_hierro: { id: 'hacha_hierro', name: 'Hacha de Hierro', icon: '🪓', category: 'weapon', weight: 16, weaponType: 'axe', attackBonus: 7, desc: 'Hacha de hierro de filo ancho y mango de madera (+7 🪓, pesa 16 ⚖️).', sellPrice: 13 },
+  vara_lianas: { id: 'vara_lianas', name: 'Vara de Lianas', icon: '🌿', category: 'weapon', weight: 8, weaponType: 'nature', attackBonus: 7, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida trenzada con lianas del bosque: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 19 },
+  baculo_plata: { id: 'baculo_plata', name: 'Báculo de Hoja de Plata', icon: '🔮', category: 'weapon', weight: 10, weaponType: 'arcane', attackBonus: 7, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con una hoja de plata en la punta: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 21 },
+  vara_musgo: { id: 'vara_musgo', name: 'Vara de Musgo', icon: '🌿', category: 'weapon', weight: 9, weaponType: 'nature', attackBonus: 10, innateSkill: 'curacion', basicSpellName: 'Látigo de Espinas', desc: 'Vara de Druida cubierta de musgo del bosque antiguo: ataque básico Látigo de Espinas (2✨) a distancia. Aprendé 💚 Curación y otros hechizos de support.', sellPrice: 26 },
+  espada_acero_enano: { id: 'espada_acero_enano', name: 'Espada de Acero Enano', icon: '⚔️', category: 'weapon', weight: 22, weaponType: 'sword', attackBonus: 10, desc: 'Espada de acero enano: hoja maciza, guarda de cuero y contrapeso de forja (+10 ⚔️, pesa 22 ⚖️).', sellPrice: 92 },
+  baculo_runico: { id: 'baculo_runico', name: 'Báculo Rúnico', icon: '🔮', category: 'weapon', weight: 10, weaponType: 'arcane', attackBonus: 10, innateSkill: 'bola_fuego', basicSpellName: 'Proyectil Arcano', desc: 'Báculo de Mago con runas enanas grabadas en el asta: ataque básico Proyectil Arcano (2✨) a distancia. Aprendé ⚡ Chispa Arcana y 🔥 Bola de Fuego como hechizos.', sellPrice: 90 },
+  ballesta_enana: { id: 'ballesta_enana', name: 'Ballesta Enana', icon: '🏹', category: 'weapon', weight: 12, weaponType: 'archery', attackBonus: 11, usesAmmo: 'flecha', desc: 'Ballesta de acero enano, certera y pesada (usa 🏹 Flechas, 5.2 pasos, pesa 12 ⚖️).', sellPrice: 100 },
   capa_elfica: { id: 'capa_elfica', name: 'Capa Élfica', icon: '🧝', category: 'armor', weight: 6, equipSlot: 'body', defense: 3, desc: 'Armadura/capa élfica ligera contra el frío (+3 🛡️).', sellPrice: 24 },
-  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', weight: 1, desc: 'Munición para Arco Corto y Arco Élfico.', sellPrice: 1 },
+  flecha: { id: 'flecha', name: 'Flecha', icon: '🏹', category: 'material', weight: 1, desc: 'Munición para Arco Corto, Arco Élfico y Ballesta Enana.', sellPrice: 1 },
   casco_cuero: { id: 'casco_cuero', name: 'Capucha de Cuero', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 1, desc: 'Protección básica para la cabeza (+1 🛡️).', sellPrice: 7 },
   tunica_viajero: { id: 'tunica_viajero', name: 'Túnica de Viajero', icon: '👕', category: 'armor', weight: 8, equipSlot: 'body', defense: 1, desc: 'Armadura ligera inicial (+1 🛡️).', sellPrice: 7 },
   pantalon_tela: { id: 'pantalon_tela', name: 'Pantalón Reforzado', icon: '👖', category: 'armor', weight: 6, equipSlot: 'legs', defense: 1, desc: 'Pantalón básico de explorador (+1 🛡️).', sellPrice: 7 },
@@ -297,6 +306,36 @@ export const CRAFT_RECIPES = [
     cost: { madera: 2, piedra: 2, junco: 1 }
   },
   {
+    id: 'vara_lianas',
+    name: 'Vara de Lianas',
+    icon: '🌿',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (16 💰)',
+    desc: 'Vara de Druida (+7 🌿, incluye 💚 Curación)',
+    cost: { madera: 2, junco: 2, hongo: 1 }
+  },
+  {
+    id: 'baculo_plata',
+    name: 'Báculo de Hoja de Plata',
+    icon: '🔮',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (18 💰)',
+    desc: 'Báculo de Mago (+7 ✨, incluye ⚡ Chispa Arcana)',
+    cost: { madera: 2, pluma: 2, junco: 1 }
+  },
+  {
+    id: 'vara_musgo',
+    name: 'Vara de Musgo',
+    icon: '🌿',
+    trade: 'alchemy',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Vara de Druida (+10 🌿, incluye 💚 Curación)',
+    cost: { madera: 2, hongo: 2, junco: 2 }
+  },
+  {
     id: 'maza_hierro',
     name: 'Maza de Hierro',
     icon: '🔨',
@@ -412,6 +451,26 @@ export const CRAFT_RECIPES = [
     cost: { mineral_hierro: 2, madera: 1, colmillo: 1 }
   },
   {
+    id: 'hoja_corta',
+    name: 'Hoja Corta',
+    icon: '🗡️',
+    trade: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Garen en la Herrería de Puerto Alba (8 💰)',
+    desc: 'Espada corta y liviana (+4 ⚔️, entrena Espada)',
+    cost: { lingote_hierro: 1, madera: 1 }
+  },
+  {
+    id: 'hacha_hierro',
+    name: 'Hacha de Hierro',
+    icon: '🪓',
+    trade: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Garen en la Herrería de Puerto Alba (16 💰)',
+    desc: 'Hacha de hierro de filo ancho (+7 🪓, entrena Hacha)',
+    cost: { lingote_hierro: 2, madera: 1 }
+  },
+  {
     id: 'pico_hierro',
     name: 'Pico de Hierro',
     icon: '⛏️',
@@ -435,7 +494,7 @@ export const CRAFT_RECIPES = [
     icon: '🏹',
     trade: 'smithing',
     repeatable: false,
-    desc: 'Arco largo (usa 🏹 Flechas, +9 ⚔️ a 5.2 pasos)',
+    desc: 'Arco largo (usa 🏹 Flechas, +10 ⚔️ a 5.2 pasos)',
     cost: { madera: 3, pluma: 2, junco: 1 }
   },
   {
@@ -754,8 +813,40 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (38 💰)',
     desc: 'Martillo pesado de acero enano (+12 🔨, pesa 30 ⚖️)',
     cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1, madera: 2 }
-  }
-,
+  },
+  {
+    id: 'espada_acero_enano',
+    name: 'Espada de Acero Enano',
+    icon: '⚔️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (32 💰)',
+    desc: 'Espada de acero enano (+10 ⚔️, pesa 22 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'baculo_runico',
+    name: 'Báculo Rúnico',
+    icon: '🔮',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (32 💰)',
+    desc: 'Báculo rúnico de acero enano (+10 ✨, pesa 10 ⚖️)',
+    cost: { acero_enano: 2, lingote_hierro: 1, madera: 2 }
+  },
+  {
+    id: 'ballesta_enana',
+    name: 'Ballesta Enana',
+    icon: '🏹',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (36 💰)',
+    desc: 'Ballesta de acero enano (usa 🏹 Flechas, +11 🏹 a 5.2 pasos, pesa 12 ⚖️)',
+    cost: { acero_enano: 2, madera: 2, cuero_curtido: 1 }
+  },
   /* ---------- Pesca: recetas de cocina de pescado (se saben de entrada), cebos y cañas ---------- */
   {
     id: 'sardina_asada',

@@ -511,12 +511,12 @@ export function getWeaponType(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return 'unarmed';
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.weaponType) return itemsMap[wId].weaponType;
-  if (wId === 'espada_hierro') return 'sword';
+  if (wId === 'espada_hierro' || wId === 'hoja_corta' || wId === 'espada_acero_enano') return 'sword';
   if (wId === 'maza_madera' || wId === 'maza_hierro' || wId === 'martillo_enano') return 'mace';
-  if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano') return 'axe';
-  if (wId === 'arco_elfico' || wId === 'arco_corto') return 'archery';
-  if (wId === 'vara_savia') return 'nature';
-  if (wId === 'baculo_elemental' || wId === 'baculo_igneo') return 'arcane';
+  if (wId === 'hacha_orca' || wId === 'hacha_mano' || wId === 'hacha_laberinto' || wId === 'hacha_acero_enano' || wId === 'hacha_hierro') return 'axe';
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') return 'archery';
+  if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'nature';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'arcane';
   return 'unarmed';
 }
 
@@ -524,9 +524,8 @@ export function getInnateAbilityForWeapon(inv, itemsMap = null) {
   if (!inv || !inv.equippedWeapon) return null;
   const wId = inv.equippedWeapon;
   if (itemsMap && itemsMap[wId]?.innateSkill) return itemsMap[wId].innateSkill;
-  if (wId === 'vara_savia') return 'curacion';
-  if (wId === 'baculo_elemental') return 'bola_fuego';
-  if (wId === 'baculo_igneo') return 'bola_fuego';
+  if (wId === 'vara_savia' || wId === 'vara_lianas' || wId === 'vara_musgo') return 'curacion';
+  if (wId === 'baculo_elemental' || wId === 'baculo_igneo' || wId === 'baculo_plata' || wId === 'baculo_runico') return 'bola_fuego';
   return null;
 }
 
@@ -766,23 +765,31 @@ export function getPlayerAttackDamage(player, inv) {
   const weaponScale = 1 + 0.15 * (lvl - 1);
   const wId = inv?.equippedWeapon;
   let weaponBonus = 0;
-  if (wId === 'hacha_orca') weaponBonus = 10;
-  else if (wId === 'hacha_laberinto') weaponBonus = 14;
+  if (wId === 'hacha_laberinto') weaponBonus = 14;
   else if (wId === 'martillo_enano') weaponBonus = 12;
   else if (wId === 'hacha_acero_enano') weaponBonus = 11;
-  else if (wId === 'arco_elfico') weaponBonus = 9;
+  else if (wId === 'ballesta_enana') weaponBonus = 11;
+  else if (wId === 'hacha_orca') weaponBonus = 10;
+  else if (wId === 'arco_elfico') weaponBonus = 10;
+  else if (wId === 'espada_acero_enano') weaponBonus = 10;
+  else if (wId === 'baculo_runico') weaponBonus = 10;
+  else if (wId === 'vara_musgo') weaponBonus = 10;
   else if (wId === 'maza_hierro') weaponBonus = 8;
   else if (wId === 'espada_hierro') weaponBonus = 7;
+  else if (wId === 'hacha_hierro') weaponBonus = 7;
+  else if (wId === 'vara_lianas') weaponBonus = 7;
+  else if (wId === 'baculo_plata') weaponBonus = 7;
   else if (wId === 'baculo_igneo') weaponBonus = 6;
   else if (wId === 'arco_corto') weaponBonus = 5;
   else if (wId === 'hacha_mano') weaponBonus = 5;
   else if (wId === 'maza_madera') weaponBonus = 4;
+  else if (wId === 'hoja_corta') weaponBonus = 4;
   else if (wId === 'baculo_elemental') weaponBonus = 3;
   else if (wId === 'vara_savia') weaponBonus = 3;
   dmg += weaponBonus * weaponScale;
 
   // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
-  if (wId === 'arco_elfico' || wId === 'arco_corto') {
+  if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
     if (inv?.equippedArmor === 'coleto_cuero') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref') dmg += 1;
   }
