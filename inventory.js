@@ -115,6 +115,20 @@ export const ITEMS = {
   grebas_orca: { id: 'grebas_orca', name: 'Grebas de Guerra Orcas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 5, weight: 34, armorSlow: 3, desc: 'Grebas de placas negras con rodilleras rojas, arrancadas a los orcos de Krag-Mor (+5 🛡️, pesan 34 ⚖️, frenan el paso).', sellPrice: 64 },
   botas_orca: { id: 'botas_orca', name: 'Botas de Guerra Orcas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 4, weight: 26, armorSlow: 3, desc: 'Botas de placas orcas con caña roja y puntera de pinchos (+4 🛡️, pesan 26 ⚖️, frenan el paso).', sellPrice: 50 },
   escudo_orca: { id: 'escudo_orca', name: 'Escudo de Guerra Orco', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 5, weight: 56, armorSlow: 5, desc: 'Escudo redondo de hierro negro con borde rojo y calavera de colmillos, blasón de Grommash (+5 🛡️, pesa 56 ⚖️, frena el paso).', sellPrice: 58 },
+  /* ---------- Equipo de Escama de Dragón (Nv.25+, endgame): placas de tanque (Brokk), manto de mago (Sylva) y cuero de arquero (Faelar) ---------- */
+  coraza_escama: { id: 'coraza_escama', name: 'Coraza de Escama de Dragón', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 11, weight: 58, armorSlow: 6, desc: 'Coraza forjada por Brokk con escamas de dragón sobre acero enano oscuro: peto de escamas rojizas, cinturón dorado y gema de brasa (+11 🛡️, pesa 58 ⚖️, frena el paso).', sellPrice: 120 },
+  yelmo_escama: { id: 'yelmo_escama', name: 'Yelmo de Escama de Dragón', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 6, weight: 24, armorSlow: 3, desc: 'Yelmo de acero oscuro con cresta de escamas de dragón y visor encendido (+6 🛡️, pesa 24 ⚖️, frena el paso).', sellPrice: 72 },
+  grebas_escama: { id: 'grebas_escama', name: 'Grebas de Escama de Dragón', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 6, weight: 34, armorSlow: 3, desc: 'Grebas de acero oscuro con rodilleras de escamas de dragón (+6 🛡️, pesan 34 ⚖️, frenan el paso).', sellPrice: 80 },
+  botas_escama: { id: 'botas_escama', name: 'Botas de Escama de Dragón', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 5, weight: 26, armorSlow: 3, desc: 'Botas de placas oscuras con caña de escamas de dragón (+5 🛡️, pesan 26 ⚖️, frenan el paso).', sellPrice: 62 },
+  escudo_escama: { id: 'escudo_escama', name: 'Escudo de Escama de Dragón', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 6, weight: 58, armorSlow: 5, desc: 'Escudo de escamas de dragón con borde de acero oscuro y umbo dorado (+6 🛡️, pesa 58 ⚖️, frena el paso).', sellPrice: 74 },
+  tunica_escama: { id: 'tunica_escama', name: 'Manto de Escama de Dragón', icon: '👘', category: 'armor', weight: 6, equipSlot: 'body', defense: 7, spellPower: 3, desc: 'Manto granate con capelina de escamas de dragón y faja dorada: liviano y encendido de magia (+7 🛡️, +3 ✨ poder mágico).', sellPrice: 96 },
+  capucha_escama: { id: 'capucha_escama', name: 'Capucha de Escama de Dragón', icon: '👒', category: 'armor', weight: 4, equipSlot: 'head', defense: 4, spellPower: 3, desc: 'Capucha granate con banda de escamas de dragón que canaliza el maná (+4 🛡️, +3 ✨ poder mágico).', sellPrice: 62 },
+  pantalon_escama: { id: 'pantalon_escama', name: 'Pantalón de Escama de Dragón', icon: '👖', category: 'armor', weight: 5, equipSlot: 'legs', defense: 4, desc: 'Pantalón granate con rodilleras de escamas de dragón (+4 🛡️).', sellPrice: 68 },
+  botas_escama_tela: { id: 'botas_escama_tela', name: 'Botas de Tela de Escama de Dragón', icon: '🥾', category: 'armor', weight: 4, equipSlot: 'boots', defense: 3, desc: 'Botas granate con puño de escamas de dragón, tejidas y livianas (+3 🛡️).', sellPrice: 54 },
+  coleto_escama: { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', icon: '🧥', category: 'armor', weight: 20, equipSlot: 'body', defense: 8, rangedPower: 2, desc: 'Armadura de arquero de cuero oscuro con peto de escamas de dragón y broches dorados (+8 🛡️, +2 🏹 arquería).', sellPrice: 110 },
+  capucha_escama_cuero: { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', icon: '🧢', category: 'armor', weight: 9, equipSlot: 'head', defense: 4, rangedPower: 2, desc: 'Capucha de cuero oscuro con banda de escamas de dragón: afirma la puntería (+4 🛡️, +2 🏹 arquería).', sellPrice: 70 },
+  grebas_escama_cuero: { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', icon: '👢', category: 'armor', weight: 14, equipSlot: 'legs', defense: 5, desc: 'Grebas de cuero oscuro con rodilleras de escamas de dragón (+5 🛡️).', sellPrice: 78 },
+  botas_escama_cuero: { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', icon: '🥾', category: 'armor', weight: 9, equipSlot: 'boots', defense: 4, desc: 'Botas de cuero oscuro con caña de escamas y puntera reforzada (+4 🛡️).', sellPrice: 62 },
   hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
   martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
@@ -669,6 +683,47 @@ export const CRAFT_RECIPES = [
     desc: 'Botas livianas (+2 🛡️)',
     cost: { tela_lino: 1, seda_arana: 2 }
   },
+  /* ---------- Manto de Escama de Dragón (tela, mago · Nv.25+): escama de dragón + seda de araña + tela ---------- */
+  {
+    id: 'tunica_escama',
+    name: 'Manto de Escama de Dragón',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (76 💰)',
+    desc: 'Manto de mago (+7 🛡️, +3 ✨ poder mágico)',
+    cost: { escama_dragon: 2, seda_arana: 2, tela_lino: 1 }
+  },
+  {
+    id: 'capucha_escama',
+    name: 'Capucha de Escama de Dragón',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (52 💰)',
+    desc: 'Capucha de mago (+4 🛡️, +3 ✨ poder mágico)',
+    cost: { escama_dragon: 1, seda_arana: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'pantalon_escama',
+    name: 'Pantalón de Escama de Dragón',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (58 💰)',
+    desc: 'Pantalón de mago (+4 🛡️)',
+    cost: { escama_dragon: 1, seda_arana: 2, tela_lino: 1 }
+  },
+  {
+    id: 'botas_escama_tela',
+    name: 'Botas de Tela de Escama de Dragón',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (46 💰)',
+    desc: 'Botas livianas (+3 🛡️)',
+    cost: { escama_dragon: 1, seda_arana: 1, tela_lino: 1 }
+  },
   /* ---------- Oficio Curtiembre: piel + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero ---------- */
   {
     id: 'curtir_lobo',
@@ -807,6 +862,47 @@ export const CRAFT_RECIPES = [
     desc: 'Botas de piel de oso (+3 🛡️)',
     cost: { cuero_endurecido: 1, cuero_curtido: 1 }
   },
+  /* ---------- Cuero de Dragón (cuero, arquero · Nv.25+): escama de dragón + cuero endurecido / curtido ---------- */
+  {
+    id: 'coleto_escama',
+    name: 'Coleto de Cuero de Dragón',
+    icon: '🧥',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (80 💰)',
+    desc: 'Armadura de arquero (+8 🛡️, +2 🏹 arquería)',
+    cost: { escama_dragon: 2, cuero_endurecido: 2, cuero_curtido: 1 }
+  },
+  {
+    id: 'capucha_escama_cuero',
+    name: 'Capucha de Cuero de Dragón',
+    icon: '🧢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (52 💰)',
+    desc: 'Capucha de arquero (+4 🛡️, +2 🏹 arquería)',
+    cost: { escama_dragon: 2, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'grebas_escama_cuero',
+    name: 'Grebas de Cuero de Dragón',
+    icon: '👢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (58 💰)',
+    desc: 'Grebas de arquero (+5 🛡️)',
+    cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'botas_escama_cuero',
+    name: 'Botas de Cuero de Dragón',
+    icon: '🥾',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (46 💰)',
+    desc: 'Botas de arquero (+4 🛡️)',
+    cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
     id: 'fundir_hierro',
@@ -887,6 +983,62 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (18 💰)',
     desc: 'Botas de placas de acero enano (+3 🛡️, pesan 22 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1, tela_algodon: 1 }
+  },
+  /* ---------- Placas de Escama de Dragón (tanque · Nv.25+): escama de dragón + escama anciana + acero enano ---------- */
+  {
+    id: 'coraza_escama',
+    name: 'Coraza de Escama de Dragón',
+    icon: '🦺',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (84 💰)',
+    desc: 'Coraza de placas de escama (+11 🛡️, pesa 58 ⚖️)',
+    cost: { escama_dragon: 3, escama_anciana: 1, acero_enano: 2 }
+  },
+  {
+    id: 'yelmo_escama',
+    name: 'Yelmo de Escama de Dragón',
+    icon: '⛑️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (56 💰)',
+    desc: 'Yelmo de placas de escama (+6 🛡️, pesa 24 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  {
+    id: 'grebas_escama',
+    name: 'Grebas de Escama de Dragón',
+    icon: '🦿',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (60 💰)',
+    desc: 'Grebas de placas de escama (+6 🛡️, pesan 34 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  {
+    id: 'escudo_escama',
+    name: 'Escudo de Escama de Dragón',
+    icon: '🛡️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (56 💰)',
+    desc: 'Escudo de escamas de dragón (+6 🛡️, pesa 58 ⚖️)',
+    cost: { escama_dragon: 2, escama_anciana: 1, acero_enano: 1 }
+  },
+  {
+    id: 'botas_escama',
+    name: 'Botas de Escama de Dragón',
+    icon: '🥾',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (48 💰)',
+    desc: 'Botas de placas de escama (+5 🛡️, pesan 26 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
   },
   {
     id: 'hacha_acero_enano',

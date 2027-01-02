@@ -7422,6 +7422,9 @@ function getPlayerAttackDamage(player, inv) {
   if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
     if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
+    // Cuero de Dragón (Nv.25+): +2 🏹 por pieza, como declara su `rangedPower`
+    if (inv?.equippedArmor === 'coleto_escama') dmg += 2;
+    if (inv?.equippedHead === 'capucha_escama_cuero') dmg += 2;
   }
 
   const skKey = getWeaponSkillKey(inv);
@@ -14108,6 +14111,241 @@ const ITEM_ART = {
     '......oooo......',
   ],
 
+  /* ---------- Equipo de Escama de Dragón (Nv.25+): placas de acero oscuro, manto granate y cuero, con escamas rojizas ---------- */
+  coraza_escama: [
+    '................',
+    '.oooooooooooooo.',
+    'oDDDzzKKKKzzDDDo',
+    'ozzSrWDDNzzrSzzo',
+    'ozzqRrSrSrSRqzzo',
+    'oNzzDRqRqRqNzzNo',
+    'ozNzDSrSrSrNzNzo',
+    '.oozzqRqRqRzzoo.',
+    '..ozzrSrSrSzzo..',
+    '..ozzRqRqRqzzo..',
+    '...ozkzDNzkzo...',
+    '...ojKKSrKKjo...',
+    '...oKKKrRKKKo...',
+    '....oooooooo....',
+    '................',
+    '................',
+  ],
+  yelmo_escama: [
+    '.....ooSroo.....',
+    '....ozDSrzzo....',
+    '...ozDrrRzzzo...',
+    '..ozzDqrRzzzzo..',
+    '.ozzDzzqRzzzzo..',
+    '.ozzDDDDDDDDzzo.',
+    '.ozDHSrzzrSHNzo.',
+    '.ozzHHHzzHHHNzo.',
+    '.ozzzzzzzzzzzzo.',
+    '.ozzzHHNNHHzzzo.',
+    '.ozzzHHNNHHNzzo.',
+    '..ozzzzzzzzNzo..',
+    '..oKKKKKKKKKKo..',
+    '..ojjjjjjjjjjo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  grebas_escama: [
+    '....oo....oo....',
+    '...oDzo..oDzo...',
+    '..oWDDDooWDDDo..',
+    '..oDDDDooDDDDo..',
+    '..oDDzNooDDzNo..',
+    '..oSrSrooSrSro..',
+    '..oqRqRooqRqRo..',
+    '..oDzzNooDzzNo..',
+    '..oDzzNooDzmNo..',
+    '..oDzzNooDzmNo..',
+    '..oDzzNooDzmNo..',
+    '..oDzzNooDzmNo..',
+    '..oDzzNooDzmNo..',
+    '..oNNNNoommmmo..',
+    '...oooo..oooo...',
+    '................',
+  ],
+  botas_escama: [
+    '................',
+    '...oooooo.......',
+    '..oSrSrSro......',
+    '..oqRqRqRo......',
+    '..oDDzzzNo......',
+    '..oDDzWzNo......',
+    '..oDDzzzNo......',
+    '..oDDzWzNo......',
+    '..oSrSrSrooo....',
+    '..oqRqRqRzzzo...',
+    '..oDzzzzzWWDDo..',
+    '..oDzzzzzDDDDo..',
+    '..oDNNNNNNNNNo..',
+    '..ommmmmmmmmmo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  escudo_escama: [
+    '....ooooooo.....',
+    '..ooMMMMMMMooo..',
+    '.oMMrSrSrSrMMSo.',
+    '.oRqRqRqRqRqMMo.',
+    '.oSrSrSrSrSrSNo.',
+    '.oqRqRqkkRqRqRo.',
+    '.orSrSKkkKrSrSo.',
+    '.oRqRqKrRKRqRqo.',
+    '.oSrSrKKKKSrSro.',
+    '.oqRqRqjjRqRqRo.',
+    '..oSKSrSrSrKro..',
+    '..oqKKRqRqKKRo..',
+    '...oSrSrSrSro...',
+    '....ozzzzzzo....',
+    '.....ozzzzo.....',
+    '......oooo......',
+  ],
+  tunica_escama: [
+    '................',
+    '....oooooooo....',
+    '.ooorSrHHSrSooo.',
+    'oqRqRqRHHqRqRqRo',
+    'orrrRrrrrkrRrrro',
+    'orkrRrrrrrrRrrro',
+    'orSrRrrrrrrrrkro',
+    'orrrrrrrrrrrrSro',
+    'orrrKKKkkKKKrrro',
+    'orrrjjjkKjjjrrro',
+    '.oooRkrrrrrRooo.',
+    '...oRrSrrrrRo...',
+    '...oRrrrrrkRo...',
+    '...oRRRRRRRRo...',
+    '....oooooooo....',
+    '................',
+  ],
+  capucha_escama: [
+    '......oooo......',
+    '.....orrrro.....',
+    '....oSrSrSroo...',
+    '...oRqRqRqRqRo..',
+    '..oRrrrrrrrSqo..',
+    '.orrrRHHHHRrkro.',
+    '.oRrrHHHHHHrRro.',
+    '.oRrrHHHHHHrRro.',
+    '.oRrrHHHHHHrrro.',
+    '.orrrHHHHHHRrro.',
+    '..orrHHHHHHRro..',
+    '..orrRHHHHRrro..',
+    '...orrrrrrRrro..',
+    '...oRRRqqRRRo...',
+    '....oooooooo....',
+    '................',
+  ],
+  pantalon_escama: [
+    '....oooooooo....',
+    '...orrrrrrrro...',
+    '...orSrSrSrSo...',
+    '...orrrRRrrro...',
+    '...oRrrrrrrRo...',
+    '...oRrroorrRo...',
+    '...oRrroorrRo...',
+    '...oRrroorrRo...',
+    '...oSrRooRrSo...',
+    '...oqRroorRqo...',
+    '...oRrroorrRo...',
+    '...oRrroorrRo...',
+    '...oRrroorrRo...',
+    '...oRRRooRRRo...',
+    '....ooo..ooo....',
+    '................',
+  ],
+  botas_escama_tela: [
+    '................',
+    '................',
+    '...oooooo.......',
+    '..oqRqRqRo......',
+    '..orSrSrSo......',
+    '..oRRRRRRo......',
+    '..orrrrqRo......',
+    '..oRRRRRRo......',
+    '..orrqrrRooo....',
+    '..oRRRRRRrrro...',
+    '..oRRRRRRRRSo...',
+    '..orrrrrrrrrko..',
+    '..orRRRRRRRRRo..',
+    '..oqqqqqqqqqqo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  coleto_escama: [
+    '................',
+    '...oooooooooo...',
+    '..offfeHHefffo..',
+    '.ofqRqRooqRqofo.',
+    '.ofrSrSoorSrofo.',
+    '..oRoookKooooo..',
+    '..oSrSrooSrooo..',
+    '..oqRqRooqRooo..',
+    '..orSrSoorSooo..',
+    '..oeoookKooooo..',
+    '..oeeffooffooo..',
+    '..oeeefoofeooo..',
+    '..oooooooooooo..',
+    '...oooooooooo...',
+    '................',
+    '................',
+  ],
+  capucha_escama_cuero: [
+    '......oooo......',
+    '....ooffffo.....',
+    '...oeefffffoo...',
+    '...offfffffffo..',
+    '..orSrSrSrSrSo..',
+    '.ofRqRqRKRqRqfo.',
+    '.offfHHHHHHfofo.',
+    '.offfHHHHHHfofo.',
+    '.offfHHHHHHfffo.',
+    '.offfHHHHHHoffo.',
+    '..offHHHHHHofo..',
+    '..offHHHHHHffo..',
+    '...offffffoffo..',
+    '...oeeeffoooo...',
+    '...oeeeoooooo...',
+    '....ooo..ooo....',
+  ],
+  grebas_escama_cuero: [
+    '................',
+    '...oooo..oooo...',
+    '..oeeeeooeeeeo..',
+    '..oeeeeooeeeeo..',
+    '..oeefoooeefoo..',
+    '..oeefoooeefoo..',
+    '..oSrSoooSrSoo..',
+    '..oookoooookoo..',
+    '..oeffoooefooo..',
+    '..oeffoooefooo..',
+    '..oeffoooefooo..',
+    '..oookoooookoo..',
+    '..oeffoooefooo..',
+    '..oooooooooooo..',
+    '...oooo..oooo...',
+    '................',
+  ],
+  botas_escama_cuero: [
+    '...oooooo.......',
+    '..oeeeeeeo......',
+    '..oeeeeeeo......',
+    '..oqRqRqoo......',
+    '..ooookooo......',
+    '..oRqRqRoo......',
+    '..ooookooo......',
+    '..oqRqRqoo......',
+    '..oooooooooo....',
+    '..oeffffofffo...',
+    '..oefffffSrSro..',
+    '..oefffffqRqRo..',
+    '..oefffffrSrSo..',
+    '..oooooooooooo..',
+    '...oooooooooo...',
+    '................',
+  ],
 };
 
 const ITEM_ART_PX = 16;
@@ -14283,6 +14521,20 @@ const ITEMS = {
   grebas_orca: { id: 'grebas_orca', name: 'Grebas de Guerra Orcas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 5, weight: 34, armorSlow: 3, desc: 'Grebas de placas negras con rodilleras rojas, arrancadas a los orcos de Krag-Mor (+5 🛡️, pesan 34 ⚖️, frenan el paso).', sellPrice: 64 },
   botas_orca: { id: 'botas_orca', name: 'Botas de Guerra Orcas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 4, weight: 26, armorSlow: 3, desc: 'Botas de placas orcas con caña roja y puntera de pinchos (+4 🛡️, pesan 26 ⚖️, frenan el paso).', sellPrice: 50 },
   escudo_orca: { id: 'escudo_orca', name: 'Escudo de Guerra Orco', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 5, weight: 56, armorSlow: 5, desc: 'Escudo redondo de hierro negro con borde rojo y calavera de colmillos, blasón de Grommash (+5 🛡️, pesa 56 ⚖️, frena el paso).', sellPrice: 58 },
+  /* ---------- Equipo de Escama de Dragón (Nv.25+, endgame): placas de tanque (Brokk), manto de mago (Sylva) y cuero de arquero (Faelar) ---------- */
+  coraza_escama: { id: 'coraza_escama', name: 'Coraza de Escama de Dragón', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 11, weight: 58, armorSlow: 6, desc: 'Coraza forjada por Brokk con escamas de dragón sobre acero enano oscuro: peto de escamas rojizas, cinturón dorado y gema de brasa (+11 🛡️, pesa 58 ⚖️, frena el paso).', sellPrice: 120 },
+  yelmo_escama: { id: 'yelmo_escama', name: 'Yelmo de Escama de Dragón', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 6, weight: 24, armorSlow: 3, desc: 'Yelmo de acero oscuro con cresta de escamas de dragón y visor encendido (+6 🛡️, pesa 24 ⚖️, frena el paso).', sellPrice: 72 },
+  grebas_escama: { id: 'grebas_escama', name: 'Grebas de Escama de Dragón', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 6, weight: 34, armorSlow: 3, desc: 'Grebas de acero oscuro con rodilleras de escamas de dragón (+6 🛡️, pesan 34 ⚖️, frenan el paso).', sellPrice: 80 },
+  botas_escama: { id: 'botas_escama', name: 'Botas de Escama de Dragón', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 5, weight: 26, armorSlow: 3, desc: 'Botas de placas oscuras con caña de escamas de dragón (+5 🛡️, pesan 26 ⚖️, frenan el paso).', sellPrice: 62 },
+  escudo_escama: { id: 'escudo_escama', name: 'Escudo de Escama de Dragón', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 6, weight: 58, armorSlow: 5, desc: 'Escudo de escamas de dragón con borde de acero oscuro y umbo dorado (+6 🛡️, pesa 58 ⚖️, frena el paso).', sellPrice: 74 },
+  tunica_escama: { id: 'tunica_escama', name: 'Manto de Escama de Dragón', icon: '👘', category: 'armor', weight: 6, equipSlot: 'body', defense: 7, spellPower: 3, desc: 'Manto granate con capelina de escamas de dragón y faja dorada: liviano y encendido de magia (+7 🛡️, +3 ✨ poder mágico).', sellPrice: 96 },
+  capucha_escama: { id: 'capucha_escama', name: 'Capucha de Escama de Dragón', icon: '👒', category: 'armor', weight: 4, equipSlot: 'head', defense: 4, spellPower: 3, desc: 'Capucha granate con banda de escamas de dragón que canaliza el maná (+4 🛡️, +3 ✨ poder mágico).', sellPrice: 62 },
+  pantalon_escama: { id: 'pantalon_escama', name: 'Pantalón de Escama de Dragón', icon: '👖', category: 'armor', weight: 5, equipSlot: 'legs', defense: 4, desc: 'Pantalón granate con rodilleras de escamas de dragón (+4 🛡️).', sellPrice: 68 },
+  botas_escama_tela: { id: 'botas_escama_tela', name: 'Botas de Tela de Escama de Dragón', icon: '🥾', category: 'armor', weight: 4, equipSlot: 'boots', defense: 3, desc: 'Botas granate con puño de escamas de dragón, tejidas y livianas (+3 🛡️).', sellPrice: 54 },
+  coleto_escama: { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', icon: '🧥', category: 'armor', weight: 20, equipSlot: 'body', defense: 8, rangedPower: 2, desc: 'Armadura de arquero de cuero oscuro con peto de escamas de dragón y broches dorados (+8 🛡️, +2 🏹 arquería).', sellPrice: 110 },
+  capucha_escama_cuero: { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', icon: '🧢', category: 'armor', weight: 9, equipSlot: 'head', defense: 4, rangedPower: 2, desc: 'Capucha de cuero oscuro con banda de escamas de dragón: afirma la puntería (+4 🛡️, +2 🏹 arquería).', sellPrice: 70 },
+  grebas_escama_cuero: { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', icon: '👢', category: 'armor', weight: 14, equipSlot: 'legs', defense: 5, desc: 'Grebas de cuero oscuro con rodilleras de escamas de dragón (+5 🛡️).', sellPrice: 78 },
+  botas_escama_cuero: { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', icon: '🥾', category: 'armor', weight: 9, equipSlot: 'boots', defense: 4, desc: 'Botas de cuero oscuro con caña de escamas y puntera reforzada (+4 🛡️).', sellPrice: 62 },
   hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
   martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
@@ -14837,6 +15089,47 @@ const CRAFT_RECIPES = [
     desc: 'Botas livianas (+2 🛡️)',
     cost: { tela_lino: 1, seda_arana: 2 }
   },
+  /* ---------- Manto de Escama de Dragón (tela, mago · Nv.25+): escama de dragón + seda de araña + tela ---------- */
+  {
+    id: 'tunica_escama',
+    name: 'Manto de Escama de Dragón',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (76 💰)',
+    desc: 'Manto de mago (+7 🛡️, +3 ✨ poder mágico)',
+    cost: { escama_dragon: 2, seda_arana: 2, tela_lino: 1 }
+  },
+  {
+    id: 'capucha_escama',
+    name: 'Capucha de Escama de Dragón',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (52 💰)',
+    desc: 'Capucha de mago (+4 🛡️, +3 ✨ poder mágico)',
+    cost: { escama_dragon: 1, seda_arana: 1, tela_algodon: 1 }
+  },
+  {
+    id: 'pantalon_escama',
+    name: 'Pantalón de Escama de Dragón',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (58 💰)',
+    desc: 'Pantalón de mago (+4 🛡️)',
+    cost: { escama_dragon: 1, seda_arana: 2, tela_lino: 1 }
+  },
+  {
+    id: 'botas_escama_tela',
+    name: 'Botas de Tela de Escama de Dragón',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (46 💰)',
+    desc: 'Botas livianas (+3 🛡️)',
+    cost: { escama_dragon: 1, seda_arana: 1, tela_lino: 1 }
+  },
   /* ---------- Oficio Curtiembre: piel + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero ---------- */
   {
     id: 'curtir_lobo',
@@ -14975,6 +15268,47 @@ const CRAFT_RECIPES = [
     desc: 'Botas de piel de oso (+3 🛡️)',
     cost: { cuero_endurecido: 1, cuero_curtido: 1 }
   },
+  /* ---------- Cuero de Dragón (cuero, arquero · Nv.25+): escama de dragón + cuero endurecido / curtido ---------- */
+  {
+    id: 'coleto_escama',
+    name: 'Coleto de Cuero de Dragón',
+    icon: '🧥',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (80 💰)',
+    desc: 'Armadura de arquero (+8 🛡️, +2 🏹 arquería)',
+    cost: { escama_dragon: 2, cuero_endurecido: 2, cuero_curtido: 1 }
+  },
+  {
+    id: 'capucha_escama_cuero',
+    name: 'Capucha de Cuero de Dragón',
+    icon: '🧢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (52 💰)',
+    desc: 'Capucha de arquero (+4 🛡️, +2 🏹 arquería)',
+    cost: { escama_dragon: 2, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'grebas_escama_cuero',
+    name: 'Grebas de Cuero de Dragón',
+    icon: '👢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (58 💰)',
+    desc: 'Grebas de arquero (+5 🛡️)',
+    cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'botas_escama_cuero',
+    name: 'Botas de Cuero de Dragón',
+    icon: '🥾',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (46 💰)',
+    desc: 'Botas de arquero (+4 🛡️)',
+    cost: { escama_dragon: 1, cuero_endurecido: 1, cuero_curtido: 1 }
+  },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
     id: 'fundir_hierro',
@@ -15055,6 +15389,62 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (18 💰)',
     desc: 'Botas de placas de acero enano (+3 🛡️, pesan 22 ⚖️)',
     cost: { acero_enano: 1, lingote_hierro: 1, cuero_curtido: 1, tela_algodon: 1 }
+  },
+  /* ---------- Placas de Escama de Dragón (tanque · Nv.25+): escama de dragón + escama anciana + acero enano ---------- */
+  {
+    id: 'coraza_escama',
+    name: 'Coraza de Escama de Dragón',
+    icon: '🦺',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (84 💰)',
+    desc: 'Coraza de placas de escama (+11 🛡️, pesa 58 ⚖️)',
+    cost: { escama_dragon: 3, escama_anciana: 1, acero_enano: 2 }
+  },
+  {
+    id: 'yelmo_escama',
+    name: 'Yelmo de Escama de Dragón',
+    icon: '⛑️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (56 💰)',
+    desc: 'Yelmo de placas de escama (+6 🛡️, pesa 24 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  {
+    id: 'grebas_escama',
+    name: 'Grebas de Escama de Dragón',
+    icon: '🦿',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (60 💰)',
+    desc: 'Grebas de placas de escama (+6 🛡️, pesan 34 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
+  },
+  {
+    id: 'escudo_escama',
+    name: 'Escudo de Escama de Dragón',
+    icon: '🛡️',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (56 💰)',
+    desc: 'Escudo de escamas de dragón (+6 🛡️, pesa 58 ⚖️)',
+    cost: { escama_dragon: 2, escama_anciana: 1, acero_enano: 1 }
+  },
+  {
+    id: 'botas_escama',
+    name: 'Botas de Escama de Dragón',
+    icon: '🥾',
+    trade: 'smithing',
+    craftCat: 'smithing',
+    repeatable: false,
+    teacherHint: 'Aprendible con Brokk en la Gran Forja Enana de Forja Alta (48 💰)',
+    desc: 'Botas de placas de escama (+5 🛡️, pesan 26 ⚖️)',
+    cost: { escama_dragon: 2, acero_enano: 1 }
   },
   {
     id: 'hacha_acero_enano',
@@ -44250,7 +44640,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas de Escama de Dragón (con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -44260,6 +44650,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'grebas_placas', name: 'Grebas de Placas', price: 22 },
       { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 },
       { id: 'botas_placas', name: 'Botas de Placas', price: 18 },
+      { id: 'coraza_escama', name: 'Coraza de Escama de Dragón', price: 84 },
+      { id: 'yelmo_escama', name: 'Yelmo de Escama de Dragón', price: 56 },
+      { id: 'grebas_escama', name: 'Grebas de Escama de Dragón', price: 60 },
+      { id: 'escudo_escama', name: 'Escudo de Escama de Dragón', price: 56 },
+      { id: 'botas_escama', name: 'Botas de Escama de Dragón', price: 48 },
       { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', price: 34 },
       { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
       { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
@@ -44398,7 +44793,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña y el Manto de Escama de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -44412,7 +44807,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'tunica_seda', name: 'Túnica de Seda de Araña', price: 40 },
       { id: 'capucha_seda', name: 'Capucha de Seda de Araña', price: 28 },
       { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', price: 32 },
-      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 }
+      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 },
+      { id: 'tunica_escama', name: 'Manto de Escama de Dragón', price: 76 },
+      { id: 'capucha_escama', name: 'Capucha de Escama de Dragón', price: 52 },
+      { id: 'pantalon_escama', name: 'Pantalón de Escama de Dragón', price: 58 },
+      { id: 'botas_escama_tela', name: 'Botas de Tela de Escama de Dragón', price: 46 }
     ];
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
@@ -44471,7 +44870,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso y el Cuero de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -44486,7 +44885,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', price: 44 },
       { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', price: 26 },
       { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', price: 32 },
-      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 }
+      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 },
+      { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', price: 80 },
+      { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', price: 52 },
+      { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', price: 58 },
+      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';

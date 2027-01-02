@@ -792,6 +792,9 @@ export function getPlayerAttackDamage(player, inv) {
   if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
     if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
     if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
+    // Cuero de Dragón (Nv.25+): +2 🏹 por pieza, como declara su `rangedPower`
+    if (inv?.equippedArmor === 'coleto_escama') dmg += 2;
+    if (inv?.equippedHead === 'capucha_escama_cuero') dmg += 2;
   }
 
   const skKey = getWeaponSkillKey(inv);

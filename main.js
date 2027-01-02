@@ -2865,7 +2865,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_dwarf_smith') {
-    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Compro trofeos, piedras y metales.${ecoLine}`;
+    descEl.textContent = `Acero de montaña forjado bajo tierra. Enseño el oficio de Herrería: fundir mineral en lingotes de hierro y acero enano, forjar la armadura pesada de placas del tanque (coraza, yelmo, grebas, botas y escudo) y sus armas pesadas de acero enano: hacha y martillo de guerra, espada de acero enano, ballesta enana y el báculo rúnico. Al final, las placas de Escama de Dragón (con escamas de la Montaña de Dragones). Compro trofeos, piedras y metales.${ecoLine}`;
     const dSmithIds = ['madera', 'piedra', 'mineral_hierro', 'hierro_enano', 'piel_lobo', 'colmillo', 'hacha_orca'];
     const brokkHerreria = [
       { id: 'fundir_hierro', name: 'Fundir Lingote de Hierro', price: 6 },
@@ -2875,6 +2875,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'grebas_placas', name: 'Grebas de Placas', price: 22 },
       { id: 'escudo_placas', name: 'Escudo de Placas', price: 20 },
       { id: 'botas_placas', name: 'Botas de Placas', price: 18 },
+      { id: 'coraza_escama', name: 'Coraza de Escama de Dragón', price: 84 },
+      { id: 'yelmo_escama', name: 'Yelmo de Escama de Dragón', price: 56 },
+      { id: 'grebas_escama', name: 'Grebas de Escama de Dragón', price: 60 },
+      { id: 'escudo_escama', name: 'Escudo de Escama de Dragón', price: 56 },
+      { id: 'botas_escama', name: 'Botas de Escama de Dragón', price: 48 },
       { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', price: 34 },
       { id: 'martillo_enano', name: 'Martillo de Guerra Enano', price: 38 },
       { id: 'espada_acero_enano', name: 'Espada de Acero Enano', price: 32 },
@@ -3013,7 +3018,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña y el Manto de Escama de Dragón. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -3027,7 +3032,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'tunica_seda', name: 'Túnica de Seda de Araña', price: 40 },
       { id: 'capucha_seda', name: 'Capucha de Seda de Araña', price: 28 },
       { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', price: 32 },
-      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 }
+      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 },
+      { id: 'tunica_escama', name: 'Manto de Escama de Dragón', price: 76 },
+      { id: 'capucha_escama', name: 'Capucha de Escama de Dragón', price: 52 },
+      { id: 'pantalon_escama', name: 'Pantalón de Escama de Dragón', price: 58 },
+      { id: 'botas_escama_tela', name: 'Botas de Tela de Escama de Dragón', price: 46 }
     ];
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
@@ -3086,7 +3095,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso y el Cuero de Dragón. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -3101,7 +3110,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', price: 44 },
       { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', price: 26 },
       { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', price: 32 },
-      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 }
+      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 },
+      { id: 'coleto_escama', name: 'Coleto de Cuero de Dragón', price: 80 },
+      { id: 'capucha_escama_cuero', name: 'Capucha de Cuero de Dragón', price: 52 },
+      { id: 'grebas_escama_cuero', name: 'Grebas de Cuero de Dragón', price: 58 },
+      { id: 'botas_escama_cuero', name: 'Botas de Cuero de Dragón', price: 46 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
