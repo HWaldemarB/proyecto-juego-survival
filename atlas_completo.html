@@ -14016,6 +14016,98 @@ const ITEM_ART = {
     '................',
   ],
 
+  /* ---------- Placas de Guerra Orcas (botín de los orcos de Krag-Mor): hierro oscuro con detalles rojos y colmillos de hueso ---------- */
+  coraza_orca: [
+    '.x............x.',
+    'cxooooooooooooxc',
+    'oMMMDDRrrrRDMMMo',
+    'oDDDMLMMzDDDDDDo',
+    'oDDDLMMMzDDzDDDo',
+    'ozDDMMDMzDDzDDzo',
+    'oDzDMzrMzrzzDzDo',
+    '.ooDDDrrrrDDDoo.',
+    '..oDDDDrrDzDDo..',
+    '..oDDDDRrDzDDo..',
+    '...oDzDMzDzDo...',
+    '...omNNNNNNmo...',
+    '...oNNRrrrRNo...',
+    '....oooooooo....',
+    '................',
+    '................',
+  ],
+  yelmo_orca: [
+    '.....orrzoo.....',
+    '....oDrRmDDo....',
+    '...oDMrRmDDDo...',
+    '..oDDMrRmDDDDo..',
+    '.oDDMDDDDDDDDo..',
+    '.oDDMMMMMMMMDDo.',
+    '.oDMHHHDDHHHzDo.',
+    '.oDDHHHDDHHHzDo.',
+    '.oDDDDDDDDDDDDo.',
+    '.oxDDHHzzHHDDxo.',
+    '.oxDDHHzzHHzDxo.',
+    '..oxDDDDDDDzxo..',
+    '..oNNNNNNNNNNo..',
+    '..ommmmmmmmmmo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  grebas_orca: [
+    '....oo....oo....',
+    '...oMDo..oMDo...',
+    '..oLMMMooLMMMo..',
+    '..oMMMMooMMMMo..',
+    '..oMMDzooMMDzo..',
+    '..RrrRNooNRrrR..',
+    '..rrrrmoomrrrr..',
+    '..oMDDzooMDDzo..',
+    '..oMDDzooMDmzo..',
+    '..rrDDzooMDrro..',
+    '..oMDDzooMDmzo..',
+    '..oMDDzooMDmzo..',
+    '..oMDDzooMDmzo..',
+    '..ozzzzoommmmo..',
+    '...oooo..oooo...',
+    '................',
+  ],
+  botas_orca: [
+    '................',
+    '...oooooo.......',
+    '..RrrrrRNo......',
+    '..rrrrrrzo......',
+    '..oMMDDDzo......',
+    '..oMMDLDzo......',
+    '..oMMDDDzo......',
+    '..oMMDLDzo......',
+    '..oNNNNNNrrrrr..',
+    '..ommmmmRrrrr...',
+    '..oMDDDDDLLMxo..',
+    '..oMDDDDDMMMMx..',
+    '..oMzzzzzzzzzo..',
+    '..ommmmmmmmmmo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  escudo_orca: [
+    '....ooooooo.....',
+    '..oorrrrrrrooo..',
+    '.orrRRmmmmRrrRo.',
+    '.oRRmmmmmmmmrro.',
+    '.oRRmzxxxmmmRmo.',
+    '.oRRmxxxxxmmRRo.',
+    '.oRRmxoxoxmmRRo.',
+    '.oRRmxxxxxmmRRo.',
+    '.oRRmxRxRxmmRRo.',
+    '.oRRmmmmmmmmRRo.',
+    '..oRRmmmmmmRRo..',
+    '..oRRRmmmmRRRo..',
+    '...oRRRmmRRRo...',
+    '....oRRRRRRo....',
+    '.....oRRRRo.....',
+    '......oooo......',
+  ],
+
 };
 
 const ITEM_ART_PX = 16;
@@ -14185,6 +14277,12 @@ const ITEMS = {
   grebas_placas: { id: 'grebas_placas', name: 'Grebas de Placas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 3, weight: 30, armorSlow: 3, desc: 'Grebas articuladas de acero enano con correas de cuero curtido y forro de tela (+3 🛡️, pesan 30 ⚖️).', sellPrice: 58 },
   escudo_placas: { id: 'escudo_placas', name: 'Escudo de Placas', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 3, weight: 50, armorSlow: 5, desc: 'Escudo de placas de acero enano con refuerzo de cuero curtido y acolchado de tela (+3 🛡️, pesa 50 ⚖️).', sellPrice: 50 },
   botas_placas: { id: 'botas_placas', name: 'Botas de Placas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 3, weight: 22, armorSlow: 3, desc: 'Botas de placas de acero enano con puntera reforzada, correas de cuero curtido y forro de tela (+3 🛡️, pesan 22 ⚖️).', sellPrice: 46 },
+  /* ---------- Placas de Guerra Orcas (botín de los orcos de Krag-Mor, Nv.16–22): no se fabrican ni se venden en mostrador ---------- */
+  coraza_orca: { id: 'coraza_orca', name: 'Coraza de Guerra Orca', icon: '🦺', category: 'armor', equipSlot: 'body', defense: 9, weight: 56, armorSlow: 6, desc: 'Botín de Krag-Mor: coraza de placas de hierro negro, remachada a mano y pintada de rojo de guerra (+9 🛡️, pesa 56 ⚖️, frena el paso).', sellPrice: 96 },
+  yelmo_orca: { id: 'yelmo_orca', name: 'Yelmo de Guerra Orco', icon: '⛑️', category: 'armor', equipSlot: 'head', defense: 5, weight: 24, armorSlow: 3, desc: 'Yelmo orco de hierro negro con cresta roja y colmillos de hueso (+5 🛡️, pesa 24 ⚖️, frena el paso).', sellPrice: 58 },
+  grebas_orca: { id: 'grebas_orca', name: 'Grebas de Guerra Orcas', icon: '🦿', category: 'armor', equipSlot: 'legs', defense: 5, weight: 34, armorSlow: 3, desc: 'Grebas de placas negras con rodilleras rojas, arrancadas a los orcos de Krag-Mor (+5 🛡️, pesan 34 ⚖️, frenan el paso).', sellPrice: 64 },
+  botas_orca: { id: 'botas_orca', name: 'Botas de Guerra Orcas', icon: '🥾', category: 'armor', equipSlot: 'boots', defense: 4, weight: 26, armorSlow: 3, desc: 'Botas de placas orcas con caña roja y puntera de pinchos (+4 🛡️, pesan 26 ⚖️, frenan el paso).', sellPrice: 50 },
+  escudo_orca: { id: 'escudo_orca', name: 'Escudo de Guerra Orco', icon: '🛡️', category: 'armor', equipSlot: 'shield', defense: 5, weight: 56, armorSlow: 5, desc: 'Escudo redondo de hierro negro con borde rojo y calavera de colmillos, blasón de Grommash (+5 🛡️, pesa 56 ⚖️, frena el paso).', sellPrice: 58 },
   hacha_acero_enano: { id: 'hacha_acero_enano', name: 'Hacha de Acero Enano', icon: '🪓', category: 'weapon', weight: 26, weaponType: 'axe', attackBonus: 11, desc: 'Hacha de guerra forjada en acero enano: filo grueso, mango largo y contrapeso en la cabeza (+11 🪓, pesa 26 ⚖️).', sellPrice: 100 },
   martillo_enano: { id: 'martillo_enano', name: 'Martillo de Guerra Enano', icon: '⚒️', category: 'weapon', weight: 30, weaponType: 'mace', attackBonus: 12, desc: 'Martillo de guerra de acero enano: lento y pesado, pero demoledor (+12 🔨, pesa 30 ⚖️).', sellPrice: 110 },
   /* ---------- Botín de las criaturas nuevas ---------- */
@@ -17851,6 +17949,9 @@ const FAUNA_SPECIES = {
     ],
     biomes: ['Matorral Seco', 'Desierto Árido', 'Estepa Fría', 'Sabana']
   },
+  /* Orcos: además de colmillos, carne y el hacha orca, sueltan las Placas de Guerra Orcas
+     (botín de Krag-Mor, no se fabrican ni se venden en mostrador). Grommash, el jefe, es el que
+     más chance tiene por pieza; guerreros y chamán dan chances bajas y el explorador sólo botas. */
   orc_scout: {
     id: 'fa_orco_explorador',
     name: 'Orco Explorador',
@@ -17864,7 +17965,8 @@ const FAUNA_SPECIES = {
     loot: [
       { id: 'colmillo', qty: 1, chance: 0.7 },
       { id: 'carne', qty: 1, chance: 0.6 },
-      { id: 'hacha_orca', qty: 1, chance: 0.12 }
+      { id: 'hacha_orca', qty: 1, chance: 0.12 },
+      { id: 'botas_orca', qty: 1, chance: 0.05 }
     ],
     biomes: []
   },
@@ -17880,7 +17982,12 @@ const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'carne', qty: 1, chance: 0.65 },
-      { id: 'hacha_orca', qty: 1, chance: 0.28 }
+      { id: 'hacha_orca', qty: 1, chance: 0.28 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.10 },
+      { id: 'grebas_orca', qty: 1, chance: 0.10 },
+      { id: 'botas_orca', qty: 1, chance: 0.12 },
+      { id: 'escudo_orca', qty: 1, chance: 0.05 },
+      { id: 'coraza_orca', qty: 1, chance: 0.03 }
     ],
     biomes: []
   },
@@ -17896,7 +18003,12 @@ const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'pocion_vida', qty: 1, chance: 0.55 },
-      { id: 'colmillo', qty: 2, chance: 0.85 }
+      { id: 'colmillo', qty: 2, chance: 0.85 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.06 },
+      { id: 'grebas_orca', qty: 1, chance: 0.05 },
+      { id: 'botas_orca', qty: 1, chance: 0.06 },
+      { id: 'escudo_orca', qty: 1, chance: 0.03 },
+      { id: 'coraza_orca', qty: 1, chance: 0.02 }
     ],
     biomes: []
   },
@@ -17915,7 +18027,13 @@ const FAUNA_SPECIES = {
       { id: 'hacha_orca', qty: 1, chance: 1.0 },
       { id: 'espada_hierro', qty: 1, chance: 0.5 },
       { id: 'estandarte_grommash', qty: 1, chance: 1.0 },
-      { id: 'carne', qty: 2, chance: 1.0 }
+      { id: 'carne', qty: 2, chance: 1.0 },
+      /* Placas de Guerra Orcas: Grommash es el que más suelta; ver también guerreros y chamán. */
+      { id: 'coraza_orca', qty: 1, chance: 0.60 },
+      { id: 'escudo_orca', qty: 1, chance: 0.70 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.50 },
+      { id: 'grebas_orca', qty: 1, chance: 0.50 },
+      { id: 'botas_orca', qty: 1, chance: 0.45 }
     ],
     biomes: []
   },

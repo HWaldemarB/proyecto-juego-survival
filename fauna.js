@@ -432,6 +432,9 @@ export const FAUNA_SPECIES = {
     ],
     biomes: ['Matorral Seco', 'Desierto Árido', 'Estepa Fría', 'Sabana']
   },
+  /* Orcos: además de colmillos, carne y el hacha orca, sueltan las Placas de Guerra Orcas
+     (botín de Krag-Mor, no se fabrican ni se venden en mostrador). Grommash, el jefe, es el que
+     más chance tiene por pieza; guerreros y chamán dan chances bajas y el explorador sólo botas. */
   orc_scout: {
     id: 'fa_orco_explorador',
     name: 'Orco Explorador',
@@ -445,7 +448,8 @@ export const FAUNA_SPECIES = {
     loot: [
       { id: 'colmillo', qty: 1, chance: 0.7 },
       { id: 'carne', qty: 1, chance: 0.6 },
-      { id: 'hacha_orca', qty: 1, chance: 0.12 }
+      { id: 'hacha_orca', qty: 1, chance: 0.12 },
+      { id: 'botas_orca', qty: 1, chance: 0.05 }
     ],
     biomes: []
   },
@@ -461,7 +465,12 @@ export const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'carne', qty: 1, chance: 0.65 },
-      { id: 'hacha_orca', qty: 1, chance: 0.28 }
+      { id: 'hacha_orca', qty: 1, chance: 0.28 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.10 },
+      { id: 'grebas_orca', qty: 1, chance: 0.10 },
+      { id: 'botas_orca', qty: 1, chance: 0.12 },
+      { id: 'escudo_orca', qty: 1, chance: 0.05 },
+      { id: 'coraza_orca', qty: 1, chance: 0.03 }
     ],
     biomes: []
   },
@@ -477,7 +486,12 @@ export const FAUNA_SPECIES = {
     retaliates: true,
     loot: [
       { id: 'pocion_vida', qty: 1, chance: 0.55 },
-      { id: 'colmillo', qty: 2, chance: 0.85 }
+      { id: 'colmillo', qty: 2, chance: 0.85 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.06 },
+      { id: 'grebas_orca', qty: 1, chance: 0.05 },
+      { id: 'botas_orca', qty: 1, chance: 0.06 },
+      { id: 'escudo_orca', qty: 1, chance: 0.03 },
+      { id: 'coraza_orca', qty: 1, chance: 0.02 }
     ],
     biomes: []
   },
@@ -496,7 +510,13 @@ export const FAUNA_SPECIES = {
       { id: 'hacha_orca', qty: 1, chance: 1.0 },
       { id: 'espada_hierro', qty: 1, chance: 0.5 },
       { id: 'estandarte_grommash', qty: 1, chance: 1.0 },
-      { id: 'carne', qty: 2, chance: 1.0 }
+      { id: 'carne', qty: 2, chance: 1.0 },
+      /* Placas de Guerra Orcas: Grommash es el que más suelta; ver también guerreros y chamán. */
+      { id: 'coraza_orca', qty: 1, chance: 0.60 },
+      { id: 'escudo_orca', qty: 1, chance: 0.70 },
+      { id: 'yelmo_orca', qty: 1, chance: 0.50 },
+      { id: 'grebas_orca', qty: 1, chance: 0.50 },
+      { id: 'botas_orca', qty: 1, chance: 0.45 }
     ],
     biomes: []
   },
