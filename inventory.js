@@ -91,8 +91,16 @@ export const ITEMS = {
   coleto_cuero: { id: 'coleto_cuero', name: 'Coleto de Cuero', icon: '🧥', category: 'armor', weight: 14, equipSlot: 'body', defense: 4, rangedPower: 1, desc: 'Armadura mediana de arquero: cuero endurecido sobre el pecho (+4 🛡️, +1 🏹 arquería).', sellPrice: 44 },
   capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
   grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', weight: 10, equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
-  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
-  ,
+  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 },
+  /* ---------- Escalón Nv.11–15 (Lórien): Set de Seda de Araña (tela, mago) y Set de Cuero de Oso (cuero, arquero) ---------- */
+  tunica_seda: { id: 'tunica_seda', name: 'Túnica de Seda de Araña', icon: '👘', category: 'armor', weight: 5, equipSlot: 'body', defense: 4, spellPower: 2, desc: 'Vestidura tejida con seda de araña: liviana y encantada (+4 🛡️, +2 ✨ poder mágico).', sellPrice: 52 },
+  capucha_seda: { id: 'capucha_seda', name: 'Capucha de Seda de Araña', icon: '👒', category: 'armor', weight: 3, equipSlot: 'head', defense: 2, spellPower: 2, desc: 'Capucha de seda de araña que canaliza el maná (+2 🛡️, +2 ✨ poder mágico).', sellPrice: 30 },
+  pantalon_seda: { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', icon: '👖', category: 'armor', weight: 4, equipSlot: 'legs', defense: 3, desc: 'Pantalón de seda de araña, liviano y resistente (+3 🛡️).', sellPrice: 36 },
+  botas_seda: { id: 'botas_seda', name: 'Botas de Seda de Araña', icon: '🥾', category: 'armor', weight: 3, equipSlot: 'boots', defense: 2, desc: 'Botas de seda de araña, tejidas y firmes (+2 🛡️).', sellPrice: 26 },
+  coleto_oso: { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', icon: '🧥', category: 'armor', weight: 18, equipSlot: 'body', defense: 6, rangedPower: 1, desc: 'Armadura de arquero de piel de oso: más pesada que el cuero reforzado y mucho más dura (+6 🛡️, +1 🏹 arquería).', sellPrice: 66 },
+  capucha_oso: { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', icon: '🧢', category: 'armor', weight: 8, equipSlot: 'head', defense: 3, rangedPower: 1, desc: 'Capucha de piel de oso con orejas: abriga y afirma la puntería (+3 🛡️, +1 🏹 arquería).', sellPrice: 38 },
+  grebas_oso: { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', icon: '👢', category: 'armor', weight: 13, equipSlot: 'legs', defense: 4, desc: 'Grebas de piel de oso, abrigadas y duras para el monte (+4 🛡️).', sellPrice: 40 },
+  botas_oso: { id: 'botas_oso', name: 'Botas de Cuero de Oso', icon: '🥾', category: 'armor', weight: 8, equipSlot: 'boots', defense: 3, desc: 'Botas de piel de oso, firmes y silenciosas (+3 🛡️).', sellPrice: 32 },
   /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque y armas pesadas de acero enano ---------- */
   lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', weight: 5, desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
   acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', weight: 5, desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
@@ -614,6 +622,47 @@ export const CRAFT_RECIPES = [
     desc: 'Botas livianas (+1 🛡️)',
     cost: { tela_lino: 1, tela_algodon: 1 }
   },
+  /* ---------- Set de Seda de Araña (tela, mago · Nv.11–15): tela + seda de araña ---------- */
+  {
+    id: 'tunica_seda',
+    name: 'Túnica de Seda de Araña',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (40 💰)',
+    desc: 'Vestidura de mago (+4 🛡️, +2 ✨ poder mágico)',
+    cost: { tela_lino: 2, tela_algodon: 1, seda_arana: 2 }
+  },
+  {
+    id: 'capucha_seda',
+    name: 'Capucha de Seda de Araña',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (28 💰)',
+    desc: 'Capucha de mago (+2 🛡️, +2 ✨ poder mágico)',
+    cost: { tela_lino: 1, tela_algodon: 1, seda_arana: 1 }
+  },
+  {
+    id: 'pantalon_seda',
+    name: 'Pantalón de Seda de Araña',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (32 💰)',
+    desc: 'Pantalón liviano (+3 🛡️)',
+    cost: { tela_lino: 2, seda_arana: 2 }
+  },
+  {
+    id: 'botas_seda',
+    name: 'Botas de Seda de Araña',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Botas livianas (+2 🛡️)',
+    cost: { tela_lino: 1, seda_arana: 2 }
+  },
   /* ---------- Oficio Curtiembre: piel + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero ---------- */
   {
     id: 'curtir_lobo',
@@ -710,6 +759,47 @@ export const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (16 💰)',
     desc: 'Botas de cuero doble (+2 🛡️)',
     cost: { cuero_curtido: 2 }
+  },
+  /* ---------- Set de Cuero de Oso (cuero, arquero · Nv.11–15): piel de oso + cuero endurecido ---------- */
+  {
+    id: 'coleto_oso',
+    name: 'Coleto de Cuero de Oso',
+    icon: '🧥',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (44 💰)',
+    desc: 'Armadura de arquero (+6 🛡️, +1 🏹 arquería)',
+    cost: { piel_oso: 1, cuero_endurecido: 2, cuero_curtido: 1 }
+  },
+  {
+    id: 'capucha_oso',
+    name: 'Capucha de Cuero de Oso',
+    icon: '🧢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (26 💰)',
+    desc: 'Capucha de arquero (+3 🛡️, +1 🏹 arquería)',
+    cost: { piel_oso: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'grebas_oso',
+    name: 'Grebas de Cuero de Oso',
+    icon: '👢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (32 💰)',
+    desc: 'Grebas de piel de oso (+4 🛡️)',
+    cost: { piel_oso: 1, cuero_endurecido: 1 }
+  },
+  {
+    id: 'botas_oso',
+    name: 'Botas de Cuero de Oso',
+    icon: '🥾',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (24 💰)',
+    desc: 'Botas de piel de oso (+3 🛡️)',
+    cost: { cuero_endurecido: 1, cuero_curtido: 1 }
   },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {

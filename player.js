@@ -788,10 +788,10 @@ export function getPlayerAttackDamage(player, inv) {
   else if (wId === 'vara_savia') weaponBonus = 3;
   dmg += weaponBonus * weaponScale;
 
-  // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
+  // Curtiembre: el cuero de arquero (reforzado o de oso) suma un pequeño bono a distancia
   if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
-    if (inv?.equippedArmor === 'coleto_cuero') dmg += 1;
-    if (inv?.equippedHead === 'capucha_cuero_ref') dmg += 1;
+    if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
+    if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
   }
 
   const skKey = getWeaponSkillKey(inv);

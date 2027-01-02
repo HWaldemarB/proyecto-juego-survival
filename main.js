@@ -3013,7 +3013,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -3023,7 +3023,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'tunica_lino', name: 'Túnica de Lino', price: 24 },
       { id: 'capucha_lino', name: 'Capucha de Lino', price: 16 },
       { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
-      { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
+      { id: 'botas_lino', name: 'Botas de Lino', price: 14 },
+      { id: 'tunica_seda', name: 'Túnica de Seda de Araña', price: 40 },
+      { id: 'capucha_seda', name: 'Capucha de Seda de Araña', price: 28 },
+      { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', price: 32 },
+      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 }
     ];
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
@@ -3082,7 +3086,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -3093,7 +3097,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_cuero', name: 'Coleto de Cuero', price: 26 },
       { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', price: 18 },
       { id: 'grebas_cuero', name: 'Grebas de Cuero', price: 20 },
-      { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', price: 16 }
+      { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', price: 16 },
+      { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', price: 44 },
+      { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', price: 26 },
+      { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', price: 32 },
+      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';

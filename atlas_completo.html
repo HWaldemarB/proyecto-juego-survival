@@ -7418,10 +7418,10 @@ function getPlayerAttackDamage(player, inv) {
   else if (wId === 'vara_savia') weaponBonus = 3;
   dmg += weaponBonus * weaponScale;
 
-  // Curtiembre: el cuero reforzado de arquero suma un pequeño bono a distancia
+  // Curtiembre: el cuero de arquero (reforzado o de oso) suma un pequeño bono a distancia
   if (wId === 'arco_elfico' || wId === 'arco_corto' || wId === 'ballesta_enana') {
-    if (inv?.equippedArmor === 'coleto_cuero') dmg += 1;
-    if (inv?.equippedHead === 'capucha_cuero_ref') dmg += 1;
+    if (inv?.equippedArmor === 'coleto_cuero' || inv?.equippedArmor === 'coleto_oso') dmg += 1;
+    if (inv?.equippedHead === 'capucha_cuero_ref' || inv?.equippedHead === 'capucha_oso') dmg += 1;
   }
 
   const skKey = getWeaponSkillKey(inv);
@@ -13870,6 +13870,152 @@ const ITEM_ART = {
     '............oo..',
     '................',
   ],
+  /* ---------- Set de Seda de Araña (tela, mago) y Set de Cuero de Oso (cuero, arquero) ---------- */
+  tunica_seda: [
+    '................',
+    '....oooooooo....',
+    '.ooopppHHpppooo.',
+    'opppppPHHPpppppo',
+    'opWpPppppppPpWpo',
+    'opWpPppppppPpWpo',
+    'opppWppWpWpWpppo',
+    'opppppppWppppppo',
+    'opppQQQkkQQQpppo',
+    'opppQQQkQQQQpppo',
+    '.oWoPppppppPoWo.',
+    '...oPppppppPo...',
+    '...oPWppppWPo...',
+    '...oPPPPPPPPo...',
+    '....oooooooo....',
+    '................',
+  ],
+  capucha_seda: [
+    '......oooo......',
+    '.....oppppo.....',
+    '....opppWppoo...',
+    '...oPppWWppppW..',
+    '..oPppWWpppQWo..',
+    '.opppPHHHHPpPWo.',
+    '.oPppHHHHHHpPpo.',
+    '.oPppHHHHHHpPpo.',
+    '.oPppHHHHHHpppo.',
+    '.opppHHHHHHPppo.',
+    '..oppHHHHHHPpo..',
+    '..oppPHHHHPppo..',
+    '...oppppppPppo..',
+    '...oPPPQQPPPo...',
+    '....oooooooo....',
+    '................',
+  ],
+  pantalon_seda: [
+    '....oooooooo....',
+    '...oppppppppo...',
+    '...oPPPQQPPPo...',
+    '...opppPPpppo...',
+    '...oPpWppppPo...',
+    '...oPpWooppPo...',
+    '...oPpWooppPo...',
+    '...oPppooppPo...',
+    '...oPQPooPQPo...',
+    '...oPWpoopWPo...',
+    '...oPppooppPo...',
+    '...oPppooppPo...',
+    '...oPWpoopWPo...',
+    '...oPPPooPPPo...',
+    '....ooo..ooo....',
+    '................',
+  ],
+  botas_seda: [
+    '................',
+    '................',
+    '...oooooo.......',
+    '..oWWWWPPo......',
+    '..oQWWWpPo......',
+    '..oPPPPPPo......',
+    '..oppppQPo......',
+    '..oPPPPPPo......',
+    '..oppQppPooo....',
+    '..oPPPPPPpppo...',
+    '..oPPPWPPPPPo...',
+    '..oppppWpppppo..',
+    '..opPPPPWPPPPo..',
+    '..oQQQQQQQQQQo..',
+    '...oooooooooo...',
+    '................',
+  ],
+  coleto_oso: [
+    '................',
+    '...oooooooooo...',
+    '..offfgHHefffo..',
+    '.ofegffoofffofo.',
+    '.ofeeefoofefofo.',
+    '..oeoooKkooooo..',
+    '..ogeffooffooo..',
+    '..oeeffooffooo..',
+    '..oegefoofeooo..',
+    '..oeoooKkooooo..',
+    '..oeeffooffooo..',
+    '..ogeefoofeooo..',
+    '..oooooooooooo..',
+    '...oooooooooo...',
+    '................',
+    '................',
+  ],
+  capucha_oso: [
+    '.oooo.oooo.oooo.',
+    'oeeeooffffooeeeo',
+    'oefeoefffffoefeo',
+    '.oeeeofffffoeeeo',
+    '..oeeeegefeego..',
+    '.offfgffkfgfffo.',
+    '.offfHHHHHHfofo.',
+    '.offfHHHHHHfofo.',
+    '.offfHHHHHHfffo.',
+    '.offfHHHHHHoffo.',
+    '..offHHHHHHofo..',
+    '..offHHHHHHffo..',
+    '...offffffoffo..',
+    '...ogeeffoooo...',
+    '...oeeeoooooo...',
+    '....ooo..ooo....',
+  ],
+  grebas_oso: [
+    '................',
+    '...oooo..oooo...',
+    '..oeeegooeegeo..',
+    '..oegfeoogeefo..',
+    '..oeefooofefoo..',
+    '..oeefoooegfoo..',
+    '..ogefoooeffoo..',
+    '..oooKoooooKoo..',
+    '..oeffooogfooo..',
+    '..oeffoooefooo..',
+    '..oeffoooefooo..',
+    '..oooKoooooKoo..',
+    '..oeffoooefooo..',
+    '..oooooooooooo..',
+    '...oooo..oooo...',
+    '................',
+  ],
+  botas_oso: [
+    '...oooooo.......',
+    '..ogfeeego......',
+    '..oeeegefo......',
+    '..oegfffoo......',
+    '..ooooKooo......',
+    '..oeefffoo......',
+    '..ooooKooo......',
+    '..oeefffoo......',
+    '..oooooooooo....',
+    '..oeffffofffo...',
+    '..oefffffegefo..',
+    '..ogffffffeeeo..',
+    '..oefffffeeffo..',
+    '..oooooooooooo..',
+    '...oooooooooo...',
+    '................',
+  ],
+
 };
 
 const ITEM_ART_PX = 16;
@@ -14021,8 +14167,16 @@ const ITEMS = {
   coleto_cuero: { id: 'coleto_cuero', name: 'Coleto de Cuero', icon: '🧥', category: 'armor', weight: 14, equipSlot: 'body', defense: 4, rangedPower: 1, desc: 'Armadura mediana de arquero: cuero endurecido sobre el pecho (+4 🛡️, +1 🏹 arquería).', sellPrice: 44 },
   capucha_cuero_ref: { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', icon: '🧢', category: 'armor', weight: 6, equipSlot: 'head', defense: 2, rangedPower: 1, desc: 'Capucha de cuero doble que afirma la puntería (+2 🛡️, +1 🏹 arquería).', sellPrice: 26 },
   grebas_cuero: { id: 'grebas_cuero', name: 'Grebas de Cuero', icon: '👢', category: 'armor', weight: 10, equipSlot: 'legs', defense: 3, desc: 'Grebas de cuero endurecido para moverse por el bosque (+3 🛡️).', sellPrice: 28 },
-  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 }
-  ,
+  botas_cuero_ref: { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', icon: '🥾', category: 'armor', weight: 6, equipSlot: 'boots', defense: 2, desc: 'Botas de cuero doble, firmes y silenciosas (+2 🛡️).', sellPrice: 20 },
+  /* ---------- Escalón Nv.11–15 (Lórien): Set de Seda de Araña (tela, mago) y Set de Cuero de Oso (cuero, arquero) ---------- */
+  tunica_seda: { id: 'tunica_seda', name: 'Túnica de Seda de Araña', icon: '👘', category: 'armor', weight: 5, equipSlot: 'body', defense: 4, spellPower: 2, desc: 'Vestidura tejida con seda de araña: liviana y encantada (+4 🛡️, +2 ✨ poder mágico).', sellPrice: 52 },
+  capucha_seda: { id: 'capucha_seda', name: 'Capucha de Seda de Araña', icon: '👒', category: 'armor', weight: 3, equipSlot: 'head', defense: 2, spellPower: 2, desc: 'Capucha de seda de araña que canaliza el maná (+2 🛡️, +2 ✨ poder mágico).', sellPrice: 30 },
+  pantalon_seda: { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', icon: '👖', category: 'armor', weight: 4, equipSlot: 'legs', defense: 3, desc: 'Pantalón de seda de araña, liviano y resistente (+3 🛡️).', sellPrice: 36 },
+  botas_seda: { id: 'botas_seda', name: 'Botas de Seda de Araña', icon: '🥾', category: 'armor', weight: 3, equipSlot: 'boots', defense: 2, desc: 'Botas de seda de araña, tejidas y firmes (+2 🛡️).', sellPrice: 26 },
+  coleto_oso: { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', icon: '🧥', category: 'armor', weight: 18, equipSlot: 'body', defense: 6, rangedPower: 1, desc: 'Armadura de arquero de piel de oso: más pesada que el cuero reforzado y mucho más dura (+6 🛡️, +1 🏹 arquería).', sellPrice: 66 },
+  capucha_oso: { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', icon: '🧢', category: 'armor', weight: 8, equipSlot: 'head', defense: 3, rangedPower: 1, desc: 'Capucha de piel de oso con orejas: abriga y afirma la puntería (+3 🛡️, +1 🏹 arquería).', sellPrice: 38 },
+  grebas_oso: { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', icon: '👢', category: 'armor', weight: 13, equipSlot: 'legs', defense: 4, desc: 'Grebas de piel de oso, abrigadas y duras para el monte (+4 🛡️).', sellPrice: 40 },
+  botas_oso: { id: 'botas_oso', name: 'Botas de Cuero de Oso', icon: '🥾', category: 'armor', weight: 8, equipSlot: 'boots', defense: 3, desc: 'Botas de piel de oso, firmes y silenciosas (+3 🛡️).', sellPrice: 32 },
   /* ---------- Oficio Herrería: fundición de hierro y acero enano, armadura pesada de placas del tanque y armas pesadas de acero enano ---------- */
   lingote_hierro: { id: 'lingote_hierro', name: 'Lingote de Hierro', icon: '🔩', category: 'material', weight: 5, desc: 'Mineral de hierro fundido en la fragua. Base de la armadura de placas.', sellPrice: 14 },
   acero_enano: { id: 'acero_enano', name: 'Acero Enano', icon: '⚙️', category: 'material', weight: 5, desc: 'Hierro enano fundido junto a un lingote de hierro: duro, oscuro y con brillo de forja.', sellPrice: 34 },
@@ -14544,6 +14698,47 @@ const CRAFT_RECIPES = [
     desc: 'Botas livianas (+1 🛡️)',
     cost: { tela_lino: 1, tela_algodon: 1 }
   },
+  /* ---------- Set de Seda de Araña (tela, mago · Nv.11–15): tela + seda de araña ---------- */
+  {
+    id: 'tunica_seda',
+    name: 'Túnica de Seda de Araña',
+    icon: '👘',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (40 💰)',
+    desc: 'Vestidura de mago (+4 🛡️, +2 ✨ poder mágico)',
+    cost: { tela_lino: 2, tela_algodon: 1, seda_arana: 2 }
+  },
+  {
+    id: 'capucha_seda',
+    name: 'Capucha de Seda de Araña',
+    icon: '👒',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (28 💰)',
+    desc: 'Capucha de mago (+2 🛡️, +2 ✨ poder mágico)',
+    cost: { tela_lino: 1, tela_algodon: 1, seda_arana: 1 }
+  },
+  {
+    id: 'pantalon_seda',
+    name: 'Pantalón de Seda de Araña',
+    icon: '👖',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (32 💰)',
+    desc: 'Pantalón liviano (+3 🛡️)',
+    cost: { tela_lino: 2, seda_arana: 2 }
+  },
+  {
+    id: 'botas_seda',
+    name: 'Botas de Seda de Araña',
+    icon: '🥾',
+    trade: 'textil',
+    repeatable: false,
+    teacherHint: 'Aprendible con Sylva en el Herbario de Lórien (24 💰)',
+    desc: 'Botas livianas (+2 🛡️)',
+    cost: { tela_lino: 1, seda_arana: 2 }
+  },
   /* ---------- Oficio Curtiembre: piel + corteza → cuero curtido → cuero endurecido → armadura mediana de arquero ---------- */
   {
     id: 'curtir_lobo',
@@ -14640,6 +14835,47 @@ const CRAFT_RECIPES = [
     teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (16 💰)',
     desc: 'Botas de cuero doble (+2 🛡️)',
     cost: { cuero_curtido: 2 }
+  },
+  /* ---------- Set de Cuero de Oso (cuero, arquero · Nv.11–15): piel de oso + cuero endurecido ---------- */
+  {
+    id: 'coleto_oso',
+    name: 'Coleto de Cuero de Oso',
+    icon: '🧥',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (44 💰)',
+    desc: 'Armadura de arquero (+6 🛡️, +1 🏹 arquería)',
+    cost: { piel_oso: 1, cuero_endurecido: 2, cuero_curtido: 1 }
+  },
+  {
+    id: 'capucha_oso',
+    name: 'Capucha de Cuero de Oso',
+    icon: '🧢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (26 💰)',
+    desc: 'Capucha de arquero (+3 🛡️, +1 🏹 arquería)',
+    cost: { piel_oso: 1, cuero_curtido: 1 }
+  },
+  {
+    id: 'grebas_oso',
+    name: 'Grebas de Cuero de Oso',
+    icon: '👢',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (32 💰)',
+    desc: 'Grebas de piel de oso (+4 🛡️)',
+    cost: { piel_oso: 1, cuero_endurecido: 1 }
+  },
+  {
+    id: 'botas_oso',
+    name: 'Botas de Cuero de Oso',
+    icon: '🥾',
+    trade: 'leatherwork',
+    repeatable: false,
+    teacherHint: 'Aprendible con Faelar en la Arquería de Lórien (24 💰)',
+    desc: 'Botas de piel de oso (+3 🛡️)',
+    cost: { cuero_endurecido: 1, cuero_curtido: 1 }
   },
   /* ---------- Oficio Herrería: mineral → lingote → acero enano → armadura pesada de placas y armas pesadas (tanque) ---------- */
   {
@@ -44044,7 +44280,7 @@ function openNpcModal(npc, feedback = null) {
       }] : [])
     ];
   } else if (npc.id === 'npc_elf_alchemist') {
-    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
+    descEl.textContent = `Hierbas del bosque antiguo, néctar dorado, varas de druida y báculos de mago, y el oficio Textil: enseño a hilar algodón y lino, tejer telas y coser vestiduras de mago, hasta el set de Seda de Araña. Compro bayas, hongos, juncos, carne, algodón, lino y seda de araña.${ecoLine}`;
     const elfAlchIds = ['bayas', 'hongo', 'junco', 'carne', 'algodon', 'lino', 'seda_arana'];
     const sylvaTextil = [
       { id: 'fibra_algodon', name: 'Hilado de Algodón', price: 6 },
@@ -44054,7 +44290,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'tunica_lino', name: 'Túnica de Lino', price: 24 },
       { id: 'capucha_lino', name: 'Capucha de Lino', price: 16 },
       { id: 'pantalon_lino', name: 'Pantalón de Lino', price: 18 },
-      { id: 'botas_lino', name: 'Botas de Lino', price: 14 }
+      { id: 'botas_lino', name: 'Botas de Lino', price: 14 },
+      { id: 'tunica_seda', name: 'Túnica de Seda de Araña', price: 40 },
+      { id: 'capucha_seda', name: 'Capucha de Seda de Araña', price: 28 },
+      { id: 'pantalon_seda', name: 'Pantalón de Seda de Araña', price: 32 },
+      { id: 'botas_seda', name: 'Botas de Seda de Araña', price: 24 }
     ];
     const sylvaArmas = [
       { id: 'vara_lianas', name: 'Vara de Lianas', price: 16 },
@@ -44113,7 +44353,7 @@ function openNpcModal(npc, feedback = null) {
       }))
     ];
   } else if (npc.id === 'npc_elf_smith') {
-    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
+    descEl.textContent = `Arcos de madera viva, capas tejidas con hojas y el oficio Curtiembre: enseño a curtir pieles con corteza y a coser la armadura de cuero del arquero, hasta el set de Cuero de Oso. Compro madera, juncos, pieles de lobo, jabalí, yacaré y oso, corteza y plumas.${ecoLine}`;
     const elfSmithIds = ['madera', 'ramita', 'junco', 'piel_lobo', 'piel_jabali', 'piel_yacare', 'piel_oso', 'corteza_tanino', 'pluma'];
     const faelarCurt = [
       { id: 'curtir_lobo', name: 'Curtir Piel de Lobo', price: 6 },
@@ -44124,7 +44364,11 @@ function openNpcModal(npc, feedback = null) {
       { id: 'coleto_cuero', name: 'Coleto de Cuero', price: 26 },
       { id: 'capucha_cuero_ref', name: 'Capucha de Cuero Reforzada', price: 18 },
       { id: 'grebas_cuero', name: 'Grebas de Cuero', price: 20 },
-      { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', price: 16 }
+      { id: 'botas_cuero_ref', name: 'Botas de Cuero Reforzadas', price: 16 },
+      { id: 'coleto_oso', name: 'Coleto de Cuero de Oso', price: 44 },
+      { id: 'capucha_oso', name: 'Capucha de Cuero de Oso', price: 26 },
+      { id: 'grebas_oso', name: 'Grebas de Cuero de Oso', price: 32 },
+      { id: 'botas_oso', name: 'Botas de Cuero de Oso', price: 24 }
     ];
     const prev = getDynamicSellPreview(state.inventory, elfSmithIds, settlement, repInfo.rank.sellMult);
     const bonusTxt = prev.bonusNotes.length ? ` [${prev.bonusNotes.join(', ')}]` : '';
